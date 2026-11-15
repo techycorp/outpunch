@@ -198,27 +198,105 @@ pub use stderr::init_stderr;
 #[cfg(feature = "host-logging")]
 mod host {
     use std::io::Write;
-    use std::sync::{Arc, OnceLock, RwLock};
+    use std::sync::Arc;
+    use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicPtr, AtomicU8, Ordering};
     use std::time::SystemTime;
 
-    use tracing::Subscriber;
-    use tracing_subscriber::filter::Targets;
+    use tracing::subscriber::Interest;
+    use tracing::{Metadata, Subscriber};
     use tracing_subscriber::fmt::FormatFields;
     use tracing_subscriber::fmt::format::{DefaultFields, Writer};
     use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
-    use tracing_subscriber::{Registry, reload};
 
-    use super::{Fields, LevelFilter, Record};
+    use super::{Fields, Level, LevelFilter, Record};
 
     /// Where records go. Runs on whatever thread logged the event, so it must not block for long
     /// and must not log through `tracing` itself.
     pub type Sink = Arc<dyn Fn(Record) + Send + Sync>;
 
+    /// The level and sink, behind atomics rather than locks: a forked child has only the thread
+    /// that forked, and a lock another thread held at that moment would stay held forever.
+    pub(crate) struct Shared {
+        level: AtomicU8,
+        sink: AtomicPtr<Sink>,
+    }
+
+    impl Shared {
+        fn new(level: LevelFilter, sink: Sink) -> Self {
+            Self {
+                level: AtomicU8::new(encode(level)),
+                sink: AtomicPtr::new(Box::into_raw(Box::new(sink))),
+            }
+        }
+
+        pub(crate) fn set_level(&self, level: LevelFilter) {
+            self.level.store(encode(level), Ordering::Release);
+        }
+
+        fn set_sink(&self, sink: Sink) {
+            // The old sink is leaked: another thread may be calling it right now.
+            self.sink
+                .swap(Box::into_raw(Box::new(sink)), Ordering::AcqRel);
+        }
+
+        fn sink(&self) -> &Sink {
+            // SAFETY: sinks are leaked, never freed.
+            unsafe { &*self.sink.load(Ordering::Acquire) }
+        }
+
+        fn enabled(&self, level: &Level) -> bool {
+            *level <= decode(self.level.load(Ordering::Acquire))
+        }
+    }
+
+    fn encode(level: LevelFilter) -> u8 {
+        match level.into_level() {
+            None => 0,
+            Some(Level::ERROR) => 1,
+            Some(Level::WARN) => 2,
+            Some(Level::INFO) => 3,
+            Some(Level::DEBUG) => 4,
+            Some(_) => 5,
+        }
+    }
+
+    fn decode(level: u8) -> LevelFilter {
+        match level {
+            0 => LevelFilter::OFF,
+            1 => LevelFilter::ERROR,
+            2 => LevelFilter::WARN,
+            3 => LevelFilter::INFO,
+            4 => LevelFilter::DEBUG,
+            _ => LevelFilter::TRACE,
+        }
+    }
+
+    /// Every outpunch crate's target starts with `outpunch`; dependencies' events never reach a
+    /// host.
+    fn is_ours(target: &str) -> bool {
+        target.starts_with("outpunch")
+    }
+
     struct Forward {
-        sink: Arc<RwLock<Sink>>,
+        shared: Arc<Shared>,
     }
 
     impl<S: Subscriber> Layer<S> for Forward {
+        /// Other crates' callsites are never enabled. Ours are checked on each event against the
+        /// current level (an atomic load), so a level change needs no cache rebuild.
+        fn register_callsite(&self, meta: &'static Metadata<'static>) -> Interest {
+            if is_ours(meta.target()) {
+                Interest::sometimes()
+            } else {
+                Interest::never()
+            }
+        }
+
+        fn enabled(&self, meta: &Metadata<'_>, _: Context<'_, S>) -> bool {
+            is_ours(meta.target()) && self.shared.enabled(meta.level())
+        }
+
         fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
             let Fields { message, fields } = Fields::of(event);
             let mut text = String::new();
@@ -232,38 +310,22 @@ mod host {
                 fields,
                 text,
             };
-            let sink = self.sink.read().unwrap_or_else(|e| e.into_inner()).clone();
-            sink(record);
+            (self.shared.sink())(record);
         }
     }
 
-    /// Only outpunch's own events (every outpunch crate's target starts with `outpunch`), at or
-    /// above `level`: dependencies' events never reach a host.
-    fn filter(level: LevelFilter) -> Targets {
-        Targets::new().with_target("outpunch", level)
+    pub(crate) fn build(
+        level: LevelFilter,
+        sink: Sink,
+    ) -> (impl Subscriber + Send + Sync, Arc<Shared>) {
+        let shared = Arc::new(Shared::new(level, sink));
+        let subscriber = tracing_subscriber::registry().with(Forward {
+            shared: shared.clone(),
+        });
+        (subscriber, shared)
     }
 
-    pub(crate) struct Built {
-        pub(crate) level: reload::Handle<Targets, Registry>,
-        pub(crate) sink: Arc<RwLock<Sink>>,
-    }
-
-    pub(crate) fn build(level: LevelFilter, sink: Sink) -> (impl Subscriber + Send + Sync, Built) {
-        let (filter, handle) = reload::Layer::new(filter(level));
-        let sink = Arc::new(RwLock::new(sink));
-        let subscriber = tracing_subscriber::registry()
-            .with(filter)
-            .with(Forward { sink: sink.clone() });
-        (
-            subscriber,
-            Built {
-                level: handle,
-                sink,
-            },
-        )
-    }
-
-    static HOST: OnceLock<Built> = OnceLock::new();
+    static HOST: OnceLock<Arc<Shared>> = OnceLock::new();
 
     /// Sends outpunch's events at or above `level` to `sink`. The first call installs the
     /// process's global subscriber; later calls replace the sink and level. Returns false if the
@@ -271,33 +333,44 @@ mod host {
     pub fn init_host(level: LevelFilter, sink: impl Fn(Record) + Send + Sync + 'static) -> bool {
         let sink: Sink = Arc::new(sink);
         if let Some(host) = HOST.get() {
-            *host.sink.write().unwrap_or_else(|e| e.into_inner()) = sink;
-            set_level(host, level);
+            host.set_sink(sink);
+            host.set_level(level);
             return true;
         }
-        let (subscriber, built) = build(level, sink);
+        let (subscriber, shared) = build(level, sink);
         if tracing::subscriber::set_global_default(subscriber).is_err() {
             return false;
         }
-        let _ = HOST.set(built);
+        let _ = HOST.set(shared);
         true
     }
 
-    /// Changes the level set by [`init_host`]. The change rebuilds tracing's callsite cache, so a
-    /// disabled event costs only the macro's level check.
+    /// Changes the level set by [`init_host`]; takes effect for the next event.
     pub fn set_host_level(level: LevelFilter) {
         if let Some(host) = HOST.get() {
-            set_level(host, level);
+            host.set_level(level);
         }
     }
 
-    pub(crate) fn set_level(host: &Built, level: LevelFilter) {
-        let _ = host.level.reload(filter(level));
+    /// Writes the record's line to stderr; the bindings' default sink. One write of the whole
+    /// line, without Rust's stderr lock (see [`Shared`] on forked children).
+    pub fn stderr_sink(record: Record) {
+        let mut line = record.line();
+        line.push('\n');
+        write_stderr(line.as_bytes());
     }
 
-    /// Writes the record's line to stderr; the bindings' default sink.
-    pub fn stderr_sink(record: Record) {
-        let _ = writeln!(std::io::stderr().lock(), "{}", record.line());
+    #[cfg(unix)]
+    fn write_stderr(bytes: &[u8]) {
+        use std::os::fd::FromRawFd;
+        // SAFETY: fd 2 stays open; ManuallyDrop keeps this handle from closing it.
+        let mut stderr = std::mem::ManuallyDrop::new(unsafe { std::fs::File::from_raw_fd(2) });
+        let _ = stderr.write_all(bytes);
+    }
+
+    #[cfg(not(unix))]
+    fn write_stderr(bytes: &[u8]) {
+        let _ = std::io::stderr().write_all(bytes);
     }
 }
 

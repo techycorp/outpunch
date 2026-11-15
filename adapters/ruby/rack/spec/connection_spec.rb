@@ -28,6 +28,36 @@ RSpec.describe Outpunch::Rack::Connection do
     end
   end
 
+  describe "#write to a client that stopped reading" do
+    # A socket that never becomes writable.
+    let(:full_socket) do
+      Class.new do
+        def write_nonblock(_data, exception:) = :wait_writable
+        def wait_writable(_timeout) = nil
+        def closed? = false
+        def close; end
+      end.new
+    end
+    let(:native) { double("native connection", id: 7, service: "svc", close: nil) }
+    let(:log) { StringIO.new }
+
+    after { Outpunch.logger = nil }
+
+    it "closes the connection and logs it once the write timeout passes" do
+      Outpunch.logger = Logger.new(log)
+      stalled = described_class.new(native, write_timeout: 2.5)
+      stalled.instance_variable_set(:@io, full_socket)
+
+      stalled.write("frame")
+      Outpunch.flush_log
+
+      expect(native).to have_received(:close)
+      expect(log.string).to match(
+        /WARN -- : outpunch_rack: client stopped reading; closing connection conn=7 service=svc wait_s=2$/
+      )
+    end
+  end
+
   describe "#env" do
     it "returns empty hash before run is called" do
       expect(conn.env).to eq({})

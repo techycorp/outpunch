@@ -50,6 +50,7 @@ RSpec.describe "Ruby", :vendor do
   it "calls Process._fork from Process.fork in both parent and child" do
     parent, child = observe_fork { |in_child| Process.fork { in_child.call } }
     expect(parent.size).to eq(1)
+    expect(parent.first).to be > 0
     expect(child).to eq("[0]")
   end
 end

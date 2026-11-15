@@ -50,19 +50,27 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
     # the catch-all so a real hook halt isn't flattened into a generic 502.
     render json: e.body, status: e.status
   rescue Timeout::Error
-    render_error(504, "Tunnel timeout for service '#{params[:service_name]}'")
+    render_error(504, "Tunnel timeout for service '#{route_service}'")
   rescue Outpunch::NotConnectedError
     # The client went away between the connected? check and the request.
-    render_error(502, "Service '#{params[:service_name]}' offline")
+    render_error(502, "Service '#{route_service}' offline")
   rescue => e
-    # The exception's text can carry internals, so the caller gets a fixed message and the
-    # details go to the log.
-    Outpunch.log(:error, "outpunch_rails", "request failed",
-                 service: params[:service_name].to_s, error_class: e.class.name, error: e.message)
+    # The caller gets a fixed message. The log gets the exception's class, and its text only
+    # for outpunch's own errors: other exceptions (a hook parsing the body, say) can quote
+    # request data, which is never logged.
+    fields = { service: route_service, error_class: e.class.name }
+    fields[:error] = e.message if e.is_a?(Outpunch::TunnelError)
+    Outpunch.log(:error, "outpunch_rails", "request failed", **fields)
     render_error(502, "Tunnel request failed")
   end
 
   private
+
+  # The service name from the route, which does not parse the query string or body (either may
+  # be what raised).
+  def route_service
+    request.path_parameters[:service_name].to_s
+  end
 
   def run_hook(type, service_name, path, payload, extra = {})
     hooks = OutpunchRails.configuration.hooks

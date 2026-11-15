@@ -31,6 +31,14 @@ module OutpunchRails
       Outpunch::Rack.server
     end
 
+    # The logger outpunch's events go to for a `config.logger` value: nil means Rails.logger,
+    # false means none (stderr), anything else is used as given.
+    def logger_for(configured)
+      return ::Rails.logger if configured.nil?
+
+      configured || nil
+    end
+
     # Convenience delegates so application code only needs to reference OutpunchRails.
 
     def connected?(service_name)
