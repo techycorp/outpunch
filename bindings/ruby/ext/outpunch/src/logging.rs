@@ -6,7 +6,8 @@
 //! that moment stays held. The queue never touches the tokio runtime, and the child replaces it
 //! with a fresh one ([`reset_after_fork`], from the `Process._fork` hook). The core's level and
 //! sink are atomics and its stderr writes take no lock. Not covered: `Process.daemon`, which
-//! does not call `Process._fork` (the daemon keeps the old queue and has no drain thread).
+//! does not call `Process._fork` (the daemon keeps the old queue and has no drain thread, so
+//! native events are lost there once a logger is set).
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
@@ -214,18 +215,6 @@ fn take_log_records(ruby: &Ruby) -> Result<RArray, Error> {
     Ok(out)
 }
 
-/// `Outpunch._queue_log(severity, target, text)`: a Ruby-side event, queued behind the native
-/// ones so the logger sees them in order.
-fn queue_log(severity: i64, target: String, text: String) {
-    let level = match severity {
-        i64::MIN..=DEBUG => Level::DEBUG,
-        INFO => Level::INFO,
-        WARN => Level::WARN,
-        _ => Level::ERROR,
-    };
-    queue().push(Record::new(level, &target, &text, vec![]));
-}
-
 /// `Outpunch._reset_log_queue`: called in a forked child before anything else logs.
 fn reset_after_fork() {
     QUEUE.store(Box::into_raw(Box::new(Queue::new())), Ordering::Release);
@@ -240,7 +229,6 @@ pub fn init(ruby: &Ruby, module: &magnus::RModule) -> Result<(), Error> {
         magnus::function!(wait_for_log_records, 1),
     )?;
     module.define_module_function("_take_log_records", magnus::function!(take_log_records, 0))?;
-    module.define_module_function("_queue_log", magnus::function!(queue_log, 3))?;
     module.define_module_function("_reset_log_queue", magnus::function!(reset_after_fork, 0))?;
     Ok(())
 }
