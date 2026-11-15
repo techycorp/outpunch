@@ -97,6 +97,13 @@ impl Server {
             if check.enqueued()
                 && let Some(connection) = weak.upgrade()
             {
+                tracing::warn!(
+                    target: "outpunch_ruby",
+                    conn = connection.id(),
+                    service = %connection.service().unwrap_or_else(|| "-".into()),
+                    wait_s = check.limit.as_secs(),
+                    "client stopped reading; closing connection"
+                );
                 connection.close();
             }
             let _ = tx.send(msg);
@@ -290,6 +297,16 @@ impl Connection {
         self.inner.close();
     }
 
+    /// The connection's id, as logged in `conn=`.
+    fn id(&self) -> u64 {
+        self.inner.id()
+    }
+
+    /// The service it registered, or nil before authentication.
+    fn service(&self) -> Option<String> {
+        self.inner.service()
+    }
+
     /// Record that the client is alive; call it for every WebSocket ping frame.
     fn heartbeat(&self) {
         self.inner.heartbeat();
@@ -334,6 +351,8 @@ pub fn init(ruby: &Ruby, module: &RModule) -> Result<(), Error> {
         magnus::method!(Connection::next_outgoing, 0),
     )?;
     connection.define_method("close", magnus::method!(Connection::close, 0))?;
+    connection.define_method("id", magnus::method!(Connection::id, 0))?;
+    connection.define_method("service", magnus::method!(Connection::service, 0))?;
     connection.define_method("heartbeat", magnus::method!(Connection::heartbeat, 0))?;
     connection.define_method("run", magnus::method!(Connection::run, 0))?;
 

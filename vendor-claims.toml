@@ -125,6 +125,20 @@ verified_by = "bindings/ruby/spec/vendor/ruby_gvl_spec.rb::calls the unblocking 
 behaviour = "Thread#wakeup on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function, and rb_thread_check_ints then raises nothing"
 verified_by = "bindings/ruby/spec/vendor/ruby_gvl_spec.rb::calls the unblocking function on Thread#wakeup and raises nothing"
 
+# Not a fake: production code that relies on a vendor behaviour (the fork hook that gives a forked
+# child a fresh log queue and drain thread).
+[[fake]]
+path = "bindings/ruby/lib/outpunch/logging.rb"
+vendor = "ruby"
+
+[[fake.claim]]
+behaviour = "Kernel#fork calls Process._fork, which returns 0 in the child and the child's pid in the parent"
+verified_by = "bindings/ruby/spec/vendor/ruby_fork_spec.rb::calls Process._fork from Kernel#fork in both parent and child"
+
+[[fake.claim]]
+behaviour = "Process.fork calls Process._fork the same way"
+verified_by = "bindings/ruby/spec/vendor/ruby_fork_spec.rb::calls Process._fork from Process.fork in both parent and child"
+
 # Not a fake: production code that relies on a vendor behaviour (no model covers the Node adapter).
 [[fake]]
 path = "bindings/node/js/server.ts"

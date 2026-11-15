@@ -3,6 +3,13 @@
 module Outpunch
   module Rails
     class Engine < ::Rails::Engine
+      # Outpunch's log events go to Rails.logger unless config.logger says otherwise (false keeps
+      # stderr). After initialization, so it sees the app's OutpunchRails.configure.
+      config.after_initialize do
+        logger = OutpunchRails.configuration.logger
+        Outpunch.logger = logger.nil? ? ::Rails.logger : (logger || nil)
+      end
+
       initializer "outpunch_rails.insert_middleware" do |app|
         app.middleware.insert_before 0, Outpunch::Rack::Middleware
       end

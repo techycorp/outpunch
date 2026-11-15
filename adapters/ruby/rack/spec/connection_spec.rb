@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "logger"
+require "stringio"
 
 RSpec.describe Outpunch::Rack::Connection do
   let(:conn) { described_class.new(double("native connection")) }
@@ -63,7 +65,10 @@ RSpec.describe Outpunch::Rack::Connection do
     context "when the client stays connected but stops reading" do
       let(:server) { Outpunch::Rack::Server.new(secret: secret, timeout: 0.5) }
 
+      let(:log) { StringIO.new }
+
       it "closes the connection once a write has waited longer than the request timeout" do
+        Outpunch.logger = Logger.new(log)
         socket = stalled_client(port, service: "svc", token: secret)
         expect(server.connected?("svc")).to be true
 
@@ -72,8 +77,13 @@ RSpec.describe Outpunch::Rack::Connection do
         requests.each(&:join)
 
         expect(eventually { !server.connected?("svc") }).to be true
+        Outpunch.flush_log
+        expect(log.string).to match(
+          /WARN -- : outpunch_(rack|ruby): client stopped reading; closing connection conn=\d+ service=svc wait_s=\d+$/
+        )
       ensure
         socket&.close
+        Outpunch.logger = nil
       end
     end
 

@@ -12,6 +12,10 @@ module Outpunch
     class Configuration
       attr_accessor :secret, :timeout, :client_idle_timeout, :base_controller, :authorize_service, :hooks,
                     :route_prefix
+      # Where outpunch's log events go: a Logger (or anything with #add and #level); nil leaves
+      # Outpunch.logger as it is (stderr unless set elsewhere; Rails.logger under the Rails engine);
+      # false sends them to stderr.
+      attr_accessor :logger
 
       def initialize
         @timeout = 25
@@ -26,6 +30,13 @@ module Outpunch
       def configure
         yield configuration
         @server = nil # reset server so it picks up new config
+        apply_logger
+      end
+
+      # Applies configuration.logger to Outpunch.logger (see Configuration#logger).
+      def apply_logger
+        logger = configuration.logger
+        Outpunch.logger = (logger || nil) unless logger.nil?
       end
 
       def configuration

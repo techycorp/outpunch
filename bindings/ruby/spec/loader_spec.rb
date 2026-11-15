@@ -7,6 +7,7 @@ require "tmpdir"
 
 RSpec.describe "lib/outpunch.rb" do
   loader = File.expand_path("../lib/outpunch.rb", __dir__)
+  logging = File.expand_path("../lib/outpunch/logging.rb", __dir__)
   ruby_minor = RUBY_VERSION[/\A\d+\.\d+/]
 
   def write(path, content)
@@ -16,6 +17,8 @@ RSpec.describe "lib/outpunch.rb" do
 
   define_method(:load_in) do |dir|
     FileUtils.cp(loader, dir)
+    FileUtils.mkdir_p(File.join(dir, "outpunch"))
+    FileUtils.cp(logging, File.join(dir, "outpunch"))
     Open3.capture3(RbConfig.ruby, "-e", "require #{File.join(dir, 'outpunch').inspect}; print LOADED")
   end
 

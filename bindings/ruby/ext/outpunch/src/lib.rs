@@ -4,6 +4,7 @@ use std::time::Duration;
 use magnus::{Error, Ruby, function, method, prelude::*, wrap};
 
 mod gvl;
+mod logging;
 mod server;
 
 struct ClientConfigInner {
@@ -152,10 +153,9 @@ fn run_connection(ruby: &Ruby, config: &ClientConfig) -> Result<(), Error> {
 
 #[magnus::init]
 fn init(ruby: &Ruby) -> Result<(), Error> {
-    // Only the client's events, to stderr, as its lines always have been; server events stay off
-    // until they are routed into Ruby's logging (docs/logging.md, Mechanism). RUST_LOG overrides.
-    outpunch_client::init_stderr_logging("outpunch_client=info");
+    logging::install();
     let module = ruby.define_module("Outpunch")?;
+    logging::init(ruby, &module)?;
 
     let config_class = module.define_class("ClientConfig", ruby.class_object())?;
     config_class.define_singleton_method("new", function!(ClientConfig::new, 6))?;
@@ -178,7 +178,10 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
         method!(ClientConfig::set_request_timeout, 1),
     )?;
     config_class.define_method("ping_interval", method!(ClientConfig::ping_interval, 0))?;
-    config_class.define_method("ping_interval=", method!(ClientConfig::set_ping_interval, 1))?;
+    config_class.define_method(
+        "ping_interval=",
+        method!(ClientConfig::set_ping_interval, 1),
+    )?;
     config_class.define_method("idle_timeout", method!(ClientConfig::idle_timeout, 0))?;
     config_class.define_method("idle_timeout=", method!(ClientConfig::set_idle_timeout, 1))?;
     config_class.define_method("inspect", method!(ClientConfig::inspect, 0))?;
