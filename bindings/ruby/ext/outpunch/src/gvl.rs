@@ -70,3 +70,35 @@ where
         }
     }
 }
+
+unsafe extern "C" fn unblock_with<U: Fn() + Sync>(data: *mut c_void) {
+    let unblock = unsafe { &*(data as *const U) };
+    unblock();
+}
+
+/// Run `func` once with the GVL released; `unblock` is called (from another thread) when Ruby
+/// interrupts this one, and must make `func` return soon. Returns `None` when Ruby did not call
+/// `func` because an interrupt was already pending; the caller handles interrupts and retries.
+pub fn call_without_gvl<F, R, U>(func: F, unblock: &U) -> Option<R>
+where
+    F: FnOnce() -> R,
+    U: Fn() + Sync,
+{
+    let mut state = Call {
+        func: Some(func),
+        result: None,
+    };
+    unsafe {
+        rb_sys::rb_thread_call_without_gvl2(
+            Some(trampoline(&state)),
+            &mut state as *mut _ as *mut c_void,
+            Some(unblock_with::<U>),
+            unblock as *const U as *mut c_void,
+        );
+    }
+    match state.result {
+        Some(Ok(value)) => Some(value),
+        Some(Err(payload)) => panic::resume_unwind(payload),
+        None => None,
+    }
+}

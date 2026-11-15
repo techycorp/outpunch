@@ -1039,6 +1039,7 @@ dependencies = [
  "rb-sys",
  "rb-sys-build",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

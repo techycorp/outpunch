@@ -51,8 +51,15 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
     render json: e.body, status: e.status
   rescue Timeout::Error
     render_error(504, "Tunnel timeout for service '#{params[:service_name]}'")
+  rescue Outpunch::NotConnectedError
+    # The client went away between the connected? check and the request.
+    render_error(502, "Service '#{params[:service_name]}' offline")
   rescue => e
-    render_error(502, e.message)
+    # The exception's text can carry internals, so the caller gets a fixed message and the
+    # details go to the log.
+    Outpunch.log(:error, "outpunch_rails", "request failed",
+                 service: params[:service_name].to_s, error_class: e.class.name, error: e.message)
+    render_error(502, "Tunnel request failed")
   end
 
   private

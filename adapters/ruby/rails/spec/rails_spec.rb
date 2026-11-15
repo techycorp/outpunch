@@ -128,4 +128,10 @@ RSpec.describe OutpunchRails do
       expect(Outpunch::Rack::Configuration.new.authorize_service).to be_nil
     end
   end
+
+  describe "logging" do
+    it "sends outpunch's log events to Rails.logger by default" do
+      expect(Outpunch.logger).to equal(Rails.logger)
+    end
+  end
 end

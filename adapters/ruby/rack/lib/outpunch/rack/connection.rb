@@ -31,7 +31,7 @@ module Outpunch
         @driver.on(:ping)    { @native.heartbeat }
         @driver.on(:pong)    { @native.heartbeat }
         @driver.on(:close)   { @native.close }
-        @driver.on(:error)   { |e| log_error(e.message) }
+        @driver.on(:error)   { |e| log(:debug, "websocket error", conn: @native.id, error: e.message) }
         @driver.start
 
         core = Thread.new { @native.run }
@@ -101,7 +101,8 @@ module Outpunch
       end
 
       def stop_stalled
-        log_error("client stopped reading; closing the connection")
+        log(:warn, "client stopped reading; closing connection",
+            conn: @native.id, service: @native.service || "-", wait_s: @write_timeout.round)
         @native.close
         close_io
         nil
@@ -117,8 +118,8 @@ module Outpunch
         nil
       end
 
-      def log_error(message)
-        warn "[Outpunch::Rack] WebSocket error: #{message}"
+      def log(level, message, **fields)
+        Outpunch.log(level, "outpunch_rack", message, **fields)
       end
     end
   end
