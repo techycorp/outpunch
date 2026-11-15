@@ -112,6 +112,24 @@ RSpec.describe "Outpunch logging" do
     end
   end
 
+  it "returns to stderr at log_level when the logger is unset" do
+    logger.level = Logger::WARN
+    Outpunch.logger = logger
+    Outpunch.logger = nil
+
+    expect { Outpunch.log(:info, "outpunch_rack", "after unset") }
+      .to output(/ INFO outpunch_rack: after unset\n\z/).to_stderr
+  end
+
+  it "writes Ruby-side events on the calling thread, keeping its log tags" do
+    Outpunch.logger = logger
+    writer = nil
+    logger.define_singleton_method(:add) { |*| writer = Thread.current }
+    Outpunch.log(:warn, "outpunch_rails", "request failed", service: "svc")
+
+    expect(writer).to equal(Thread.current)
+  end
+
   describe "delivery by the background thread (no flush_log)" do
     let(:hand_off) { HandOffLogger.new }
 

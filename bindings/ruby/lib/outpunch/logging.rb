@@ -36,10 +36,10 @@ module Outpunch
       level = logger ? logger_level(logger) : @log_level
       @log_lock.synchronize do
         previous = @logger
-        apply_level(level)
         @logger = logger
         _log_to_queue(!logger.nil?)
-        flush_to(previous) if previous && logger.nil?
+        write(previous, _take_log_records) if previous && logger.nil?
+        apply_level(level)
         start_log_drain if logger
       end
     end
@@ -56,15 +56,16 @@ module Outpunch
       @log_lock.synchronize { flush_to(@logger) if @logger }
     end
 
-    # An event from Ruby code, in the same format as the native ones. With a logger it is queued
-    # behind the native events, so the logger sees them in order.
+    # An event from Ruby code, in the same format as the native ones. Written on the calling
+    # thread, so it carries that thread's log tags (Rails' request id); its order relative to
+    # native events, which the background thread writes, is not kept.
     def log(level, target, message, **fields)
       severity = SEVERITIES.fetch(level)
       return if severity < @applied_level
 
       text = ([message] + fields.map { |k, v| "#{k}=#{format_value(v)}" }).join(" ")
-      if @logger
-        _queue_log(severity, target, text)
+      if (logger = @logger)
+        logger.add(severity, "#{target}: #{text}")
       else
         $stderr.write("#{time_of_day} #{LEVEL_NAMES.fetch(severity).rjust(5)} #{target}: #{text}\n")
       end
@@ -84,7 +85,7 @@ module Outpunch
             sync_level(logger)
             next unless _wait_for_log_records(LOG_POLL_S)
 
-            @log_lock.synchronize { flush_to(@logger || logger) }
+            @log_lock.synchronize { flush_to(@logger) if @logger }
           rescue StandardError => e
             report(e)
             sleep LOG_POLL_S
