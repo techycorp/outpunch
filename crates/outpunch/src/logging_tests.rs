@@ -51,12 +51,12 @@ mod host {
 
     use tracing::{Dispatch, debug, dispatcher, info, warn};
 
-    use super::super::host::{build, set_level};
+    use super::super::host::{Shared, build};
     use super::super::*;
 
     type Records = Arc<Mutex<Vec<Record>>>;
 
-    fn host(level: LevelFilter) -> (Dispatch, super::super::host::Built, Records) {
+    fn host(level: LevelFilter) -> (Dispatch, Arc<Shared>, Records) {
         let records = Records::default();
         let into = records.clone();
         let (subscriber, built) = build(level, Arc::new(move |r| into.lock().unwrap().push(r)));
@@ -162,7 +162,7 @@ mod host {
         dispatcher::with_default(&dispatch, emit);
         assert!(records.lock().unwrap().is_empty());
 
-        set_level(&built, LevelFilter::DEBUG);
+        built.set_level(LevelFilter::DEBUG);
         dispatcher::with_default(&dispatch, emit);
         let messages: Vec<String> = records
             .lock()
@@ -172,7 +172,7 @@ mod host {
             .collect();
         assert_eq!(messages, ["detail", "lifecycle"]);
 
-        set_level(&built, LevelFilter::OFF);
+        built.set_level(LevelFilter::OFF);
         dispatcher::with_default(&dispatch, emit);
         assert_eq!(records.lock().unwrap().len(), 2);
     }

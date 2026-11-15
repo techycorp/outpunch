@@ -92,9 +92,104 @@ RSpec.describe "Outpunch logging" do
     expect(lines).to eq(['DEBUG outpunch_rack: websocket error error="bad frame"'])
   end
 
-  it "keeps logging in a forked child" do
+  # A logger that hands each line to the test as it is written, so a test can wait for the
+  # background thread's delivery itself.
+  class HandOffLogger
+    attr_accessor :level
+
+    def initialize(level = Logger::INFO)
+      @level = level
+      @lines = Thread::Queue.new
+    end
+
+    def add(severity, message)
+      @lines << "#{Logger::SEV_LABEL[severity]} #{message}"
+    end
+
+    # The next line written, or nil if none arrives within `timeout` seconds.
+    def next_line(timeout = 5)
+      @lines.pop(timeout: timeout)
+    end
+  end
+
+  describe "delivery by the background thread (no flush_log)" do
+    let(:hand_off) { HandOffLogger.new }
+
+    it "writes events to the logger" do
+      Outpunch.logger = hand_off
+      conn, runner, = auth("log-secret")
+
+      expect(hand_off.next_line).to match(/\AINFO outpunch::server: client authenticated conn=\d+ service=svc\z/)
+    ensure
+      conn&.close
+      runner&.join
+    end
+
+    it "applies a change of the logger's level before writing the next batch" do
+      hand_off.level = Logger::WARN
+      Outpunch.logger = hand_off
+      hand_off.level = Logger::INFO
+      _, runner, = auth("wrong")
+      runner.join
+      expect(hand_off.next_line).to match(/\AWARN outpunch::server: auth rejected/)
+
+      conn, runner, = auth("log-secret")
+      expect(hand_off.next_line).to match(/\AINFO outpunch::server: client authenticated/)
+    ensure
+      conn&.close
+      runner&.join
+    end
+
+    it "accepts a level given as a name, as semantic_logger's is" do
+      hand_off.level = :warn
+      Outpunch.logger = hand_off
+      conn, runner, = auth("log-secret")
+      _, rejected, = auth("wrong")
+      rejected.join
+
+      expect(hand_off.next_line).to match(/\AWARN outpunch::server: auth rejected/)
+    ensure
+      conn&.close
+      runner&.join
+    end
+
+    it "keeps delivering after the logger raises" do
+      calls = 0
+      flaky = HandOffLogger.new
+      flaky.define_singleton_method(:add) do |severity, message|
+        calls += 1
+        raise IOError, "disk full" if calls == 1
+
+        super(severity, message)
+      end
+      Outpunch.logger = flaky
+      expect do
+        _, runner, = auth("wrong")
+        runner.join
+        conn, runner, = auth("log-secret")
+        expect(flaky.next_line).to match(/client authenticated/)
+        conn.close
+        runner.join
+      end.to output(/outpunch: logger raised IOError: disk full/).to_stderr_from_any_process
+    end
+
+    it "keeps delivering when reading the logger's level raises" do
+      broken = HandOffLogger.new
+      broken.define_singleton_method(:level) { raise NoMethodError, "no level" }
+      Outpunch.logger = broken
+      conn, runner, = auth("log-secret")
+
+      expect(broken.next_line).to match(/client authenticated/)
+    ensure
+      conn&.close
+      runner&.join
+    end
+  end
+
+  it "keeps logging in a forked child, through a new background thread" do
     reader, writer = IO.pipe
-    Outpunch.logger = Logger.new(writer).tap { |l| l.formatter = proc { |_, _, _, msg| "#{msg}\n" } }
+    hand_off = HandOffLogger.new
+    Outpunch.logger = hand_off
     pid = fork do
       reader.close
       config = Outpunch::ClientConfig.new("ws://127.0.0.1:1/ws", "secret", "forked", nil, nil, nil)
@@ -103,17 +198,14 @@ RSpec.describe "Outpunch logging" do
       rescue RuntimeError
         nil
       end
-      Outpunch.flush_log
-      writer.puts("drain alive: #{Outpunch.instance_variable_get(:@log_drain)&.alive?}")
+      writer.puts(hand_off.next_line.inspect)
       writer.close
       exit!(0)
     end
     writer.close
     Process.wait(pid)
-    out = reader.read
 
-    expect(out).to include("outpunch_client: connecting server=ws://127.0.0.1:1/ws service=forked")
-    expect(out).to include("drain alive: true")
+    expect(reader.read).to include("INFO outpunch_client: connecting server=ws://127.0.0.1:1/ws service=forked")
   ensure
     reader&.close
   end

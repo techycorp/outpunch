@@ -145,8 +145,20 @@ RSpec.describe Outpunch::TunnelController, type: :request do
       expect(JSON.parse(response.body)).to eq("error" => "Tunnel request failed")
       expect(response.body).not_to include("boom")
       expect(Outpunch).to have_received(:log).with(
+        :error, "outpunch_rails", "request failed", service: service_name, error_class: "StandardError"
+      )
+    end
+
+    it "logs the text of outpunch's own errors" do
+      allow(OutpunchRails).to receive(:handle_request).and_raise(Outpunch::TunnelError, "bad response from client")
+      allow(Outpunch).to receive(:log).and_call_original
+
+      get "/outpunch/#{service_name}/#{service_path}"
+
+      expect(response.status).to eq(502)
+      expect(Outpunch).to have_received(:log).with(
         :error, "outpunch_rails", "request failed",
-        service: service_name, error_class: "StandardError", error: "boom at /internal/path"
+        service: service_name, error_class: "Outpunch::TunnelError", error: "bad response from client"
       )
     end
   end

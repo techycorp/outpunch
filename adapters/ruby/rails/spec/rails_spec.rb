@@ -133,5 +133,26 @@ RSpec.describe OutpunchRails do
     it "sends outpunch's log events to Rails.logger by default" do
       expect(Outpunch.logger).to equal(Rails.logger)
     end
+
+    it "writes a native event to Rails.logger" do
+      allow(Rails.logger).to receive(:add).and_call_original
+      server = Outpunch::Server.new("rails-secret", 5.0, nil)
+      conn = server.create_connection
+      runner = Thread.new { conn.run }
+      conn.push_message(JSON.generate(type: "auth", token: "wrong", service: "svc"))
+      conn.next_outgoing
+      runner.join
+      Outpunch.flush_log
+
+      expect(Rails.logger).to have_received(:add)
+        .with(Logger::WARN, a_string_matching(/\Aoutpunch::server: auth rejected conn=\d+ reason=invalid_token\z/))
+    end
+
+    it "maps config.logger: nil to Rails.logger, false to none, a logger to itself" do
+      custom = Logger.new(nil)
+      expect(OutpunchRails.logger_for(nil)).to equal(Rails.logger)
+      expect(OutpunchRails.logger_for(false)).to be_nil
+      expect(OutpunchRails.logger_for(custom)).to equal(custom)
+    end
   end
 end

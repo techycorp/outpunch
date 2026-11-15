@@ -102,7 +102,7 @@ module Outpunch
 
       def stop_stalled
         log(:warn, "client stopped reading; closing connection",
-            conn: @native.id, service: @native.service || "-", wait_s: @write_timeout.round)
+            conn: @native.id, service: @native.service || "-", wait_s: @write_timeout.to_i)
         @native.close
         close_io
         nil
