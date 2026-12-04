@@ -23,3 +23,7 @@ gem build outpunch-ruby.gemspec
 export GEM_HOME=$work/gems GEM_PATH=$work/gems
 gem install --no-document outpunch-ruby-*.gem
 ruby "$root/bindings/ruby/scripts/connect-check.rb"
+# The verifier reads SSL_CERT_FILE only on Linux.
+if [ "$(uname -s)" = Linux ]; then
+  ruby "$root/bindings/ruby/scripts/connect-check.rb" --trusted-tls
+fi
