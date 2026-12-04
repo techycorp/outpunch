@@ -95,6 +95,18 @@ The server only works as a single instance, because connected clients and pendin
 
 The Ruby gems are unsupported on Windows. In CI (MSYS2/UCRT, Ruby 3.1 to 3.3) the native gem's spec run exits with code 1 after about 17 examples and prints no error, which suggests a crash in the native extension (likely the GVL-release path). Diagnose it, then add `windows-latest` back to the `ruby-test` CI matrix.
 
+## Ruby Client in a Forked Child on macOS
+
+Known, pre-existing, not fixed. On macOS, a process that forks while it has other threads (any Ruby
+app server with threads, e.g. clustered Puma) and then starts the client in the child can be
+aborted by the Objective-C runtime: `+[...] initialize may have been in progress in another thread
+when fork() was called ... Crashing instead`. The client's first Core Foundation use (likely the
+system proxy lookup when it builds its HTTP client) comes after the fork. Seen in our own spec (a
+forked child running `Outpunch.run` crashed in about 1 run in 3 on macOS), not in a real host; Linux
+is unaffected. `OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES` avoids it. Options: initialize the Core
+Foundation classes the client needs when the extension loads (before any fork), or document the
+variable for macOS development.
+
 ## Use rustls Instead of OpenSSL
 
 `outpunch-client` gets TLS from the system OpenSSL (`reqwest` and `tokio-tungstenite` with `native-tls`). The x86_64 Linux wheel build therefore runs `yum install openssl-devel` inside the manylinux container, and AlmaLinux's mirrors can make that take 25+ minutes (v0.5.0 dry runs: 4, 21+ and 28 minutes for the same code). Switching both to `rustls` removes the system dependency and the `yum` step, and makes every build hermetic.

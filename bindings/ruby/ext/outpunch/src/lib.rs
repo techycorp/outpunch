@@ -140,20 +140,26 @@ fn block_on_without_gvl<T>(
         .enable_all()
         .build()
         .unwrap();
-    let mut future = std::pin::pin!(future);
-    loop {
-        let finished = gvl::without_gvl(ruby, |cancel| {
+    let mut future = Box::pin(future);
+    let result = loop {
+        match gvl::without_gvl(ruby, |cancel| {
             runtime.block_on(async {
                 tokio::select! {
                     output = &mut future => Some(output),
                     _ = cancel.notified() => None,
                 }
             })
-        })?;
-        if let Some(output) = finished {
-            return Ok(output);
+        }) {
+            Ok(Some(output)) => break Ok(output),
+            Ok(None) => {}
+            Err(error) => break Err(error),
         }
-    }
+    };
+    // The GVL is held again here, so don't wait for blocking-pool work still running, such as a
+    // DNS lookup on a slow resolver: dropping the runtime would.
+    drop(future);
+    runtime.shutdown_background();
+    result
 }
 
 fn run(ruby: &Ruby, config: &ClientConfig) -> Result<(), Error> {
