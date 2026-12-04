@@ -1,0 +1,35 @@
+# Open questions
+
+## Host logging (branch `host-logging`), Ruby step
+
+### Q1. `Process.daemon` and the Ruby log queue — resolved: a
+
+Problem: `Process.daemon` forks without calling `Process._fork`, so a daemonized process keeps the
+old log queue with no drain thread; once a logger is set, native events are dropped.
+
+- a) accept it; it is noted in the extension's module comment
+- b) hook `Process.daemon` and reset the queue after it returns
+
+Decision: a. Self-daemonizing Ruby servers are legacy (Puma 5+ removed daemonize); deployments use
+a process supervisor or a container.
+
+### Q2. Order of Ruby-side events relative to native events
+
+Problem: the Rails error and Rack stall events are written on the request thread, so they keep
+Rails' request-id tag; their order relative to the core's events (written by the drain thread) is
+not guaranteed.
+
+- a) accept: keep the request-id tag, lose strict ordering
+- b) queue them with native events: keep ordering, lose the request-id tag
+
+Recommended: a.
+
+### Q3. A stalled client is logged twice
+
+Problem: the extension logs a stall when the outgoing queue is not drained, and Rack logs one when
+the socket write times out. They are different detection points.
+
+- a) keep both and document both in `docs/logging.md`
+- b) drop one
+
+Recommended: a.
