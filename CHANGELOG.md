@@ -46,9 +46,9 @@
 - **Ruby: the client no longer stops every other Ruby thread while it runs.** `Outpunch.run` and
   `Outpunch.run_connection` held the GVL for the life of the tunnel, so no other thread of the host
   ran (outpunch's own log thread included) and `Timeout`, `Thread#raise` and `Thread#kill` could not
-  stop the client. They now release it while waiting on the network: other threads run alongside the
-  client and its log events are delivered as they happen; an interrupt that raises ends the
-  connection; one that raises nothing (`Thread#wakeup`, the VM timer) leaves it open.
+  stop the client. They now release it while they run: other threads run alongside the client
+  (outpunch's log thread included); an interrupt that raises ends the connection; one that raises
+  nothing (`Thread#wakeup`, the VM timer) leaves it open.
 
 ## v0.6.0
 

@@ -40,8 +40,8 @@ def read_client_frame(socket)
 end
 
 # Runs the block in a child process and returns a lambda that waits for the block's string result.
-# The servers run in children so the check works with gems up to 0.6.0, whose run_connection holds
-# the GVL (no other thread of this process runs while it connects).
+# The servers run in children so the check does not depend on the gem releasing the GVL while it
+# connects.
 def in_child
   reader, writer = IO.pipe
   pid = fork do
