@@ -37,4 +37,5 @@ docker run --rm --platform linux/amd64 --user root \
     grep -q "outpunch-ruby (.*-x86_64-linux)" Gemfile.lock
 
     bundle exec ruby /smoke-connect-check.rb
+    bundle exec ruby /smoke-connect-check.rb --trusted-tls
   '
