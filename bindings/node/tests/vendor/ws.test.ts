@@ -73,3 +73,25 @@ test('ws server must emit ping events and answer pings with pongs', async () => 
     close();
   }
 }, 10000);
+
+// Claim:    a ws server emits 'error' with code WS_ERR_INVALID_UTF8 for a text frame that is not valid UTF-8, and closes the connection with 1007
+// Fails if: ws dropped the frame or delivered it as a message without an error (js/server.ts would
+//           need no 'error' listener), or closed without telling the peer why
+// Control:  a valid text frame on the same connection arrives as a message first
+test('ws server must emit an error and close with 1007 for a text frame that is not valid UTF-8', async () => {
+  const { server, client, close } = await pair();
+  try {
+    const message = new Promise<string>((r) => server.once('message', (data: Buffer) => r(data.toString())));
+    const error = new Promise<Error & { code?: string }>((r) => server.once('error', r));
+    const closed = new Promise<number>((r) => client.once('close', (code: number) => r(code)));
+
+    client.send('ok');
+    expect(await message).toBe('ok');
+    client.send(Buffer.from([0xff, 0xfe]), { binary: false });
+
+    expect((await error).code).toBe('WS_ERR_INVALID_UTF8');
+    expect(await closed).toBe(1007);
+  } finally {
+    close();
+  }
+}, 10000);

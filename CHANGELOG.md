@@ -25,6 +25,13 @@
 - **axum example server:** `OUTPUNCH_TIMEOUT` and `OUTPUNCH_CLIENT_IDLE_TIMEOUT` (seconds) set its
   timeouts.
 
+### Fixed
+
+- **Node: bad input no longer crashes the host process.** A WebSocket peer sending a protocol
+  violation (such as a text frame that is not valid UTF-8), even before authenticating, raised an
+  unhandled `'error'`; the connection is now just closed. A tunnel client responding with a status or
+  header Node rejects caused an unhandled rejection; the caller now gets a 502.
+
 ## v0.6.0
 
 ### Breaking changes
