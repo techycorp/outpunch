@@ -106,9 +106,17 @@ RSpec.describe "Outpunch logging" do
       @lines << "#{Logger::SEV_LABEL[severity]} #{message}"
     end
 
-    # The next line written, or nil if none arrives within `timeout` seconds.
+    # The next line written, or nil if none arrives within `timeout` seconds. Polls: on Ruby 3.1,
+    # Queue#pop(timeout:) is pop(non_block = true) and raises at once when the queue is empty.
     def next_line(timeout = 5)
-      @lines.pop(timeout: timeout)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+      loop do
+        return @lines.pop(true)
+      rescue ThreadError
+        return nil if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+        sleep 0.01
+      end
     end
   end
 
