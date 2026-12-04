@@ -1,15 +1,18 @@
+# Ruby from mise.toml via mise, whatever the calling shell has activated
+ruby := "mise exec --"
+
 default:
     @just --list
 
 dev:
-    bundle install
+    {{ruby}} bundle install
 
 test:
-    bundle exec rspec
+    {{ruby}} bundle exec rspec
 
 # facts about real third-party systems (Puma), excluded from `test`
 test-vendor:
-    bundle exec rspec --tag vendor
+    {{ruby}} bundle exec rspec --tag vendor
 
 test-verbose:
-    bundle exec rspec --format documentation
+    {{ruby}} bundle exec rspec --format documentation

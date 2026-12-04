@@ -29,8 +29,8 @@ test-vendor:
 	cargo test -p outpunch-client --test vendor_heroku -- --ignored
 	cargo test -p outpunch --test vendor_tokio -- --ignored
 	cargo test -p outpunch-axum --test vendor_axum -- --ignored
-	cd bindings/ruby && bundle exec rake compile && bundle exec rspec --tag vendor
-	cd adapters/ruby/rack && bundle exec rspec --tag vendor
+	cd bindings/ruby && mise exec -- bundle exec rake compile && mise exec -- bundle exec rspec --tag vendor
+	cd adapters/ruby/rack && mise exec -- bundle exec rspec --tag vendor
 	cd bindings/node && npx vitest run --config vitest.vendor.config.ts
 
 fmt:
