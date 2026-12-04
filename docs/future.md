@@ -108,6 +108,14 @@ already exercise kill (`server_spec.rb`: "can kill a thread blocked in next_outg
 connection when the thread running it is killed"), so a change in Ruby would still be caught, but as a
 binding failure rather than a named vendor fact. Add a probe case and a claim in `vendor-claims.toml`.
 
+## Model the Ruby Client's GVL Release
+
+`spec/RubyGvl.tla` models the server-side calls, which retry a cancelled operation. The client
+(`block_on_without_gvl` in `bindings/ruby/ext/outpunch/src/lib.rs`) instead resumes one long-lived
+future after an interrupt that raises nothing, and drops it on one that raises. Its specs
+(`bindings/ruby/spec/gvl_spec.rb`) check both, plus that other threads run; a model would add the
+interleavings the specs can't reach.
+
 ## Formal Model Checks in CI
 
 `just tla-traces` (about 15 s) and a fast subset of `spec/models.txt` should run in CI, so a change to

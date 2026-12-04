@@ -129,26 +129,45 @@ impl ClientConfig {
     }
 }
 
-fn run(_ruby: &Ruby, config: &ClientConfig) -> Result<(), Error> {
-    let rust_config = config.to_rust();
-    tokio::runtime::Builder::new_current_thread()
+/// Drives `future` to completion with the GVL released, so other Ruby threads run meanwhile.
+/// An interrupt that raises (Thread#raise, Thread#kill, Timeout, Ctrl-C) drops the future and
+/// raises; one that raises nothing (VM timer, Thread#wakeup) resumes the same future.
+fn block_on_without_gvl<T>(
+    ruby: &Ruby,
+    future: impl std::future::Future<Output = T>,
+) -> Result<T, Error> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .unwrap()
-        .block_on(outpunch_client::run(&rust_config));
-    Ok(())
+        .unwrap();
+    let mut future = std::pin::pin!(future);
+    loop {
+        let finished = gvl::without_gvl(ruby, |cancel| {
+            runtime.block_on(async {
+                tokio::select! {
+                    output = &mut future => Some(output),
+                    _ = cancel.notified() => None,
+                }
+            })
+        })?;
+        if let Some(output) = finished {
+            return Ok(output);
+        }
+    }
+}
+
+fn run(ruby: &Ruby, config: &ClientConfig) -> Result<(), Error> {
+    let rust_config = config.to_rust();
+    block_on_without_gvl(ruby, outpunch_client::run(&rust_config))
 }
 
 fn run_connection(ruby: &Ruby, config: &ClientConfig) -> Result<(), Error> {
     let rust_config = config.to_rust();
-    let result = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(outpunch_client::run_connection(&rust_config));
-    result.map_err(|e: Box<dyn std::error::Error + Send + Sync>| {
-        Error::new(ruby.exception_runtime_error(), e.to_string())
-    })
+    block_on_without_gvl(ruby, outpunch_client::run_connection(&rust_config))?.map_err(
+        |e: Box<dyn std::error::Error + Send + Sync>| {
+            Error::new(ruby.exception_runtime_error(), e.to_string())
+        },
+    )
 }
 
 #[magnus::init]

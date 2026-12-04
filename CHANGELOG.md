@@ -43,6 +43,12 @@
   violation (such as a text frame that is not valid UTF-8), even before authenticating, raised an
   unhandled `'error'`; the connection is now just closed. A tunnel client responding with a status or
   header Node rejects caused an unhandled rejection; the caller now gets a 502.
+- **Ruby: the client no longer stops every other Ruby thread while it runs.** `Outpunch.run` and
+  `Outpunch.run_connection` held the GVL for the life of the tunnel, so no other thread of the host
+  ran (outpunch's own log thread included) and `Timeout`, `Thread#raise` and `Thread#kill` could not
+  stop the client. They now release it while waiting on the network: other threads run alongside the
+  client and its log events are delivered as they happen; an interrupt that raises ends the
+  connection; one that raises nothing (`Thread#wakeup`, the VM timer) leaves it open.
 
 ## v0.6.0
 
