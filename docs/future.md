@@ -168,13 +168,12 @@ for example as `reason=client_closed` versus `reason=socket_lost`.
 
 ### Logging in the Other Languages
 
-The Rust crates follow docs/logging.md; the packages for other languages do not yet:
+The Rust crates and the Ruby packages follow docs/logging.md; Python and Node do not yet. Neither has
+a user who needs it today.
 - **Python:** route the client's events into Python's `logging` instead of the stderr fallback.
-- **Ruby:** route events into Ruby's logger and turn on the server's events, so mordor shows
-  connections, evictions and closes (the server side of the 2026-10-24 outage). Fix the Rails
-  adapter's catch-all `rescue => e`, which logs nothing and sends `e.message` to the caller.
-- **Node:** decide how server events reach the host; stop swallowing `connection.run()` failures
-  (`.catch(() => {})` in `bindings/node/js/server.ts`).
+- **Node:** decide how server events reach the host (it logs nothing today, including WebSocket
+  protocol errors, which close the connection silently); stop swallowing `connection.run()`
+  failures (`.catch(() => {})` in `bindings/node/js/server.ts`).
 
 ### A Stalled Client's Close Says `closed`
 
@@ -184,9 +183,6 @@ Close": adapters cannot pass the core a reason when they close a connection.
 
 ### Loose Ends
 
-- `cargo clippy --all-targets` fails on two old lints: a redundant closure in
-  `crates/outpunch-client/src/lib_tests.rs` and a single-arm `match` in
-  `crates/outpunch-axum/tests/integration.rs` (`just clippy` and CI don't use `--all-targets`).
 - The Python binding's local venv has a stale `pytest` script (it points at the repo's old path), so
   `uv run pytest` fails locally; `uv run python -m pytest` works. CI builds a fresh venv.
 - GitHub Actions warns that `actions/checkout@v4`, `setup-node@v4`, `setup-python@v5`,
