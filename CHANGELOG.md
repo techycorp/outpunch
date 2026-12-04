@@ -9,12 +9,22 @@
   `RUST_LOG`. The client's lines change format: one `request` line per request (status, duration)
   instead of two, and `connection closed` says why and how long it lasted. The server now logs auth,
   registration and replacement, idle eviction, write stalls and every connection's close (reason,
-  failed requests); these are visible where a subscriber is installed (the CLI, the example server),
-  not yet through the Python, Ruby or Node packages. Secrets, bodies, headers and query strings are
+  failed requests); these are visible where a subscriber is installed (the CLI, the example server)
+  and in the Ruby packages, not yet through the Python or Node packages. Secrets, bodies, headers and query strings are
   never logged.
+
+- **Ruby: outpunch's events go to the host's logger.** Under Rails they go to `Rails.logger`
+  (`config.logger = false` keeps stderr); elsewhere set `Outpunch.logger`, or the Rack adapter's
+  `configuration.logger`. Server events (auth, registration, eviction, close) are now visible in Ruby
+  apps; before, only the client's events printed, to stderr. The logger's level decides what outpunch
+  emits.
 
 ### Added
 
+- **Rust:** `outpunch::logging::init_host` (feature `host-logging`): a binding receives outpunch's
+  events as records, at a level it can change at runtime.
+- **Ruby:** `Outpunch.logger=`, `Outpunch.log_level=`, `Outpunch.flush_log`, `Outpunch.log`; Rack
+  `configuration.logger`; Rails `config.logger`.
 - **Rust:** `outpunch::logging::init_stderr` (feature `stderr-logging`) and
   `outpunch_client::init_stderr_logging`; `Connection::id()` and `Connection::service()`;
   `outpunch_client::ConnectionError`; `protocol::short_id`.
@@ -27,6 +37,8 @@
 
 ### Fixed
 
+- **Rails: an unexpected error no longer sends its message to the caller.** The catch-all returns a
+  fixed `502 Tunnel request failed` and logs `request failed` with the exception's class.
 - **Node: bad input no longer crashes the host process.** A WebSocket peer sending a protocol
   violation (such as a text frame that is not valid UTF-8), even before authenticating, raised an
   unhandled `'error'`; the connection is now just closed. A tunnel client responding with a status or

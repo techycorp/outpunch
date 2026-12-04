@@ -1,10 +1,9 @@
 # Logging
 
-Conventions for what outpunch logs and how. Scope for now: the Rust crates (`outpunch`,
-`outpunch-axum`, `outpunch-client`) and the Rust binaries. The Python, Node and Ruby packages
-follow later. Status: **implemented for the Rust crates**. The Python and Ruby bindings print only the
-client's events, to stderr, until each routes events into its host's logging; the Node binding prints
-none. `just sim` shows the output (see [crates/outpunch-sim/README.md](../crates/outpunch-sim/README.md)).
+Conventions for what outpunch logs and how. Status: **implemented for the Rust crates and the Ruby
+packages** (gem, Rack, Rails). The Python binding prints the client's events to stderr; the Node
+binding prints none (both in `docs/future.md`). `just sim` shows the output (see
+[crates/outpunch-sim/README.md](../crates/outpunch-sim/README.md)).
 
 ## Mechanism
 
@@ -15,9 +14,20 @@ none. `just sim` shows the output (see [crates/outpunch-sim/README.md](../crates
 - **Binaries install the subscriber.** The client CLI and the axum example server call
   `outpunch::logging::init_stderr` (feature `stderr-logging` of the `outpunch` crate; the client
   re-exports it as `init_stderr_logging`): stderr, filtered by `RUST_LOG` (default `info`).
-- **Bindings must not go silent.** Today the client prints to stderr, and hosts such as Python rely
-  on seeing those lines. When the bindings are done, each routes events into its host's logging; until
-  then, a binding installs the same stderr formatter when it loads, so its output does not disappear.
+- **Bindings route events into the host's logging, and never go silent.** A binding hands the core a
+  level and a callback (`outpunch::logging::init_host`, feature `host-logging`); the core sends each
+  outpunch event to it as a record (level, target, message, typed fields, formatted text). The host's
+  level decides what is produced, not `RUST_LOG`. The level is process-global: two loggers in one
+  process get the more verbose of their levels. A binding not yet routed (Python) installs the stderr
+  formatter when it loads, so its output does not disappear.
+- **Ruby:** `Outpunch.logger = logger` (a `Logger`, `Rails.logger`, anything with `#add`) sends events
+  to it; its level governs. Without one they print to stderr at info (`Outpunch.log_level=` changes
+  that). The Rails engine sets `Rails.logger` by default (`config.logger = false` keeps stderr); the
+  Rack adapter takes `configuration.logger`. Native events are written by a background thread
+  (Ruby can't be called from the runtime's threads), so their line carries the write time, a few
+  milliseconds late; the queue holds 1024 and counts what it drops. Events from Ruby code are written
+  on the calling thread and keep its tags (Rails' request id); their order relative to native events
+  is not kept. Call `Outpunch.flush_log` before exit, or queued events may be lost.
 - The `trace` cargo feature is unrelated: it records model steps for trace validation
   (`spec/README.md`) and stays off in normal builds.
 
@@ -127,6 +137,15 @@ The catalog. An event not listed here is added here first.
   and some sockets make Rack's timeout ineffective: Puma terminating TLS itself hands over a
   socket whose `write_nonblock` blocks. Turning either check off would leave such a stalled client
   registered, with requests queuing in memory without bound.
+
+### Ruby (`outpunch_ruby`, `outpunch_rack`, `outpunch_rails`)
+
+| Level | Message | Fields |
+|---|---|---|
+| warn | `log records dropped` | `count` (the log queue was full) |
+| warn | `client stopped reading; closing connection` | `conn`, `service`, `wait_s` (`outpunch_ruby`: a message waited for `next_outgoing` past the request timeout; `outpunch_rack`: a socket write did) |
+| debug | `websocket error` | `conn`, `error` (Rack: a protocol error from the peer) |
+| error | `request failed` | `service`, `error_class`, `error` (Rails: an unexpected exception; `error` only for outpunch's own errors, since others can quote request data) |
 
 ## Testing
 
