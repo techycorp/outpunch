@@ -197,3 +197,24 @@ verified_by = "crates/outpunch-client/tests/vendor_heroku.rs::heroku_must_answer
 [[fake.claim]]
 behaviour = "Heroku's router forwards a client's WebSocket ping to the dyno"
 observed = "2026-11-09, mordor-production on Heroku (outpunch-ruby-rails 0.6.0, client_idle_timeout 90 s) with the StormSnap client on 0.6.0: the tunnel stayed registered for 6 min with no traffic but the client's 30 s pings (18:02:58 to 18:09:13 UTC; /health/stormsnap 200 on 24 of 24 polls; one connect, no reconnects, no evictions). The router answering pings itself would have left the dyno silent and evicted the client at 90 s. No vendor test: a pong does not show whether the dyno or the router answered"
+
+# Not a fake: the extension's build config, which works around Ruby 3.2 builds made in C23 mode.
+[[fake]]
+path = "bindings/ruby/ext/outpunch/extconf.rb"
+vendor = "ruby-builder"
+
+[[fake.claim]]
+behaviour = "ruby-builder's Ruby 3.2.11 for ubuntu-26.04 defines HAVE__BOOL but not HAVE_STDBOOL_H in its config.h"
+verified_by = "bindings/ruby/spec/vendor/ruby_builder_spec.rb::defines HAVE__BOOL but not HAVE_STDBOOL_H in the ubuntu-26.04 build"
+
+[[fake.claim]]
+behaviour = "clang in gnu17 mode fails to parse the ubuntu-26.04 Ruby 3.2.11 headers with \"unknown type name 'bool'\", and parses them when stdbool.h is included first"
+verified_by = "bindings/ruby/spec/vendor/ruby_builder_spec.rb::fails to parse in gnu17 without stdbool.h, and parses with it"
+
+[[fake]]
+path = "bindings/ruby/ext/outpunch/extconf.rb"
+vendor = "rb-sys-dock"
+
+[[fake.claim]]
+behaviour = "the platform gem's cross-build image sets the target-specific BINDGEN_EXTRA_CLANG_ARGS_x86_64_unknown_linux_gnu, which bindgen prefers over the plain variable extconf.rb sets, and its Ruby 3.2 defines HAVE_STDBOOL_H, so that build does not need the workaround"
+observed = "2026-12-04, image rbsys/x86_64-linux:0.9.126 (linux/amd64): printenv shows BINDGEN_EXTRA_CLANG_ARGS_x86_64_unknown_linux_gnu=--sysroot=/usr/x86_64-linux-gnu/ and LIBCLANG_PATH=/usr/lib/llvm-12/lib; /usr/local/rake-compiler/ruby/x86_64-linux-gnu/ruby-3.2.9/include/ruby-3.2.0/x86_64-linux-gnu/ruby/config.h has #define HAVE__BOOL 1 and #define HAVE_STDBOOL_H 1; that Ruby was built by x86_64-linux-gnu-gcc 9.4.0 (Ubuntu 20.04). No vendor test: checking it means pulling the multi-GB image. Recheck when rb_sys (and so the image tag) is upgraded"
