@@ -26,7 +26,7 @@ Decision: a. No binding guarantees this order: Python and Node also deliver nati
 through a queue (a drain thread, a threadsafe function), while host-side events are written
 directly.
 
-### Q3. A stalled client is logged twice
+### Q3. A stalled client is logged twice — resolved: a
 
 Problem: the extension logs a stall when the outgoing queue is not drained, and Rack logs one when
 the socket write times out. They are different detection points.
@@ -34,4 +34,6 @@ the socket write times out. They are different detection points.
 - a) keep both and document both in `docs/logging.md`
 - b) drop one
 
-Recommended: a.
+Decision: a. Turning off the extension's check under Rack was tried and dropped: on Puma
+terminating TLS itself, Rack's write timeout never fires, so a stalled client would queue requests
+in memory without bound. See Limitations in `docs/logging.md`.
