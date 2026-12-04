@@ -13,7 +13,7 @@ old log queue with no drain thread; once a logger is set, native events are drop
 Decision: a. Self-daemonizing Ruby servers are legacy (Puma 5+ removed daemonize); deployments use
 a process supervisor or a container.
 
-### Q2. Order of Ruby-side events relative to native events
+### Q2. Order of Ruby-side events relative to native events — resolved: a
 
 Problem: the Rails error and Rack stall events are written on the request thread, so they keep
 Rails' request-id tag; their order relative to the core's events (written by the drain thread) is
@@ -22,7 +22,9 @@ not guaranteed.
 - a) accept: keep the request-id tag, lose strict ordering
 - b) queue them with native events: keep ordering, lose the request-id tag
 
-Recommended: a.
+Decision: a. No binding guarantees this order: Python and Node also deliver native events
+through a queue (a drain thread, a threadsafe function), while host-side events are written
+directly.
 
 ### Q3. A stalled client is logged twice
 
