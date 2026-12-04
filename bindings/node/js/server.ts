@@ -68,7 +68,15 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
         body,
       });
 
-      res.writeHead(response.status, response.headers);
+      // Node throws on a status or header it rejects (from the tunnel client); outside this
+      // handler that would be an unhandled rejection, which exits the host.
+      try {
+        res.writeHead(response.status, response.headers);
+      } catch {
+        res.writeHead(502);
+        res.end('invalid response from client');
+        return;
+      }
       if (response.body != null) {
         if (response.bodyEncoding === 'base64') {
           res.end(Buffer.from(response.body, 'base64'));
@@ -125,6 +133,10 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
       // A client ping (ws answers it) counts as a sign of life (R30).
       ws.on('ping', () => connection.heartbeat());
       ws.on('pong', () => connection.heartbeat());
+
+      // ws emits 'error' on a protocol violation (e.g. invalid UTF-8) and closes the connection
+      // itself; without a listener the error would crash the host.
+      ws.on('error', () => {});
 
       ws.on('close', () => {
         queue.length = 0;

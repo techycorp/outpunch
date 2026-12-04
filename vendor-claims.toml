@@ -152,6 +152,19 @@ verified_by = "bindings/node/tests/vendor/ws.test.ts::ws send callback must wait
 behaviour = "a ws server emits 'ping' for each client ping and answers it with a pong carrying the same payload"
 verified_by = "bindings/node/tests/vendor/ws.test.ts::ws server must emit ping events and answer pings with pongs"
 
+[[fake.claim]]
+behaviour = "a ws server emits 'error' with code WS_ERR_INVALID_UTF8 for a text frame that is not valid UTF-8, and closes the connection with 1007"
+verified_by = "bindings/node/tests/vendor/ws.test.ts::ws server must emit an error and close with 1007 for a text frame that is not valid UTF-8"
+
+# Not a fake: production code that relies on a vendor behaviour.
+[[fake]]
+path = "bindings/node/js/server.ts"
+vendor = "node-http"
+
+[[fake.claim]]
+behaviour = "ServerResponse.writeHead throws ERR_HTTP_INVALID_STATUS_CODE for a status above 999, ERR_INVALID_CHAR for a header value with a newline, and ERR_INVALID_HTTP_TOKEN for a header name with a space"
+verified_by = "bindings/node/tests/vendor/node-http.test.ts::node writeHead must throw for an invalid status, header value or header name"
+
 # Not a fake: production code that relies on a vendor behaviour.
 [[fake]]
 path = "adapters/ruby/rack/lib/outpunch/rack/connection.rb"
