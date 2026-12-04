@@ -117,6 +117,17 @@ The catalog. An event not listed here is added here first.
 | info | `request` | `req`, `method`, `path`, `status`, `duration_ms` (one line when it completes) |
 | warn | `local service failed` | `req`, `status` (502 or 504), `error` |
 
+## Limitations
+
+- **A stalled client can be logged twice under Rack and Rails.** Two checks detect a client that
+  stopped reading: the Rack adapter's socket write timeout (target `outpunch_rack`) and the Ruby
+  extension's outgoing-queue check (target `outpunch_ruby`). Under Rack both can fire for one stall,
+  so `client stopped reading; closing connection` may appear twice for the same `conn`. Both are
+  kept on purpose. The extension's check also catches a writer that stopped for any other reason,
+  and some sockets make Rack's timeout ineffective: Puma terminating TLS itself hands over a
+  socket whose `write_nonblock` blocks. Turning either check off would leave such a stalled client
+  registered, with requests queuing in memory without bound.
+
 ## Testing
 
 Lifecycle events are behavior: the tests for eviction, replacement, auth and close assert that the
