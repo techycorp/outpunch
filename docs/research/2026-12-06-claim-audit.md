@@ -1,0 +1,171 @@
+# Claim audit, 2026-12-06
+
+Every claim in `vendor-claims.toml`, checked against the test that backs it and the code or spec
+that relies on it. Read-only: code and vendor source on disk only, no probes against real systems.
+Audited at commit `8a9b862`; `vending-machine check` passed (15 fakes, 40 claims, 2 observed).
+
+Prompted by a claim elsewhere whose statement ("runs without prompting") its test could not reach.
+
+## Method
+
+- C01-C40 are the `[[fake.claim]]` entries in file order (manifest line in the table).
+- For each claim:
+  - map each part of the statement to an assertion;
+  - write ¬C as a concrete world and check the assertion fails there;
+  - check positive controls for refusal claims;
+  - compare the setup with real use by the consumer (settings, runtime, versions, OS);
+  - check the consumer depends on exactly this behaviour;
+  - check whether the test ever runs.
+- Four auditor subagents drafted the rows, one per subject group. I re-read the code for every non-OK row and for some OK rows; the verdicts below are mine.
+- A plan reviewer checked the method before the audit started.
+- Blind check: see the end.
+
+Verdicts:
+- **OK:** the test asserts the statement, in a setup that reaches the case, matching real use.
+- **MISMATCH:** the test asserts less or something else, can't reach the case, or its setup differs from real use in a way that matters.
+- **AMBIGUOUS:** the statement is too vague to pin the case.
+- **UNDECIDABLE:** code alone can't decide it.
+
+## Summary
+
+| Verdict | Count |
+|---|---|
+| OK | 25 |
+| MISMATCH | 10 |
+| AMBIGUOUS | 2 |
+| UNDECIDABLE | 3 |
+
+Worst five:
+1. **C11, Puma writes nothing after a full hijack.** The test app closes the socket before returning. If Puma did write its response, the write would go to a closed socket, so the test passes either way.
+2. **C25, Thread#raise during `rb_thread_call_without_gvl2`.** The probe can't tell whether the exception came from `rb_thread_check_ints` or from the call itself. The binding relies on the call returning normally: a longjmp through Rust frames would skip drops.
+3. **C21, a cancelled Mutex waiter.** The waiter is cancelled while the lock is still held. The race RubyGvl.tla models, where the lock is handed to the waiter just before it is dropped, is never reached.
+4. **C09, the smoke script's refusal text.** It is backed by a Rust test run by hand on macOS, against badssl. The consumer is the packaged gem on Linux, with a different verifier, an IP-address name and an empty-roots edge case.
+5. **C23, a pending interrupt skips the function.** The only pending interrupt tested is a wakeup. The binding also needs the call to return, not raise, when an exception is pending.
+
+## Claims
+
+| C# | manifest line | claim | test | verdict | reason | for OK |
+|---|---|---|---|---|---|---|
+| C01 | 8 | an untrusted root fails as an invalid peer certificate | vendor_rustls.rs::rustls_must_reject_an_untrusted_root | UNDECIDABLE | The test asserts only the error category, "invalid peer certificate" (vendor_rustls.rs:31). It is sound only if untrusted-root.badssl.com's sole defect is its root; the platform verifier maps every Apple trust failure to one error (rustls-platform-verifier apple.rs:213-235). | Check badssl's certificate once (dates, name), or assert the cause (`UnknownIssuer`, or the Apple trust code). |
+| C02 | 12 | a self-signed certificate fails as an invalid peer certificate | vendor_rustls.rs::rustls_must_reject_a_self_signed_certificate | UNDECIDABLE | Same category-only assertion as C01. It is also filed under tls_server.rs, which never serves a self-signed leaf (tls_server.rs:22-32); the doc comment at vendor_rustls.rs:98 says it does. | Assert the cause; move the claim to its real consumers (connect-check.rb, the client). |
+| C03 | 16 | an expired certificate fails as an invalid peer certificate | ...::rustls_must_reject_an_expired_certificate | OK | A verifier that ignored expiry would complete TLS and fail with "HTTP error". The test uses the production connector (src/tls.rs:13-16). | - |
+| C04 | 20 | a certificate for another host fails as an invalid peer certificate | ...::rustls_must_reject_a_certificate_for_another_host | OK | wrong.host.badssl.com is not covered by the `*.badssl.com` wildcard, so a verifier that skipped name checks would get "HTTP error". The test uses the production `run_connection`. | - |
+| C05 | 24 | a public CA chain validates through system roots | ...::rustls_must_accept_a_public_ca_chain_through_system_roots | OK | "HTTP error" appears only after a completed handshake. There are no bundled roots outside wasm and dev builds (rustls-platform-verifier Cargo.toml:27,55), so acceptance can only come from system roots. | - |
+| C06 | 28 | a TLS 1.2 only server is accepted | ...::rustls_must_accept_a_tls_1_2_only_server | MISMATCH | "Only" is never checked. If badssl's port 1012 also spoke TLS 1.3, the test would pass even with rustls's `tls12` feature dropped. | Add a TLS-1.3-only control against the same port expecting a ProtocolVersion alert, or assert the negotiated version. |
+| C07 | 32 | a TLS 1.0 only server ends the handshake with a TLS alert | ...::rustls_must_refuse_a_tls_1_0_only_server | AMBIGUOUS | "A TLS alert" doesn't say whose. The test asserts "received fatal alert" (vendor_rustls.rs:38), i.e. the server's alert. If the server answered with a TLS 1.0 ServerHello instead, rustls would send its own alert and report "peer is incompatible" (rustls client/hs.rs:705-710). The test would fail although "TLS 1.0 is unsupported", the only thing relied on (AGENTS.md), still holds. That is a false failure, not a false pass: acceptance would give "HTTP error" and an unreachable host an IO error. The Fails-if world is impossible because rustls has no TLS 1.0. | Say "the connection fails during the handshake with a TLS alert from either side", and accept both "received fatal alert" and "peer is incompatible"; or name the server's alert and assert its type. |
+| C08 | 36 | a TLS 1.1 only server ends the handshake with a TLS alert | ...::rustls_must_refuse_a_tls_1_1_only_server | AMBIGUOUS | Same as C07, on port 1011. | As C07. |
+| C09 | 46 | (connect-check.rb) a self-signed certificate fails as an invalid peer certificate | ...::rustls_must_reject_a_self_signed_certificate | MISMATCH | The consumer is the packaged gem on Linux (heroku-24) and macOS, refusing an IP-address self-signed leaf at wss://127.0.0.1 (connect-check.rb:100-121). The test runs the Rust crate by hand, in practice on macOS, against a DNS-named badssl certificate, so the Linux webpki path is never exercised. On Linux the error text depends on system roots being present (others.rs:106-109). | Back it with a test of the consumer's shape (self-signed IP leaf, cause asserted) run on Linux and macOS, or treat the smoke script's own CI run as the evidence and say so. |
+| C10 | 54 | a full hijack returns the client's socket | puma_hijack_spec.rb::returns the client's socket from a full hijack | MISMATCH | The test only shows that writes reach the client (spec:54-64). connection.rb also reads with `readpartial` (:40) and needs a real socket with `write_nonblock`/`wait_writable` (:58,92,95); a write-only stream would pass. There is no Claim header. | Echo client bytes through the hijacked IO and assert it is a socket (`write_nonblock`), or narrow the statement; add the header. |
+| C11 | 58 | after a full hijack the server writes nothing of its own | puma_hijack_spec.rb::writes nothing of its own to a fully hijacked socket, whatever the app returns | MISMATCH | The app closes the socket before returning (spec:52-57). If Puma wrote its response, the write would hit a closed IO, so `eq(HIJACKED_BYTES)` passes either way. Production leaves the socket open (middleware.rb:18-20). Puma 8.0.2 does skip the write (response.rb:87), but this test doesn't show it. | Keep the socket open until Puma is done, e.g. close it from `rack.response_finished`; add the header. |
+| C12 | 66 | timeout prefers a ready inner future at the same instant | vendor_tokio.rs::tokio_timeout_must_prefer_a_ready_inner_future_over_an_elapsed_deadline | OK | Both are ready at the same paused instant, and the test asserts `Ok("inner")`. The poll order Tunnel.tla:326-334 relies on is the same with real time (tokio timeout.rs polls inner first). | - |
+| C13 | 70 | a cancelled send waiting for capacity does not deliver (Tunnel.tla) | ...::tokio_mpsc_send_must_not_deliver_when_cancelled_while_waiting_for_capacity | OK | A full capacity-1 channel, a send cancelled by timeout, then "fill" and `None` received. A delivering send would yield `Some`. This matches Tunnel.tla:136 and 326-334. | - |
+| C14 | 74 | dropping a oneshot Sender makes its receiver resolve to an error | ...::tokio_oneshot_receiver_must_fail_when_its_sender_is_dropped | MISMATCH | The sender is dropped before the receiver is first polled (vendor_tokio.rs:54-56). The consumer is a receiver already parked in `resp_rx.await` (server.rs:216) and woken from another task. If ¬C, the test hangs rather than fails. | Park the receiver in a spawned task, then drop the sender; bound the wait with a paused `timeout`. |
+| C15 | 78 | aborting a task runs its future's destructors (Tunnel.tla) | ...::tokio_abort_must_run_destructors_of_the_tasks_locals | OK | The task is seen running, then aborted; the test asserts `is_cancelled` and the flag. This matches PendingGuard (server.rs:296-313) and Cancel/GuardDrop in Tunnel.tla. | - |
+| C16 | 82 | runtime shutdown drops unfinished tasks' futures | ...::tokio_runtime_shutdown_must_run_destructors_of_unfinished_tasks | OK | `drop(runtime)` on multi_thread sets the flag. This backs CleanupGuard (server.rs:316-345) and RunDropped. Only `drop(Runtime)` is covered, and nothing in the modeled server uses another shutdown. | - |
+| C17 | 86 | a panic ends only that task, runs destructors, JoinHandle reports it | ...::tokio_panicking_task_must_run_destructors_and_leave_the_runtime_running | OK | All three parts are asserted: `is_panic`, the flag, and a later task returning 7. This backs DrainDeath (CloseOnDrop, server.rs:347-365). | - |
+| C18 | 94 | aborting a task runs its future's destructors (AxumBridge.tla) | ...::tokio_abort_must_run_destructors_of_the_tasks_locals | OK | `handle_ws` aborts its read and write tasks (outpunch-axum lib.rs:181-187). The socket closes because their futures are dropped, which is exactly the tested behaviour. | - |
+| C19 | 98 | a cancelled send waiting for capacity does not deliver (AxumBridge.tla) | ...::tokio_mpsc_send_must_not_deliver_when_cancelled_while_waiting_for_capacity | OK | AxumBridge.tla:117-122 Timeout during "sending" ends without appending to `outq`. This matches `timeout` around `outgoing_tx.send` (server.rs:211-223). | - |
+| C20 | 106 | notify_one with no waiter stores a permit the next notified() takes | ...::tokio_notify_must_keep_a_permit_for_a_later_waiter | OK | The first `notified()` completes, and a second times out as the control. This matches gvl.rs's ubf (`notify_one` from another thread) before a later `notified()`. | - |
+| C21 | 110 | a cancelled, still-waiting Mutex lock() neither acquires nor blocks later lockers | ...::tokio_mutex_lock_cancelled_while_waiting_must_not_block_later_lockers | MISMATCH | The waiter is dropped while the lock is held (vendor_tokio.rs:166-178), so it is never handed the permit. RubyGvl.tla's LockCancel also covers the release/cancel race, where the permit is assigned to the waiter before its future is dropped. There, only `Acquire::drop` returning assigned permits (batch_semaphore.rs:704-706) keeps later lockers unblocked. | Poll `lock()` once to queue it, release the lock, drop the waiter without polling again, then assert a fresh `lock()` succeeds under a paused timeout. |
+| C22 | 114 | aborting a task runs its future's destructors (RubyGvl.tla) | ...::tokio_abort_must_run_destructors_of_the_tasks_locals | OK | The Ruby `handle_request` aborts its task on `Err` (ruby server.rs:161), and PendingGuard's drop removes the entry. The binding locks tokio 1.51.0 against the test's 1.50.0; the task files are identical. | - |
+| C23 | 122 | without_gvl2 returns without calling its function when an interrupt is pending | ruby_gvl_spec.rb::skips the function of rb_thread_call_without_gvl2 when an interrupt is pending | MISMATCH | The only pending interrupt is `rb_thread_wakeup` (gvl_probe.c:21), which queues no exception. gvl.rs:69 and RubyGvl.tla A1 also need the call to return, not longjmp, when an exception is pending. That half is unasserted. | Add a case with a `Thread#raise` pending at entry, recording that the call returned before `rb_thread_check_ints`. |
+| C24 | 126 | the VM timer leaves an interrupt pending on a GVL holder while another waits | ruby_gvl_spec.rb::leaves a timer interrupt pending ... | OK | The no-rival control gives `true`; with a busy rival over 300 ms it gives `false`. The model only needs the path to be reachable. | - |
+| C25 | 130 | Thread#raise: ubf called, function returns, exception raised by rb_thread_check_ints | ruby_gvl_spec.rb::calls the unblocking function on Thread#raise ... | MISMATCH | `[true, true, false]` is also the result if `rb_thread_call_without_gvl2` itself raised (`after_check` stays 0; gvl_probe.c:50-52). "Raised by rb_thread_check_ints", i.e. the call returns normally, is unasserted, and gvl.rs relies on it. | Record a `gvl2_returned` flag between the call and `rb_thread_check_ints`, and assert it in the raise case. |
+| C26 | 134 | Thread#wakeup: ubf called, rb_thread_check_ints raises nothing | ruby_gvl_spec.rb::calls the unblocking function on Thread#wakeup and raises nothing | OK | The full tuple and the thread value are asserted against a no-interrupt control. This matches gvl.rs:64-66 and the model's Wakeup. | - |
+| C27 | 144 | Kernel#fork calls Process._fork (0 in child, pid in parent) | ruby_fork_spec.rb::calls Process._fork from Kernel#fork in both parent and child | OK | The hook is prepended exactly as in logging.rb:28; the child sees `[0]` and the parent a positive value. logging.rb only tests `pid.zero?`. | - |
+| C28 | 148 | Process.fork calls Process._fork the same way | ruby_fork_spec.rb::calls Process._fork from Process.fork ... | OK | Same harness, the second entry point. | - |
+| C29 | 157 | ws.send's callback waits until the frame is written | ws.test.ts::ws send callback must wait while the peer is not reading | OK | If the callback fired on queueing, all 50 would fire and `whilePaused < 25` would fail. The setup matches server.ts (ws 8.20.0, no deflate). Nit: the header wording differs from the manifest. | - |
+| C30 | 161 | a ws server emits 'ping' and answers with a same-payload pong | ws.test.ts::ws server must emit ping events and answer pings with pongs | OK | Both payloads are asserted, and the default `autoPong` matches server.ts:28,134. | - |
+| C31 | 170 | write_nonblock(exception: false) returns :wait_writable once buffers fill | ruby_io_spec.rb::returns :wait_writable ... | OK | A control write, then `:wait_writable`, exactly as connection.rb:92-93 branches. Ruby 3.3.5 and plain TCP match mordor. | - |
+| C32 | 174 | wait_writable(timeout) returns nil after about that long | ruby_io_spec.rb::returns nil from wait_writable after its timeout ... | OK | Returns nil in 0.25-1.0 s for 0.3 s, against an immediately-writable control; the consumer uses only truthiness (connection.rb:95). Nit: if the timeout were ignored the test would hang, not fail. | - |
+| C33 | 178 | server-side websocket-driver emits :ping and writes a same-payload pong | websocket_driver_spec.rb::emits :ping for a client ping and answers it with a pong | OK | Built as in production (`Driver.rack` + `start`); the exact pong bytes `8A 01 70` are asserted. 0.8.0 in the test vs 0.8.2 in mordor share the ping path. | - |
+| C34 | 187 | axum delivers a client ping as Message::Ping | vendor_axum.rs::axum_must_deliver_client_ping_frames_to_the_handler | OK | Asserts `Ping("p")` then `Text("after")`; axum 0.8.8 in both test and production. | - |
+| C35 | 195 | a client ping to a reading axum handler yields Message::Pong in tokio-tungstenite | vendor_axum.rs::axum_must_answer_a_client_ping_with_a_pong_the_client_sees | OK | The handler keeps reading, as production does, and `Pong("p")` is asserted. The client's `last_heard` refresh relies on it (client lib.rs:167-172). | - |
+| C36 | 203 | a ping through Heroku's router is answered with its pong | vendor_heroku.rs::heroku_must_answer_a_websocket_ping_with_its_pong | MISMATCH | The test itself is sound. But its named consumer, Tunnel.tla, models no pongs (README: R31 "client code, not modeled"); the real consumer is the client's idle check (client lib.rs:150-209). Without `OUTPUNCH_HEROKU_WS_URL` the test returns early and reports a pass (vendor_heroku.rs:37-40). | File the claim under crates/outpunch-client/src/lib.rs; make a missing URL a visible skip, not a pass. |
+| C37 | 207 | Heroku's router forwards a client's ping to the dyno | observed | UNDECIDABLE | The reasoning discriminates (a router answering pings itself would leave the dyno silent and get the client evicted at 90 s), but the raw logs aren't in the repo; only prose in the manifest and FINDINGS.md. It also doesn't rule out the router keeping the dyno alive by other means. | Commit the raw server and client log excerpts, ideally a server-side record of each received ping. |
+| C38 | 216 | ruby-builder 3.2.11 (ubuntu-26.04) has HAVE__BOOL but not HAVE_STDBOOL_H | ruby_builder_spec.rb::defines HAVE__BOOL but not HAVE_STDBOOL_H in the ubuntu-26.04 build | OK | Positive control (24.04 has it); HAVE__BOOL is asserted before the negative match. CI's ruby-test 3.2 runs on ubuntu-26.04 with 3.2.11. | - |
+| C39 | 220 | gnu17 clang fails on the headers without stdbool.h and parses them with it | ruby_builder_spec.rb::fails to parse in gnu17 without stdbool.h, and parses with it | MISMATCH | Only `special_consts.h` is parsed, on the host's clang (Apple, Darwin target, under `just test-vendor`). The consumer, extconf.rb, needs rb-sys's full wrapper to parse under bindgen's libclang on Linux; only CI's 3.2 job shows that. | Narrow the claim to special_consts.h and cite the CI 3.2 build for the rest, or parse `ruby.h` with `--target=x86_64-linux-gnu`. |
+| C40 | 228 | rb-sys-dock sets the target-specific BINDGEN var (preferred) and its 3.2 has HAVE_STDBOOL_H | observed | OK | The evidence discriminates (printenv and config.h would differ), the image tag matches rb_sys 0.9.126, and bindgen's preference is confirmed in source (bindgen-0.72.1 lib.rs:1230-1247). Flag: the raw output isn't in the repo. | - |
+
+## Flags
+
+**Reachability.**
+- No vendor test runs in CI. They are `#[ignore]` (Rust) or excluded `:vendor` specs (Ruby), run only by hand through `just test-vendor`.
+- That means the Rust ones run on the developer's macOS (Apple verifier), and the Ruby ones only on Ruby 3.3.5, while CI covers 3.1-3.3 and the gem ships for 3.1-4.0.
+- vendor_heroku.rs reports a pass when its URL is unset.
+
+**Misfiled claims (consumer is not the [[fake]] path).**
+- C02-C08 sit under tls_server.rs, which encodes only C01-like behaviour (a valid localhost leaf from a private CA). Their consumer is the production client and the TLS policy in AGENTS.md.
+- C36 sits under Tunnel.tla, which has no pongs.
+
+**Beliefs relied on that no claim states.**
+- *TLS:*
+  - on Linux the verifier trusts `SSL_CERT_FILE` (tls_system_roots.rs and connect-check `--trusted-tls` observe it, but it isn't in the manifest);
+  - macOS and Windows ignore `SSL_CERT_FILE` (connect-check.rb:165);
+  - on Linux the refusal text needs system roots present.
+- *tokio, assumed by RubyGvl.tla A4:*
+  - a cancelled recv receives nothing;
+  - `&mut JoinHandle` in `select!` is cancel-safe;
+  - `notify_one` wakes an already-registered waiter;
+  - cancelled send/lock return granted capacity;
+  - unbounded send fails after the receiver drops;
+  - `recv()` returns None only when all senders are gone.
+- *Ruby C API, assumed by RubyGvl.tla:*
+  - the entry check and ubf registration are atomic;
+  - the VM timer never calls the ubf;
+  - `rb_thread_check_ints` clears the flag;
+  - Thread#kill, Timeout and signals behave like Thread#raise;
+  - magnus `thread_check_ints` returns `Err` rather than longjmp.
+- *Puma:* on an `ssl://` bind, hijack returns `MiniSSL::Socket`, whose `write_nonblock` blocks, so F7's write timeout is lost. This is already a known limitation in docs/logging.md. Heroku is plain TCP.
+- *rb-sys on macOS:* oxidize-rb sets `BINDGEN_EXTRA_CLANG_ARGS_aarch64-apple-darwin`, so the stdbool workaround is ignored on macOS 3.2 builds; no claim records that macOS 3.2 has `HAVE_STDBOOL_H`.
+
+**Fakes encoding unclaimed behaviour.**
+- rack_hijack.rb sets no `rack.hijack_io`, while Puma 8 does. Its `StringIO` default has no `write_nonblock`, so specs using it exercise only connection.rb's blocking-write branch. Harmless (the middleware reads neither key), but unclaimed.
+
+**Headers.**
+- puma_hijack_spec.rb has no Claim/Fails if/Control headers.
+- The control test in ws.test.ts has no header or claim.
+- C14's "Fails if" describes a hang.
+- ws.test.ts and websocket_driver_spec.rb headers differ slightly from the manifest wording.
+
+**Observed evidence.** C37 and C40 keep no raw output in the repo, as the vendor-tests rule requires.
+
+**Fakes outside the manifest's `fake_globs`** (from the 2026-12-05 inventory).
+- *Our own code:* `fake_handle` (server_tests.rs), the RSpec doubles of the native connection, the Rails controller stubs, `HandOffLogger`, and the stand-in outpunch servers in gvl_spec.rb and lib_tests.rs. None imitates a vendor.
+- *Vendor-supplied:* `Rack::MockRequest`.
+
+## Systemic
+
+1. **Tests are judged against the vendor, not against our use of it.** About half the MISMATCHes test a simpler case than the one the consumer hits. A receiver not yet parked (C14), a waiter never handed the lock (C21), only one kind of pending interrupt (C23), one header instead of the whole wrapper (C39), a closed socket instead of an open one (C11). The ¬C check was done for the statement, not for the consumer's case.
+2. **Compound statements lose a part.** C10, C23, C25 and C39 each assert one part of a two-part statement.
+3. **The `[[fake]]` path doubles as "consumer", and it is often wrong.** Seven TLS claims and C36 point at code that doesn't rely on them. Most of the manifest's "fakes" are consumers, not fakes.
+4. **Vendor tests run on one developer machine**, never in CI and never on the OS or Ruby versions we ship. Several claims (C09, C39, the Ruby GVL facts) are OS- or version-sensitive.
+5. **Error-category assertions** ("invalid peer certificate") make refusal tests depend on the external endpoint having exactly one defect (C01, C02).
+
+## Blind check
+
+A fresh reviewer got 10 claims with their manifest entries and test names. It got neither my verdicts nor the code paths, so it found the consumers itself.
+
+- **Sample:** stratified, one claim I judged OK and one I judged not OK from each of the four subject groups, plus two at random, drawn with `random.Random(20261206)`: C01, C04, C08, C10, C11, C17, C21, C25, C32, C38.
+- **Agreement before resolution: 6 of 10 (60%).**
+  - Claims I judged OK: 4 of 5 agreed.
+  - Claims I judged not OK: 2 of 5 agreed.
+  - Pre-resolution, C07 and C08 were OK.
+
+| C# | mine | blind | final | who moved | why |
+|---|---|---|---|---|---|
+| C01 | UNDECIDABLE | OK | UNDECIDABLE | nobody | The blind OK assumes untrusted-root.badssl.com's only defect is its root. The control (sha256.badssl.com) shows a different host is valid, not this one. The assertion is category-only, so code can't settle it. |
+| C04 | OK | OK | OK | - | The blind reviewer notes no fake or code path relies on it beyond the TLS policy (the fake is localhost). That is the misfiling flag above. |
+| C08 | OK | AMBIGUOUS | AMBIGUOUS (and C07) | me | The blind reviewer found the "whose alert" gap that group A had noted only as a nit. The statement is vague, and the test can fail where the relied-on policy still holds. |
+| C10 | MISMATCH | OK | MISMATCH | nobody | The blind reviewer checked only that writes reach the client. connection.rb also reads from the hijacked IO (`readpartial`, :40) and needs socket calls (`write_nonblock`/`wait_writable`, :58,92,95), so a write-only stream would pass the test. |
+| C11 | MISMATCH | MISMATCH | MISMATCH | - | Same reason, found independently (the socket is closed before the response). |
+| C17 | OK | OK | OK | - | |
+| C21 | MISMATCH | OK | MISMATCH | nobody | The blind reviewer judged the drop-through-`select!` path only. RubyGvl.tla's `LockCancel` (line 198) has no guard on `lockOwner`, so the model includes cancelling a waiter just as the lock is released. There tokio hands the permit to the waiter first, and only `Acquire::drop` returns it (batch_semaphore.rs:704-706). The test never reaches that path. |
+| C25 | MISMATCH | MISMATCH | MISMATCH | - | Same reason, found independently. |
+| C32 | OK | OK | OK | - | Blind caveat: observed on Ruby 3.3.5 only (the reachability flag). |
+| C38 | OK | OK | OK | - | Blind caveat: CI asks for a floating "3.2", so a later ruby-builder build could change config.h. CI logs currently show 3.2.11 on ubuntu-26.04. |
+
+**What the disagreements say.**
+- Where the blind reviewer was more lenient (C10, C21), it judged the claim against the simplest consumer path; that is systemic issue 1.
+- Where it was stricter (C08), it caught an ambiguity two auditors had seen but downgraded.
+- So the main risk in this audit is under-calling vague statements, not over-calling mismatches.
