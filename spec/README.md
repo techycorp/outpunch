@@ -175,7 +175,8 @@ nothing, abort runs destructors, a `Notify` permit survives for a later waiter, 
 unfinished tasks, a panicking task runs its destructors and leaves the runtime running); run with
 `just test-vendor`. Assumed, not tested, because the tests there don't reach the case the models rely on
 (`docs/research/2026-12-06-claim-audit.md`): a dropped oneshot sender fails a receiver that is already
-waiting, and a cancelled `Mutex::lock` does not block later lockers.
+waiting, and a cancelled `Mutex::lock` does not block later lockers. When each gets its rewrite:
+[docs/research/2026-12-06-claim-audit.md](../docs/research/2026-12-06-claim-audit.md#what-happens-next).
 
 The adapter fixes rely on two more, verified the same way: `ws.send`'s callback fires only once the frame
 is written (`bindings/node/tests/vendor/ws.test.ts`), and Ruby's `write_nonblock` / `wait_writable`
@@ -188,7 +189,8 @@ another thread waits for the GVL; `Thread#wakeup` calls the unblocking function,
 then raises nothing. Assumed, not tested (`docs/research/2026-12-06-claim-audit.md`):
 that a pending interrupt makes `rb_thread_call_without_gvl2` skip its function and return rather than raise
 (the spec tries only `Thread#wakeup`), and that after `Thread#raise` the call returns normally and
-`rb_thread_check_ints` raises the exception (the probe can't tell which of the two raised).
+`rb_thread_check_ints` raises the exception (the probe can't tell which of the two raised). When each
+assumption gets its rewrite: [docs/research/2026-12-06-claim-audit.md](../docs/research/2026-12-06-claim-audit.md#what-happens-next).
 
 Not covered by a vendor spec: `Thread#kill` (assumed to behave like `Thread#raise`).
 

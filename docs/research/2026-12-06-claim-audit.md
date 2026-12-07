@@ -232,3 +232,33 @@ Manifest after triage: 16 entries (C36 refiled under its own), 39 claims, 2 obse
 - a comment in ruby_builder_spec.rb;
 - the self-signed test's docstring, which named tls_server.rs;
 - docs/future.md (Thread#raise is assumed) and the puma_hijack_spec.rb header.
+
+### What happens next
+
+The plan for the claim cleanup. Its phases and their order are the user's (2026-12-07). Rows marked *writer's call* were placed by the writer, not the user. Other docs link here instead of repeating it.
+
+1. **Triage:** done (dad7283, 3af05ba).
+2. **Rust phase.**
+   - Starts when nmax's clause milestone lands. The milestone covers per-clause wrong worlds, perturbations, `scope` and async test bodies (vending-machine `docs/plans/2026-12-07-clauses-milestone.md`). Async bodies matter here: every Rust test below is `async`.
+   - The Rust claim tests are rewritten then, plain fixes included, against nmax's clause support. *Writer's call:* whether they also move onto nmax in that step. nmax pairs rewrite and move for crate-app (vending-machine `docs/proposals/2026-12-07-audit-response.md` §10); outpunch hasn't decided.
+   - The plain spec fixes for Ruby (C23, C38, C39) are done in the same phase, on the old manifest, since they need no nmax feature. *Writer's call:* reading the user's item 4 as covering these Ruby specs.
+3. **Ruby wrapper phase.** nmax builds the Ruby wrapper after TypeScript, "when a live repo needs one" (nmax Q57), and hasn't planned it. So this phase starts only once outpunch asks nmax for it.
+
+Every claim below stays an assumption on master until its own rewrite lands and has a red run per clause.
+
+nmax's pilot replays C06 on an outpunch branch that is never merged. That shows nmax catches the flaw; it doesn't fix outpunch's test.
+
+| C# | phase | waits on | the rewrite (from the audit's "for OK" column unless noted) |
+|---|---|---|---|
+| C06 | Rust (first) | clause milestone | Add a TLS-1.3-only control against the same port expecting a ProtocolVersion alert, or assert the negotiated version. If badssl's port 1012 also speaks TLS 1.3, the fixed test stays red against the real server, and the claim must change. |
+| C01 | Rust (*writer's call*: the director left it for the rewrite phase) | clause milestone | The audit's fix: check badssl's certificate once (dates, name), or assert the cause. *Writer's call*, a new route found in the triage review: back the claim with tests/tls.rs. That works only on Linux, where tls_system_roots.rs is a positive control showing the private-CA leaf has no other defect. |
+| C14 | Rust | clause milestone (a plain fix, rewritten with the other Rust tests) | Park the receiver in a spawned task, then drop the sender; bound the wait with a paused `timeout`. nmax has no timeout, so a hanging world would hang `cargo test`. |
+| C21 | Rust | clause milestone (as C14) | Poll `lock()` once to queue it, release the lock, drop the waiter without polling again, then assert a fresh `lock()` succeeds under a paused timeout. |
+| C36 | Rust | clause milestone (as C14) | Fail, not pass, when `OUTPUNCH_HEROKU_WS_URL` is unset; then see a passing run. |
+| C23 | Rust phase (Ruby spec, plain fix) | nothing in nmax | Add a case with an exception pending at entry, and record that the call returned before `rb_thread_check_ints`. C25 needs the same probe change; C25 alone waits for the wrapper because it is one of nmax's row-1 targets. |
+| C38 | Rust phase (Ruby spec, plain fix) | nothing in nmax | Fail instead of skip when curl or tar is missing. |
+| C39 | Rust phase (Ruby spec, plain fix) | nothing in nmax | Same as C38 for clang. Then narrow to the one header, add the "no diagnostics" assertion to the statement, and give each clause a red run. |
+| C10 | Ruby wrapper | nmax's Ruby wrapper | Echo client bytes through the hijacked IO and assert it is a socket (`write_nonblock`), or narrow the statement; add the claim header. |
+| C11 | Ruby wrapper | nmax's Ruby wrapper | Keep the socket open until Puma is done (close it from `rack.response_finished`); add the claim header. |
+| C25 | Ruby wrapper | nmax's Ruby wrapper | Record a `gvl2_returned` flag between the call and `rb_thread_check_ints`, and assert it in the raise case. |
+| C07, C08, C09 | none scheduled (*writer's call*: the user's plan doesn't name them) | - | They stay assumptions. The TLS policy's TLS 1.0/1.1 part rests on rustls's non-features list (above). C09's refusal is observed by connect-check.rb in CI. |

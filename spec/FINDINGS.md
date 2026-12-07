@@ -13,8 +13,9 @@
 
 Each fix was checked the same way: the model's expected failure became a pass, a mutation in
 `spec/mutations.txt` that undoes the fix is caught, and the reproduction fails without the fix and passes
-with it. Library behavior each fix relies on has a vendor test (`vendor-claims.toml`), except F2's, which is an
-assumption since the 2026-12-07 claim triage.
+with it. Library behavior each fix relies on has a vendor test (`vendor-claims.toml`), except where it is an
+assumption since the 2026-12-07 claim triage: F2 (C21, C25), F3 (C14), F7 (C10) and F8 (C36). Their
+rewrites wait for the phases of the claim cleanup ([docs/research/2026-12-06-claim-audit.md](../docs/research/2026-12-06-claim-audit.md#what-happens-next)).
 
 ## F1: a cancelled request leaves its pending entry until the connection ends
 
