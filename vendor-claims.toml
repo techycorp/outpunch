@@ -216,7 +216,7 @@ vendor = "ruby-builder"
 
 [[fake.claim]]
 behaviour = "ruby-builder's Ruby 3.2.11 for ubuntu-26.04 defines HAVE__BOOL but not HAVE_STDBOOL_H in its config.h"
-verified_by = "bindings/ruby/spec/vendor/ruby_builder_spec.rb::defines HAVE__BOOL but not HAVE_STDBOOL_H in the ubuntu-26.04 build"
+unverified = "assumption, the reason for extconf.rb's BINDGEN_EXTRA_CLANG_ARGS workaround. Formed from: that spec, green on 2026-12-07 (macOS, Ruby 3.3.5, the ruby-builder 3.2.11 tarballs for ubuntu-24.04 and ubuntu-26.04), which skips instead of failing when curl or tar is missing (claims rule 6); and CI's ruby-test (ubuntu-latest, 3.2) job, which builds with the workaround (run 47670069478, 2026-12-06: image ubuntu-26.04 20261129.15.1, Ruby 3.2.11 from the image's tool cache; ubuntu-latest floats). Fix is a plain spec edit (fail when a tool is missing), not done in triage. Found after the audit. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake.claim]]
 behaviour = "clang in gnu17 mode fails to parse the ubuntu-26.04 Ruby 3.2.11 headers with \"unknown type name 'bool'\", and parses them when stdbool.h is included first"

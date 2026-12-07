@@ -172,7 +172,7 @@ A fresh reviewer got 10 claims with their manifest entries and test names. It go
 
 ## Triage, 2026-12-07
 
-A decision for each of the 15 non-OK findings. This is triage only: no test was rewritten. Rewrites wait for nmax's per-clause milestone (Rust) and its Ruby wrappers.
+A decision for each of the 15 non-OK findings, plus C38 (found after the audit). This is triage only: no test was rewritten. Rewrites wait for nmax's per-clause milestone (Rust) and its Ruby wrappers.
 
 The four actions:
 1. **Delete:** the claim and its test, when nothing relies on it.
@@ -196,7 +196,8 @@ The four actions:
 | C25 | keep for rewrite | The probe can't tell whether the call or `rb_thread_check_ints` raised. Needs nmax's Ruby wrappers. |
 | C36 | downgrade, refiled | Moved from spec/Tunnel.tla (no pongs modelled) to its consumer, crates/outpunch-client/src/lib.rs (the idle check). The test passes when its URL is unset, and no passing run was seen. Plain test edit. |
 | C37 | no change | Already an honest `observed` assumption; nmax's synthesis marks it n/a. |
-| C39 | downgrade | Narrowing was planned but dropped. Its spec skips when curl, tar or clang is missing, which a tested claim may not do; the "unknown type name 'bool'" clause would need its own red run; and the spec asserts "no diagnostics" without the statement saying so. It was green on 2026-12-07 (Apple clang 17.0.0, Ruby 3.3.5). C38's spec in the same file skips the same way; that is a new finding, not triaged here. |
+| C39 | downgrade | Narrowing was planned but dropped. Its spec skips when curl, tar or clang is missing, which a tested claim may not do; the "unknown type name 'bool'" clause would need its own red run; and the spec asserts "no diagnostics" without the statement saying so. It was green on 2026-12-07 (Apple clang 17.0.0, Ruby 3.3.5). C38's spec in the same file skips the same way (below). |
+| C38 (found after the audit) | downgrade | The audit rated it OK, but its spec skips instead of failing when curl or tar is missing (claims rule 6), the same flaw as C39. It is the reason for extconf.rb's workaround, so not deleted; narrowing wouldn't remove the skip; the fix is a plain spec edit, so not kept for rewrite. Green on 2026-12-07 (macOS, Ruby 3.3.5). |
 
 **Counts:**
 
@@ -204,11 +205,11 @@ The four actions:
 |---|---|
 | Delete | 1 |
 | Narrow | 0 |
-| Downgrade | 9 |
+| Downgrade | 10 (9 audit findings, plus C38 found after the audit) |
 | Keep for rewrite | 4 (C06, C10, C11, C25) |
 | No change | 1 |
 
-Manifest after triage: 16 entries (C36 refiled under its own), 39 claims, 2 observed, 13 unverified.
+Manifest after triage: 16 entries (C36 refiled under its own), 39 claims, 2 observed, 14 unverified.
 
 **What code now rests on assumptions.** The code stays as it is; these are its assumptions now:
 - **The client's TLS policy (src/tls.rs, AGENTS.md).**
@@ -223,7 +224,7 @@ Manifest after triage: 16 entries (C36 refiled under its own), 39 claims, 2 obse
   - With an interrupt pending, `rb_thread_call_without_gvl2` skips its function and returns (C23).
   - After `Thread#raise`, it returns normally and `rb_thread_check_ints` raises (C25).
 - **The client's idle check behind Heroku.** A ping through the router gets its pong back (C36).
-- **extconf.rb.** The `-include stdbool.h` workaround is enough for rb-sys's full wrapper under bindgen on Linux (C39). CI's ruby-test 3.2 job builds with it on ubuntu-26.04 (run 47670069478).
+- **extconf.rb.** ruby-builder's Ruby 3.2.11 for ubuntu-26.04 lacks `HAVE_STDBOOL_H` (C38), and the `-include stdbool.h` workaround is enough for rb-sys's full wrapper under bindgen on Linux (C39). CI's ruby-test 3.2 job builds with it on ubuntu-26.04 (run 47670069478).
 
 **Also changed.** Docs that called these claims verified now say "assumed":
 - spec/README.md, spec/HOW-IT-WORKS.md and spec/FINDINGS.md;
@@ -231,5 +232,3 @@ Manifest after triage: 16 entries (C36 refiled under its own), 39 claims, 2 obse
 - a comment in ruby_builder_spec.rb;
 - the self-signed test's docstring, which named tls_server.rs;
 - docs/future.md (Thread#raise is assumed) and the puma_hijack_spec.rb header.
-
-**New finding, not triaged:** C38's spec skips when curl, tar or clang is missing, like C39's.
