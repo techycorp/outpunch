@@ -45,6 +45,7 @@ RSpec.describe "ruby-builder's Ruby 3.2.11", :vendor do
   end
 
   # Claim:    ruby-builder's Ruby 3.2.11 for ubuntu-26.04 defines HAVE__BOOL but not HAVE_STDBOOL_H in its config.h
+  # Status:   not evidence: downgraded to an assumption in the 2026-12-07 claim triage (vendor-claims.toml)
   # Fails if: the build defines HAVE_STDBOOL_H (rebuilt in a pre-C23 mode, or Ruby's configure check
   #           fixed), so the headers define bool themselves; or it lacks HAVE__BOOL
   # Control:  the same Ruby built for ubuntu-24.04 defines HAVE_STDBOOL_H, so the check can see it
