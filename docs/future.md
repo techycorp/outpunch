@@ -116,7 +116,7 @@ variable for macOS development.
 The 2026-12-07 triage turned 14 claims into assumptions, and none has been rewritten yet. The rewrites
 come in two phases. The Rust phase waits for nmax's clause milestone; the Ruby specs that need only plain
 fixes are done then too. The Ruby wrapper phase (C10, C11, C25) waits for nmax's Ruby wrapper, which
-comes after TypeScript and only once outpunch asks nmax for it. C07, C08 and C09 have no phase yet. Which claim waits on what:
+comes after TypeScript; the director starts it with outpunch as its first consumer. Which claim waits on what:
 [the claim audit, "What happens next"](research/2026-12-06-claim-audit.md#what-happens-next).
 
 ## Vendor Spec for Thread#kill
