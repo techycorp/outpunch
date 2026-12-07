@@ -113,8 +113,8 @@ variable for macOS development.
 
 ## Vendor Spec for Thread#kill
 
-`bindings/ruby/spec/vendor/ruby_gvl_spec.rb` verifies how `Thread#raise` and `Thread#wakeup` interact with
-`rb_thread_call_without_gvl2`, but not `Thread#kill`; `spec/RubyGvl.tla` assumes kill behaves like raise
+`bindings/ruby/spec/vendor/ruby_gvl_spec.rb` verifies how `Thread#wakeup` interacts with
+`rb_thread_call_without_gvl2` (`Thread#raise` is assumed: the 2026-12-07 claim triage), but not `Thread#kill`; `spec/RubyGvl.tla` assumes kill behaves like raise
 (the unblocking function is called and `rb_thread_check_ints` stops the call). The binding's own specs
 already exercise kill (`server_spec.rb`: "can kill a thread blocked in next_outgoing", "closes the
 connection when the thread running it is killed"), so a change in Ruby would still be caught, but as a

@@ -13,7 +13,8 @@
 
 Each fix was checked the same way: the model's expected failure became a pass, a mutation in
 `spec/mutations.txt` that undoes the fix is caught, and the reproduction fails without the fix and passes
-with it. Library behavior each fix relies on has a vendor test (`vendor-claims.toml`).
+with it. Library behavior each fix relies on has a vendor test (`vendor-claims.toml`), except F2's, which is an
+assumption since the 2026-12-07 claim triage.
 
 ## F1: a cancelled request leaves its pending entry until the connection ends
 
@@ -115,7 +116,8 @@ gem.
 
 Fix: the lock is acquired inside the `select!`, next to `cancel.notified()`, so an interrupt also stops a
 thread still waiting for it. Dropping a waiting `lock()` neither takes the lock nor blocks later lockers
-(vendor test `tokio_mutex_lock_cancelled_while_waiting_must_not_block_later_lockers`). Model: `LockCancel`
+(assumed: `tokio_mutex_lock_cancelled_while_waiting_must_not_block_later_lockers` cancels the waiter while the
+lock is still held, so it doesn't reach the release/cancel race `LockCancel` includes). Model: `LockCancel`
 in `RubyGvl.tla`; `RubyGvlRecv.cfg` passes.
 
 ## F3: a dropped `run()` future skips cleanup
@@ -353,7 +355,8 @@ Fix:
 - Trace validation: `silent_client_is_evicted_after_the_idle_timeout` is in the trace set.
 
 Heroku: a ping sent through the router to production mordor comes back as a pong with the same payload
-(`crates/outpunch-client/tests/vendor_heroku.rs`). Whether the dyno or the router produced that pong is
+(`crates/outpunch-client/tests/vendor_heroku.rs`, 2026-11-09). That is an assumption, not a tested claim,
+because the test reports a pass when its URL is unset (2026-12-07 claim triage). Whether the dyno or the router produced that pong is
 not shown by that test. "The ping reaches the dyno" is observed instead (`vendor-claims.toml`): on
 2026-11-09, with 0.6.0 on mordor-production and the StormSnap client, the tunnel stayed registered for
 6 min with no traffic but pings. Had the router answered pings itself, the server would have evicted the

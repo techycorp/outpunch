@@ -7,11 +7,7 @@ vendor = "public-tls-endpoints"
 
 [[fake.claim]]
 behaviour = "a certificate from an untrusted root fails the handshake as an invalid peer certificate"
-verified_by = "crates/outpunch-client/tests/vendor_rustls.rs::rustls_must_reject_an_untrusted_root"
-
-[[fake.claim]]
-behaviour = "a self-signed certificate fails the handshake as an invalid peer certificate"
-verified_by = "crates/outpunch-client/tests/vendor_rustls.rs::rustls_must_reject_a_self_signed_certificate"
+unverified = "assumption, relied on by the client's TLS policy (src/tls.rs). Formed from: rustls_must_reject_an_untrusted_root (hand-run on macOS, rustls 0.23.37, rustls-platform-verifier 0.6.2, run date not recorded, test last changed e3e992b 2026-12-04, badssl.com), which asserts only the error category, so it holds only if that host's sole defect is its root; and tests/tls.rs, which in CI (run 47670069478, 67f291d, 2026-12-06, ubuntu, macOS, windows) sees a leaf from a CA outside the trust store refused as 'invalid peer certificate', also category only. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake.claim]]
 behaviour = "an expired certificate fails the handshake as an invalid peer certificate"
@@ -27,15 +23,15 @@ verified_by = "crates/outpunch-client/tests/vendor_rustls.rs::rustls_must_accept
 
 [[fake.claim]]
 behaviour = "a TLS 1.2 only server is accepted"
-verified_by = "crates/outpunch-client/tests/vendor_rustls.rs::rustls_must_accept_a_tls_1_2_only_server"
+unverified = "rewrite pending (nmax pilot replays it): 'only' is never checked; a server speaking TLS 1.2 and 1.3 leaves rustls_must_accept_a_tls_1_2_only_server green. Assumption meanwhile, formed from that hand-run test (macOS, rustls 0.23.37, rustls-platform-verifier 0.6.2, run date not recorded, test last changed e3e992b 2026-12-04, badssl.com port 1012). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake.claim]]
 behaviour = "a TLS 1.0 only server ends the handshake with a TLS alert"
-verified_by = "crates/outpunch-client/tests/vendor_rustls.rs::rustls_must_refuse_a_tls_1_0_only_server"
+unverified = "assumption, relied on by the AGENTS.md policy that TLS 1.0 and 1.1 endpoints are unsupported. Formed from: rustls_must_refuse_a_tls_1_0_only_server (hand-run on macOS, rustls 0.23.37, rustls-platform-verifier 0.6.2, run date not recorded, test last changed e3e992b 2026-12-04, badssl.com port 1010), which asserts the server's alert ('received fatal alert') while the statement doesn't say whose; a client-side refusal would fail it although the policy holds, and its Fails-if world (rustls negotiating TLS 1.0 or 1.1) can't happen, since rustls implements neither. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake.claim]]
 behaviour = "a TLS 1.1 only server ends the handshake with a TLS alert"
-verified_by = "crates/outpunch-client/tests/vendor_rustls.rs::rustls_must_refuse_a_tls_1_1_only_server"
+unverified = "assumption, relied on by the AGENTS.md policy that TLS 1.0 and 1.1 endpoints are unsupported. Formed from: rustls_must_refuse_a_tls_1_1_only_server (hand-run on macOS, rustls 0.23.37, rustls-platform-verifier 0.6.2, run date not recorded, test last changed e3e992b 2026-12-04, badssl.com port 1011), which asserts the server's alert ('received fatal alert') while the statement doesn't say whose; a client-side refusal would fail it although the policy holds, and its Fails-if world (rustls negotiating TLS 1.0 or 1.1) can't happen, since rustls implements neither. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 # Not a fake: the Ruby gems' smoke test, which serves a certificate made at test time and expects
 # the installed gem to refuse it.
@@ -45,7 +41,7 @@ vendor = "public-tls-endpoints"
 
 [[fake.claim]]
 behaviour = "a self-signed certificate fails the handshake as an invalid peer certificate"
-verified_by = "crates/outpunch-client/tests/vendor_rustls.rs::rustls_must_reject_a_self_signed_certificate"
+unverified = "assumption, relied on by connect-check.rb's refusal check and by the client's TLS policy (src/tls.rs). Formed from: connect-check.rb itself, which in CI (run 47670069478, 67f291d, 2026-12-06: the source gem on ubuntu x64, ubuntu arm64 and macOS, the platform gem in heroku-24) sees the installed gem refuse a self-signed leaf for 127.0.0.1 as 'invalid peer certificate' (category only; on macOS with no TLS positive control); and rustls_must_reject_a_self_signed_certificate (hand-run on macOS, rustls 0.23.37, rustls-platform-verifier 0.6.2, run date not recorded, test last changed e3e992b 2026-12-04, the Rust crate, a DNS-named badssl.com leaf). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake]]
 path = "adapters/ruby/rack/spec/support/fakes/rack_hijack.rb"
@@ -53,11 +49,11 @@ vendor = "puma"
 
 [[fake.claim]]
 behaviour = "a full hijack returns the client's socket"
-verified_by = "adapters/ruby/rack/spec/vendor/puma_hijack_spec.rb::returns the client's socket from a full hijack"
+unverified = "rewrite pending (nmax Ruby wrappers): connection.rb also reads from the hijacked IO (readpartial) and calls write_nonblock/wait_writable on it; the spec shows only that writes reach the client, so a write-only IO passes. Assumption meanwhile, formed from that spec (Puma 8.0.2, Ruby 3.3.5, macOS, run date not recorded, spec last changed 6a2f659 2026-11-03). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake.claim]]
 behaviour = "after a full hijack the server writes nothing of its own, whatever the app returns"
-verified_by = "adapters/ruby/rack/spec/vendor/puma_hijack_spec.rb::writes nothing of its own to a fully hijacked socket, whatever the app returns"
+unverified = "rewrite pending (nmax Ruby wrappers): the spec's app closes the socket before returning, so a Puma that wrote its response would still pass. Assumption meanwhile, formed from reading Puma 8.0.2 lib/puma/response.rb ('return :async if client.hijacked'), read 2026-12-06 in the claim audit. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake]]
 path = "spec/Tunnel.tla"
@@ -73,7 +69,7 @@ verified_by = "crates/outpunch/tests/vendor_tokio.rs::tokio_mpsc_send_must_not_d
 
 [[fake.claim]]
 behaviour = "dropping a oneshot Sender makes its receiver resolve to an error"
-verified_by = "crates/outpunch/tests/vendor_tokio.rs::tokio_oneshot_receiver_must_fail_when_its_sender_is_dropped"
+unverified = "assumption, relied on by Tunnel.tla and server.rs with a receiver already parked in resp_rx.await. Formed from: tokio_oneshot_receiver_must_fail_when_its_sender_is_dropped (tokio 1.50.0, run date not recorded, test last changed 0a153bc 2026-11-08), which drops the sender before the receiver is first polled, and hangs rather than fails if the claim is false. Fix is a plain test edit (park the receiver, bound the wait), not done in triage. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake.claim]]
 behaviour = "aborting a task runs the destructors of the values its future holds"
@@ -109,7 +105,7 @@ verified_by = "crates/outpunch/tests/vendor_tokio.rs::tokio_notify_must_keep_a_p
 
 [[fake.claim]]
 behaviour = "dropping a tokio Mutex lock() future that is still waiting neither acquires the lock nor blocks later lockers"
-verified_by = "crates/outpunch/tests/vendor_tokio.rs::tokio_mutex_lock_cancelled_while_waiting_must_not_block_later_lockers"
+unverified = "assumption, relied on by the Ruby binding's next_outgoing (bindings/ruby/ext/outpunch/src/server.rs), which waits for the lock inside a cancellable select!, and by RubyGvl.tla's LockCancel, which includes the release/cancel race. Formed from: tokio_mutex_lock_cancelled_while_waiting_must_not_block_later_lockers (tokio 1.50.0, run date not recorded, test last changed 0a153bc 2026-11-08), which cancels the waiter while the lock is still held, so the waiter is never handed the permit; and tokio's batch_semaphore.rs Acquire::drop returning assigned permits (read, not run). Fix is a plain test edit, not done in triage. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake.claim]]
 behaviour = "aborting a task runs the destructors of the values its future holds"
@@ -121,7 +117,7 @@ vendor = "ruby"
 
 [[fake.claim]]
 behaviour = "rb_thread_call_without_gvl2 returns without calling its function when the thread has an interrupt pending"
-verified_by = "bindings/ruby/spec/vendor/ruby_gvl_spec.rb::skips the function of rb_thread_call_without_gvl2 when an interrupt is pending"
+unverified = "assumption, relied on by gvl.rs and RubyGvl.tla (A1), which also need the call to return, not raise, when an exception is pending. Formed from: that spec (Ruby 3.3.5, macOS, run date not recorded, spec last changed 0a153bc 2026-11-08), whose only pending interrupt is rb_thread_wakeup. Fix is a plain spec edit, not done in triage. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake.claim]]
 behaviour = "a thread that holds the GVL while another thread waits for it gets an interrupt pending from the VM timer"
@@ -129,7 +125,7 @@ verified_by = "bindings/ruby/spec/vendor/ruby_gvl_spec.rb::leaves a timer interr
 
 [[fake.claim]]
 behaviour = "Thread#raise on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function, lets the function return, and the exception is raised by rb_thread_check_ints"
-verified_by = "bindings/ruby/spec/vendor/ruby_gvl_spec.rb::calls the unblocking function on Thread#raise and raises the exception from rb_thread_check_ints"
+unverified = "rewrite pending (nmax Ruby wrappers): the probe records nothing between rb_thread_call_without_gvl2 returning and rb_thread_check_ints, so the same result appears if the call raised itself; gvl.rs relies on a normal return. Assumption meanwhile, formed from that spec (Ruby 3.3.5, macOS, run date not recorded, spec last changed 0a153bc 2026-11-08). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake.claim]]
 behaviour = "Thread#wakeup on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function, and rb_thread_check_ints then raises nothing"
@@ -196,13 +192,18 @@ vendor = "tokio-tungstenite"
 behaviour = "while an axum handler is reading, a client ping is answered with a pong that the tokio-tungstenite client yields as Message::Pong"
 verified_by = "crates/outpunch-axum/tests/vendor_axum.rs::axum_must_answer_a_client_ping_with_a_pong_the_client_sees"
 
+# Not a fake: the client's idle check (R31), which counts a pong as hearing from the server.
 [[fake]]
-path = "spec/Tunnel.tla"
+path = "crates/outpunch-client/src/lib.rs"
 vendor = "heroku"
 
 [[fake.claim]]
 behaviour = "a WebSocket ping sent through Heroku's router is answered with a pong carrying its payload"
-verified_by = "crates/outpunch-client/tests/vendor_heroku.rs::heroku_must_answer_a_websocket_ping_with_its_pong"
+unverified = "assumption. Formed from: heroku_must_answer_a_websocket_ping_with_its_pong against production mordor (2026-11-09, 1b72b17). That test returns early and reports a pass when OUTPUNCH_HEROKU_WS_URL is unset, and no passing run was seen in this triage. Fix is a plain test edit (fail when unset), not done in triage. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
+
+[[fake]]
+path = "spec/Tunnel.tla"
+vendor = "heroku"
 
 [[fake.claim]]
 behaviour = "Heroku's router forwards a client's WebSocket ping to the dyno"
@@ -219,7 +220,7 @@ verified_by = "bindings/ruby/spec/vendor/ruby_builder_spec.rb::defines HAVE__BOO
 
 [[fake.claim]]
 behaviour = "clang in gnu17 mode fails to parse the ubuntu-26.04 Ruby 3.2.11 headers with \"unknown type name 'bool'\", and parses them when stdbool.h is included first"
-verified_by = "bindings/ruby/spec/vendor/ruby_builder_spec.rb::fails to parse in gnu17 without stdbool.h, and parses with it"
+unverified = "assumption, relied on by extconf.rb's BINDGEN_EXTRA_CLANG_ARGS. Formed from: that spec, green on 2026-12-07 (Apple clang 17.0.0, macOS, Ruby 3.3.5), which parses only ruby/internal/special_consts.h with the host's clang, and skips when curl, tar or clang is missing; and CI's ruby-test (ubuntu-latest, 3.2) job, which builds the extension with the workaround (run 47670069478, 2026-12-06: image ubuntu-26.04 20261129.15.1, Ruby 3.2.11; ubuntu-latest floats). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake]]
 path = "bindings/ruby/ext/outpunch/extconf.rb"

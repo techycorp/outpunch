@@ -5,8 +5,8 @@ require "socket"
 require "puma"
 require "puma/configuration"
 
-# Facts about Puma's Rack full hijack, observed on a real Puma. They are not tests of our code:
-# when one fails, Puma changed or we misunderstood it. Run with `just test-vendor`; needs only
+# Puma's Rack full hijack, run on a real Puma; neither spec is evidence for its claim (see the
+# Status lines). They are not tests of our code: when one fails, Puma changed or we misunderstood it. Run with `just test-vendor`; needs only
 # a free local port.
 #
 # What depends on them: Outpunch::Rack::Middleware hijacks the WebSocket upgrade and hands the
@@ -58,12 +58,14 @@ RSpec.describe "Puma", :vendor do
     end
   end
 
+  # Status: not evidence: rewrite pending; an assumption meanwhile (vendor-claims.toml, 2026-12-07 claim triage)
   it "returns the client's socket from a full hijack" do
     received = with_puma(hijacking_app([200, {}, []])) { |port| raw_exchange(port) }
 
     expect(received).to start_with(HIJACKED_BYTES)
   end
 
+  # Status: not evidence: rewrite pending; an assumption meanwhile (vendor-claims.toml, 2026-12-07 claim triage)
   it "writes nothing of its own to a fully hijacked socket, whatever the app returns" do
     response = [200, { "content-type" => "text/plain" }, ["a body the server must not send"]]
     received = with_puma(hijacking_app(response)) { |port| raw_exchange(port) }

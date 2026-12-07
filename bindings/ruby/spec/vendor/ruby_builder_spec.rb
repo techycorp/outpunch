@@ -30,7 +30,8 @@ RSpec.describe "ruby-builder's Ruby 3.2.11", :vendor do
     File.read(File.join(include_dir(image), "x86_64-linux", "ruby", "config.h"))
   end
 
-  # Parses Ruby's header that failed in CI, as bindgen's libclang does by default (gnu17).
+  # Parses the one Ruby header that failed in CI, with the host's clang in gnu17 mode (bindgen's
+  # libclang parses rb-sys's full wrapper, on Linux).
   # Returns clang's stderr and whether it succeeded.
   def parse_headers(image, *extra_args)
     skip "needs clang" unless system("command -v clang >/dev/null")
@@ -56,6 +57,7 @@ RSpec.describe "ruby-builder's Ruby 3.2.11", :vendor do
   end
 
   # Claim:    clang in gnu17 mode fails to parse the ubuntu-26.04 Ruby 3.2.11 headers with "unknown type name 'bool'", and parses them when stdbool.h is included first
+  # Status:   not evidence: downgraded to an assumption in the 2026-12-07 claim triage (vendor-claims.toml)
   # Fails if: the headers parse without stdbool.h (the workaround is unneeded), fail for another
   #           reason, or still fail with it (the workaround does not work)
   # Control:  the same headers parse with -include stdbool.h, so the include paths and clang work

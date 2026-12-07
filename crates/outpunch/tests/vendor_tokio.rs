@@ -47,6 +47,7 @@ async fn tokio_mpsc_send_must_not_deliver_when_cancelled_while_waiting_for_capac
 
 /// Tunnel.tla relies on this: cleanup_connection dropping a pending entry fails the waiting request (502).
 // Claim:    dropping a oneshot Sender makes its receiver resolve to an error
+// Status:   not evidence: downgraded to an assumption in the 2026-12-07 claim triage (vendor-claims.toml)
 // Fails if: the receiver kept waiting after the sender was dropped; the await would never return
 #[tokio::test]
 #[ignore = "vendor test"]
@@ -159,6 +160,7 @@ async fn tokio_panicking_task_must_run_destructors_and_leave_the_runtime_running
 /// The F2 fix (the Ruby binding waits for the receiver lock inside its cancellable select!) relies
 /// on this.
 // Claim:    dropping a tokio Mutex lock() future that is still waiting neither acquires the lock nor blocks later lockers
+// Status:   not evidence: downgraded to an assumption in the 2026-12-07 claim triage (vendor-claims.toml)
 // Fails if: a cancelled waiter kept its place or took the lock when it was released; the later lock() would wait until the timeout
 // Control:  the cancelled lock() was really waiting (it timed out while the lock was held)
 #[tokio::test(start_paused = true)]
