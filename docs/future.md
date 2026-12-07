@@ -111,10 +111,19 @@ variable for macOS development.
 
 `outpunch-client` gets TLS from the system OpenSSL (`reqwest` and `tokio-tungstenite` with `native-tls`). The x86_64 Linux wheel build therefore runs `yum install openssl-devel` inside the manylinux container, and AlmaLinux's mirrors can make that take 25+ minutes (v0.5.0 dry runs: 4, 21+ and 28 minutes for the same code). Switching both to `rustls` removes the system dependency and the `yum` step, and makes every build hermetic.
 
+## Claim Cleanup
+
+The 2026-12-07 triage turned 14 claims into assumptions, and none has been rewritten yet. The rewrites
+come in two phases. The Rust phase waits for nmax's clause milestone; the Ruby specs that need only plain
+fixes are done then too. The Ruby wrapper phase (C10, C11, C25) waits for nmax's Ruby wrapper, which
+comes after TypeScript and only once outpunch asks nmax for it. C07, C08 and C09 have no phase yet. Which claim waits on what:
+[the claim audit, "What happens next"](research/2026-12-06-claim-audit.md#what-happens-next).
+
 ## Vendor Spec for Thread#kill
 
 `bindings/ruby/spec/vendor/ruby_gvl_spec.rb` verifies how `Thread#wakeup` interacts with
-`rb_thread_call_without_gvl2` (`Thread#raise` is assumed: the 2026-12-07 claim triage), but not `Thread#kill`; `spec/RubyGvl.tla` assumes kill behaves like raise
+`rb_thread_call_without_gvl2`, but not `Thread#kill`. `Thread#raise` is assumed (C25, waiting for the
+Ruby wrapper phase of the [claim cleanup](#claim-cleanup)). `spec/RubyGvl.tla` assumes kill behaves like raise
 (the unblocking function is called and `rb_thread_check_ints` stops the call). The binding's own specs
 already exercise kill (`server_spec.rb`: "can kill a thread blocked in next_outgoing", "closes the
 connection when the thread running it is killed"), so a change in Ruby would still be caught, but as a
