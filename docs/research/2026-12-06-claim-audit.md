@@ -169,3 +169,67 @@ A fresh reviewer got 10 claims with their manifest entries and test names. It go
 - Where the blind reviewer was more lenient (C10, C21), it judged the claim against the simplest consumer path; that is systemic issue 1.
 - Where it was stricter (C08), it caught an ambiguity two auditors had seen but downgraded.
 - So the main risk in this audit is under-calling vague statements, not over-calling mismatches.
+
+## Triage, 2026-12-07
+
+A decision for each of the 15 non-OK findings. This is triage only: no test was rewritten. Rewrites wait for nmax's per-clause milestone (Rust) and its Ruby wrappers.
+
+The four actions:
+1. **Delete:** the claim and its test, when nothing relies on it.
+2. **Narrow:** cut the statement to what the test asserts. This needs a red run for each clause.
+3. **Downgrade:** the claim becomes an assumption: `unverified` in `vendor-claims.toml`, with how the belief was formed. Its test stays, marked `Status: not evidence`.
+4. **Keep for rewrite:** downgraded meanwhile, and marked "rewrite pending". Only when the fix needs nmax features: nmax's audit response lists C06, C10, C11 and C25 as its targets.
+
+| C# | action | reason |
+|---|---|---|
+| C01 | downgrade | Relied on by the client's TLS policy, so deleting it isn't allowed. Its test checks only the error category, against a host whose other defects it can't rule out. tests/tls.rs sees a related case in CI (a leaf from a CA outside the trust store), also category only. |
+| C02 | delete (entry only) | Filed under tls_server.rs, which never serves a self-signed leaf; nothing there relies on it. The client TLS policy's reliance on self-signed refusal is recorded once, in C09's assumption, which names it. The badssl self-signed test stays, cited there as how the belief was formed. |
+| C06 | keep for rewrite | By instruction: nmax's pilot replays it ("only" has no red run). Test kept. |
+| C07 | downgrade | Statement doesn't say whose alert. The case where rustls refuses first can't be produced cheaply, so it can't be narrowed. |
+| C08 | downgrade | Same as C07, on port 1011. |
+| C09 | downgrade | Relied on by connect-check.rb's refusal check. The direct evidence is connect-check.rb itself in CI (installed gem, Linux and macOS), category only, with no TLS positive control on macOS. The Rust test checks a different shape. |
+| C10 | keep for rewrite | connection.rb needs a readable socket with `write_nonblock`/`wait_writable`; the spec shows only that writes reach the client. Needs nmax's Ruby wrappers. |
+| C11 | keep for rewrite | Vacuous: the socket is closed before the app returns. Needs nmax's Ruby wrappers. |
+| C14 | downgrade | The test never reaches a receiver that is already waiting, and hangs rather than fails. The fix is a plain test edit, no nmax feature, so it isn't kept for rewrite. |
+| C21 | downgrade | Relied on by the Ruby binding's `next_outgoing` (bindings/ruby/ext/outpunch/src/server.rs) and RubyGvl.tla's `LockCancel`. The test never reaches the release/cancel race. Plain test edit. |
+| C23 | downgrade | Only a wakeup interrupt is tested. Plain spec edit. |
+| C25 | keep for rewrite | The probe can't tell whether the call or `rb_thread_check_ints` raised. Needs nmax's Ruby wrappers. |
+| C36 | downgrade, refiled | Moved from spec/Tunnel.tla (no pongs modelled) to its consumer, crates/outpunch-client/src/lib.rs (the idle check). The test passes when its URL is unset, and no passing run was seen. Plain test edit. |
+| C37 | no change | Already an honest `observed` assumption; nmax's synthesis marks it n/a. |
+| C39 | downgrade | Narrowing was planned but dropped. Its spec skips when curl, tar or clang is missing, which a tested claim may not do; the "unknown type name 'bool'" clause would need its own red run; and the spec asserts "no diagnostics" without the statement saying so. It was green on 2026-12-07 (Apple clang 17.0.0, Ruby 3.3.5). C38's spec in the same file skips the same way; that is a new finding, not triaged here. |
+
+**Counts:**
+
+| Action | Count |
+|---|---|
+| Delete | 1 |
+| Narrow | 0 |
+| Downgrade | 9 |
+| Keep for rewrite | 4 (C06, C10, C11, C25) |
+| No change | 1 |
+
+Manifest after triage: 16 entries (C36 refiled under its own), 39 claims, 2 observed, 13 unverified.
+
+**What code now rests on assumptions.** The code stays as it is; these are its assumptions now:
+- **The client's TLS policy (src/tls.rs, AGENTS.md).**
+  - The platform verifier refuses a leaf from an untrusted root (C01).
+  - It refuses a self-signed leaf (C09).
+  - TLS 1.0 and 1.1 endpoints fail (C07, C08). rustls 0.23.37 also lists "SSL1, SSL2, SSL3, TLS1 or TLS1.1" among what it "does not and will not support" (`rustls/src/manual/features.rs`, commit 4b455b819962978b4b6e009def15107ac5f4c5e8). That is a source for the policy itself, not for the alert.
+  - TLS-1.2-only servers are accepted (C06).
+- **The Rack adapter (connection.rb, middleware.rb).** Puma's full hijack returns the client socket, and Puma writes nothing afterwards (C10, C11).
+- **Tunnel.tla and server.rs.** A dropped oneshot sender wakes a receiver that is already waiting (C14).
+- **RubyGvl.tla, and gvl.rs in the Ruby binding.**
+  - A cancelled `Mutex::lock` blocks no later locker, even in the release/cancel race (C21); the lock is in the binding's server.rs.
+  - With an interrupt pending, `rb_thread_call_without_gvl2` skips its function and returns (C23).
+  - After `Thread#raise`, it returns normally and `rb_thread_check_ints` raises (C25).
+- **The client's idle check behind Heroku.** A ping through the router gets its pong back (C36).
+- **extconf.rb.** The `-include stdbool.h` workaround is enough for rb-sys's full wrapper under bindgen on Linux (C39). CI's ruby-test 3.2 job builds with it on ubuntu-26.04 (run 47670069478).
+
+**Also changed.** Docs that called these claims verified now say "assumed":
+- spec/README.md, spec/HOW-IT-WORKS.md and spec/FINDINGS.md;
+- the rack_hijack fake's header;
+- a comment in ruby_builder_spec.rb;
+- the self-signed test's docstring, which named tls_server.rs;
+- docs/future.md (Thread#raise is assumed) and the puma_hijack_spec.rb header.
+
+**New finding, not triaged:** C38's spec skips when curl, tar or clang is missing, like C39's.

@@ -171,21 +171,24 @@ When a change touches modeled behavior, in the same commit:
 
 The models encode facts about third-party behavior. Verified (vendor tests, listed in `vendor-claims.toml`):
 the tokio facts in `crates/outpunch/tests/vendor_tokio.rs` (timeout poll order, cancelled `send` delivers
-nothing, a dropped oneshot sender fails the receiver, abort runs destructors, a `Notify` permit survives
-for a later waiter, runtime shutdown drops unfinished tasks, a panicking task runs its destructors and
-leaves the runtime running, a cancelled `Mutex::lock` does not block later lockers); run with
-`just test-vendor`.
+nothing, abort runs destructors, a `Notify` permit survives for a later waiter, runtime shutdown drops
+unfinished tasks, a panicking task runs its destructors and leaves the runtime running); run with
+`just test-vendor`. Assumed, not tested, because the tests there don't reach the case the models rely on
+(`docs/research/2026-12-06-claim-audit.md`): a dropped oneshot sender fails a receiver that is already
+waiting, and a cancelled `Mutex::lock` does not block later lockers.
 
 The adapter fixes rely on two more, verified the same way: `ws.send`'s callback fires only once the frame
 is written (`bindings/node/tests/vendor/ws.test.ts`), and Ruby's `write_nonblock` / `wait_writable`
 report a full socket and time out (`adapters/ruby/rack/spec/vendor/ruby_io_spec.rb`).
 
-The Ruby C API semantics in `RubyGvl.tla`'s header are verified too, by
+Some of the Ruby C API semantics in `RubyGvl.tla`'s header are verified too, by
 `bindings/ruby/spec/vendor/ruby_gvl_spec.rb` against the running Ruby, through a small C probe that calls
-the C API directly (`spec/vendor/support/gvl_probe.c`): a pending interrupt (from `Thread#wakeup`, or the
-VM timer while another thread waits for the GVL) makes `rb_thread_call_without_gvl2` skip its function;
-`Thread#raise` and `Thread#wakeup` call the unblocking function and let the function return; after a raise
-`rb_thread_check_ints` raises the exception, after a wakeup it raises nothing.
+the C API directly (`spec/vendor/support/gvl_probe.c`): the VM timer leaves an interrupt pending while
+another thread waits for the GVL; `Thread#wakeup` calls the unblocking function, and `rb_thread_check_ints`
+then raises nothing. Assumed, not tested (`docs/research/2026-12-06-claim-audit.md`):
+that a pending interrupt makes `rb_thread_call_without_gvl2` skip its function and return rather than raise
+(the spec tries only `Thread#wakeup`), and that after `Thread#raise` the call returns normally and
+`rb_thread_check_ints` raises the exception (the probe can't tell which of the two raised).
 
 Not covered by a vendor spec: `Thread#kill` (assumed to behave like `Thread#raise`).
 

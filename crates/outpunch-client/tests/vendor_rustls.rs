@@ -77,6 +77,7 @@ async fn rustls_must_reject_a_certificate_for_another_host() {
 }
 
 // Claim:    a certificate from an untrusted root fails the handshake as an invalid peer certificate
+// Status:   not evidence: downgraded to an assumption in the 2026-12-07 claim triage (vendor-claims.toml)
 // Fails if: rustls accepted it (the error would be an HTTP-level
 //           upgrade failure), or the connect failed before or after the certificate check (DNS,
 //           a TLS alert); neither error contains "invalid peer certificate"
@@ -90,12 +91,14 @@ async fn rustls_must_reject_an_untrusted_root() {
 }
 
 // Claim:    a self-signed certificate fails the handshake as an invalid peer certificate
+// Status:   not evidence: downgraded to an assumption in the 2026-12-07 claim triage (vendor-claims.toml)
 // Fails if: rustls accepted it (the error would be an HTTP-level
 //           upgrade failure), or the connect failed before or after the certificate check (DNS,
 //           a TLS alert); neither error contains "invalid peer certificate"
 // Control:  rustls_must_accept_a_public_ca_chain_through_system_roots: the same path to a
 //           badssl.com host with a valid chain gets through TLS
-/// tests/fakes/tls_server.rs relies on a self-signed chain failing as a certificate error.
+/// The Ruby gems' smoke test (bindings/ruby/scripts/connect-check.rb) expects a self-signed leaf to
+/// fail as a certificate error.
 #[tokio::test]
 #[ignore = "vendor test: needs network access to badssl.com"]
 async fn rustls_must_reject_a_self_signed_certificate() {
@@ -103,6 +106,7 @@ async fn rustls_must_reject_a_self_signed_certificate() {
 }
 
 // Claim:    a TLS 1.2 only server is accepted
+// Status:   not evidence: rewrite pending; an assumption meanwhile (vendor-claims.toml, 2026-12-07 claim triage)
 // Fails if: rustls refused TLS 1.2: the connect ends in a TLS alert, not at the HTTP upgrade
 /// Servers that have not moved to TLS 1.3 must stay reachable.
 #[tokio::test]
@@ -112,6 +116,7 @@ async fn rustls_must_accept_a_tls_1_2_only_server() {
 }
 
 // Claim:    a TLS 1.0 only server ends the handshake with a TLS alert
+// Status:   not evidence: downgraded to an assumption in the 2026-12-07 claim triage (vendor-claims.toml)
 // Fails if: rustls negotiated TLS 1.0 (the error would be an HTTP-level upgrade failure), or the
 //           connect failed some other way (DNS, a certificate error); neither is a TLS alert
 // Control:  rustls_must_accept_a_tls_1_2_only_server: the same badssl.com server family on another
@@ -124,6 +129,7 @@ async fn rustls_must_refuse_a_tls_1_0_only_server() {
 }
 
 // Claim:    a TLS 1.1 only server ends the handshake with a TLS alert
+// Status:   not evidence: downgraded to an assumption in the 2026-12-07 claim triage (vendor-claims.toml)
 // Fails if: rustls negotiated TLS 1.1 (the error would be an HTTP-level upgrade failure), or the
 //           connect failed some other way (DNS, a certificate error); neither is a TLS alert
 // Control:  rustls_must_accept_a_tls_1_2_only_server: the same badssl.com server family on another

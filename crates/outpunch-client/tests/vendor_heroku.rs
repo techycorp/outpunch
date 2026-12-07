@@ -27,6 +27,7 @@ fn connector() -> tokio_tungstenite::Connector {
 }
 
 // Claim:    a WebSocket ping sent through Heroku's router is answered with a pong carrying its payload
+// Status:   not evidence: downgraded to an assumption in the 2026-12-07 claim triage (vendor-claims.toml)
 // Fails if: the router dropped the ping or the pong (no pong within 5 s), or answered with a
 //           different payload
 // Control:  the payload is chosen by this test, so the pong answers this ping

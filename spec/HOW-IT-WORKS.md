@@ -184,9 +184,9 @@ whose replacement step does not close the old connection.
 The models take some tokio behavior as given: `timeout` prefers an inner future that is already ready, a
 cancelled channel send delivers nothing, dropping a oneshot sender fails its receiver, aborting a task
 runs destructors, a `Notify` permit survives for a later waiter. `crates/outpunch/tests/vendor_tokio.rs`
-observes each against real tokio (`just test-vendor`), and each test was run once against a deliberately
-wrong world to show it can fail. The Ruby C API assumptions in `RubyGvl.tla` are not yet verified this
-way (see [README.md](README.md), "Vendor assumptions").
+observes most of them against real tokio (`just test-vendor`). The oneshot test doesn't reach the case
+the model relies on (a receiver that is already waiting), so that one is an assumption, as are some of the
+Ruby C API facts in `RubyGvl.tla` (see [README.md](README.md), "Vendor assumptions").
 
 ## What a pass means, and what it does not
 

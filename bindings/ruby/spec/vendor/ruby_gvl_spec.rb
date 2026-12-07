@@ -41,6 +41,7 @@ RSpec.describe "Ruby", :vendor do
   end
 
   # Claim:    rb_thread_call_without_gvl2 returns without calling its function when the thread has an interrupt pending
+  # Status:   not evidence: downgraded to an assumption in the 2026-12-07 claim triage (vendor-claims.toml)
   # Fails if: the pending interrupt were ignored or handled first; the function would run and the probe return true
   # Control:  with nothing pending, the same call runs the function
   it "skips the function of rb_thread_call_without_gvl2 when an interrupt is pending" do
@@ -63,6 +64,7 @@ RSpec.describe "Ruby", :vendor do
   end
 
   # Claim:    Thread#raise on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function, lets the function return, and the exception is raised by rb_thread_check_ints
+  # Status:   not evidence: rewrite pending; an assumption meanwhile (vendor-claims.toml, 2026-12-07 claim triage)
   # Fails if: the exception interrupted the function or skipped the unblocking function; the probe would record unblocked=false or returned=false, or check_ints would return
   # Control:  with no interrupt, the unblocking function is not called and check_ints returns
   it "calls the unblocking function on Thread#raise and raises the exception from rb_thread_check_ints" do
