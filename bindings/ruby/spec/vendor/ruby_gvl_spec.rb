@@ -64,7 +64,7 @@ RSpec.describe "Ruby", :vendor do
   end
 
   # Claim:    Thread#raise on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function, lets the function return, and the exception is raised by rb_thread_check_ints
-  # Status:   not evidence: rewrite pending; an assumption meanwhile (vendor-claims.toml, 2026-12-07 claim triage)
+  # Status:   not evidence: no rewrite scheduled; an assumption (vendor-claims.toml, 2026-12-07 claim triage)
   # Fails if: the exception interrupted the function or skipped the unblocking function; the probe would record unblocked=false or returned=false, or check_ints would return
   # Control:  with no interrupt, the unblocking function is not called and check_ints returns
   it "calls the unblocking function on Thread#raise and raises the exception from rb_thread_check_ints" do

@@ -58,14 +58,14 @@ RSpec.describe "Puma", :vendor do
     end
   end
 
-  # Status: not evidence: rewrite pending; an assumption meanwhile (vendor-claims.toml, 2026-12-07 claim triage)
+  # Status: not evidence: no rewrite scheduled; an assumption (vendor-claims.toml, 2026-12-07 claim triage)
   it "returns the client's socket from a full hijack" do
     received = with_puma(hijacking_app([200, {}, []])) { |port| raw_exchange(port) }
 
     expect(received).to start_with(HIJACKED_BYTES)
   end
 
-  # Status: not evidence: rewrite pending; an assumption meanwhile (vendor-claims.toml, 2026-12-07 claim triage)
+  # Status: not evidence: no rewrite scheduled; an assumption (vendor-claims.toml, 2026-12-07 claim triage)
   it "writes nothing of its own to a fully hijacked socket, whatever the app returns" do
     response = [200, { "content-type" => "text/plain" }, ["a body the server must not send"]]
     received = with_puma(hijacking_app(response)) { |port| raw_exchange(port) }

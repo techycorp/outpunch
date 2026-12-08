@@ -187,7 +187,7 @@ runs destructors, a `Notify` permit survives for a later waiter. `crates/outpunc
 observes most of them against real tokio (`just test-vendor`). The oneshot test doesn't reach the case
 the model relies on (a receiver that is already waiting), so that one is an assumption. So are the
 cancelled `Mutex::lock` fact and some of the Ruby C API facts `RubyGvl.tla` relies on (see
-[README.md](README.md), "Vendor assumptions"). When each gets its rewrite: [docs/research/2026-12-06-claim-audit.md](../docs/research/2026-12-06-claim-audit.md#what-happens-next).
+[README.md](README.md), "Vendor assumptions"). Which get a rewrite, and when: [docs/research/2026-12-06-claim-audit.md](../docs/research/2026-12-06-claim-audit.md#what-happens-next).
 
 ## What a pass means, and what it does not
 
