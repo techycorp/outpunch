@@ -268,4 +268,14 @@ nmax's pilot replays C06 on an outpunch branch that is never merged. That shows 
 - badssl's port 1012 speaks TLS 1.2 only. `openssl s_client -tls1_3` gets alert 40 (handshake_failure); without that flag the handshake ends on TLSv1.2.
 - The audit's alert fix for C06 is false with rustls. To rustls's TLS-1.3-only client (the replay's copy of the client config), the server answers with a TLS 1.2 ServerHello instead of an alert, and rustls aborts the handshake itself: `peer is incompatible: ServerTlsVersionIsDisabledByOurConfig`.
 - The negotiated-version fix holds and is green in the real tier.
-- The replay had to copy the client's rustls config, because `connector()` in crates/outpunch-client/src/tls.rs is crate-private. Whether the copy matches production rests only on reading the code. Open for the Rust phase: expose the production config to the claim tests (an API decision), or keep a copy and say so in the claim's scope.
+- The replay had to copy the client's rustls config, because `connector()` in crates/outpunch-client/src/tls.rs is crate-private. Whether the copy matches production rests only on reading the code.
+
+**The client's real rustls config goes to the claim tests (the director, 2026-12-07; done in the Rust phase).** A copy breaks claims rule 2: the setup wouldn't be how our code uses rustls, and the match would rest on reading code.
+- How: split `connector()` into a function that builds the `rustls::ClientConfig` and the connector that wraps it. Export the config builder from the crate root as a `#[doc(hidden)] pub fn` named `rustls_client_config_for_claim_tests`. The crate root already exports `ClientConfig` (the client's own settings), so the long name keeps the two apart. Production keeps calling `connector()`, so both paths share one builder.
+- Why `#[doc(hidden)]` and not a test-only cargo feature (writer's call, which the director allowed):
+  - The claim tests are integration tests (`tests/claim_*.rs`), which see only the public API.
+  - A feature gated with `required-features` makes plain `cargo test` skip those targets silently. The opt-in run (`--ignored`) would still fail loudly, but CI would stop compiling the tests, so they could rot unnoticed.
+  - A feature turned on through a dev-dependency on the crate itself avoids the skip. It costs extra Cargo setup and a feature anyone can see and enable.
+  - `#[doc(hidden)]` needs neither: one attribute, and CI keeps compiling the tests.
+- Cost: the function can be called from outside the crate and returns a type from rustls. By convention, `#[doc(hidden)]` items are outside the semver promise. Its doc comment says it is for claim tests only.
+- Only claim tests that need to see inside the TLS handshake use it: C06's negotiated version, and C07/C08 if they check which side sends the alert. They build their own connection on it, for example with tokio-rustls. The other TLS claims keep going through `run_connection`, the production path.
