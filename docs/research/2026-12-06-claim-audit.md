@@ -172,7 +172,7 @@ A fresh reviewer got 10 claims with their manifest entries and test names. It go
 
 ## Triage, 2026-12-07
 
-A decision for each of the 15 non-OK findings, plus C38 (found after the audit). This is triage only: no test was rewritten. Rewrites wait for nmax's per-clause milestone (Rust) and its Ruby wrappers.
+A decision for each of the 15 non-OK findings, plus C38 (found after the audit). This is triage only: no test was rewritten. Rewrites wait for nmax's per-clause milestone (Rust) and its Ruby wrappers (the Ruby wrapper was deferred indefinitely on 2026-12-08; see What happens next).
 
 The four actions:
 1. **Delete:** the claim and its test, when nothing relies on it.
@@ -235,14 +235,14 @@ Manifest after triage: 16 entries (C36 refiled under its own), 39 claims, 2 obse
 
 ### What happens next
 
-The plan for the claim cleanup. The phases and their order are the user's (2026-12-07); the placements the writer proposed were decided by the director the same day. Other docs link here instead of repeating it. The phases match nmax's roadmap (vending-machine `README.md`, "Roadmap"): the Rust phase is its phase 4, the Ruby wrapper phase its phase 7.
+The plan for the claim cleanup. The phases and their order are the user's (2026-12-07); the placements the writer proposed were decided by the director the same day. Other docs link here instead of repeating it. The phases match nmax's roadmap (vending-machine `README.md`, "Roadmap"): the Rust phase is its phase 4. nmax's Ruby wrapper (its phase 7) is deferred indefinitely (the user, 2026-12-08).
 
 1. **Triage:** done (dad7283, 3af05ba).
 2. **Rust phase.**
    - Starts when nmax's clause milestone lands. The milestone covers per-clause wrong worlds, perturbations, `scope` and async test bodies (vending-machine `docs/plans/2026-12-07-clauses-milestone.md`). Async bodies matter here: every Rust test below is `async`.
    - The Rust claim tests are rewritten then, plain fixes included, and move onto nmax in the same step (the director, as for crate-app).
    - The plain spec fixes for Ruby (C23, C38, C39) are done in the same phase, on the old manifest, since they need no nmax feature.
-3. **Ruby wrapper phase.** nmax builds the Ruby wrapper after TypeScript (roadmap phase 7). The director (2026-12-07) named outpunch its first consumer and starts it with nmax when the TypeScript wrapper lands; nmax's roadmap itself says only "when a live repo needs one". Nothing in outpunch needs to ask.
+3. **No Ruby wrapper phase.** nmax's Ruby wrapper is deferred indefinitely (the user, 2026-12-08). C10, C11 and C25 stay assumptions, with no rewrite scheduled. Their rows below still say what would make each one tested.
 
 Every claim below stays an assumption on master until its own rewrite lands and has a red run per clause.
 
@@ -255,12 +255,12 @@ nmax's pilot replays C06 on an outpunch branch that is never merged. That shows 
 | C14 | Rust | clause milestone (a plain fix, rewritten with the other Rust tests) | Park the receiver in a spawned task, then drop the sender; bound the wait with a paused `timeout`. nmax has no timeout, so a hanging world would hang `cargo test`. |
 | C21 | Rust | clause milestone (as C14) | Poll `lock()` once to queue it, release the lock, drop the waiter without polling again, then assert a fresh `lock()` succeeds under a paused timeout. |
 | C36 | Rust | clause milestone (as C14) | Fail, not pass, when `OUTPUNCH_HEROKU_WS_URL` is unset; then see a passing run. |
-| C23 | Rust phase (Ruby spec, plain fix) | nothing in nmax | Add a case with an exception pending at entry, and record that the call returned before `rb_thread_check_ints`. C25 needs the same probe change; C25 alone waits for the wrapper because it is one of nmax's row-1 targets. |
+| C23 | Rust phase (Ruby spec, plain fix) | nothing in nmax | Add a case with an exception pending at entry, and record that the call returned before `rb_thread_check_ints`. C25 needs the same probe change but is one of nmax's row-1 targets, and was left for the Ruby wrapper, now deferred. |
 | C38 | Rust phase (Ruby spec, plain fix) | nothing in nmax | Fail instead of skip when curl or tar is missing. |
 | C39 | Rust phase (Ruby spec, plain fix) | nothing in nmax | Same as C38 for clang. Then narrow to the one header, add the "no diagnostics" assertion to the statement, and give each clause a red run. |
-| C10 | Ruby wrapper | nmax's Ruby wrapper | Echo client bytes through the hijacked IO and assert it is a socket (`write_nonblock`), or narrow the statement; add the claim header. |
-| C11 | Ruby wrapper | nmax's Ruby wrapper | Keep the socket open until Puma is done (close it from `rack.response_finished`); add the claim header. |
-| C25 | Ruby wrapper | nmax's Ruby wrapper | Record a `gvl2_returned` flag between the call and `rb_thread_check_ints`, and assert it in the raise case. |
+| C10 | none: stays an assumption | nmax's Ruby wrapper, deferred indefinitely | Echo client bytes through the hijacked IO and assert it is a socket (`write_nonblock`), or narrow the statement; add the claim header. |
+| C11 | none: stays an assumption | nmax's Ruby wrapper, deferred indefinitely | Keep the socket open until Puma is done (close it from `rack.response_finished`); add the claim header. |
+| C25 | none: stays an assumption | nmax's Ruby wrapper, deferred indefinitely | Record a `gvl2_returned` flag between the call and `rb_thread_check_ints`, and assert it in the raise case. |
 | C07, C08 | Rust, alongside C06 and C01 | clause milestone | Production's TLS policy rests on them. First check which side sends the alert (see the replay notes below). Then name it and assert its type, with a red run per clause (the TLS 1.2 port is a reachable wrong world). Accepting a refusal from either side would need an nmax perturbation to make the client-side world go red. rustls's non-features list (above) is a source for the policy meanwhile. |
 | C09 | Rust, alongside C06 and C01 | clause milestone | Back it with a test of the consumer's shape: a self-signed leaf for an IP address, cause asserted, run on Linux and macOS. Or treat connect-check.rb's CI run as the evidence and say so, with its limits: it shows the error category only, and on macOS it has no TLS positive control. |
 

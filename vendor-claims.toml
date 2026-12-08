@@ -49,11 +49,11 @@ vendor = "puma"
 
 [[fake.claim]]
 behaviour = "a full hijack returns the client's socket"
-unverified = "rewrite pending (nmax Ruby wrappers): connection.rb also reads from the hijacked IO (readpartial) and calls write_nonblock/wait_writable on it; the spec shows only that writes reach the client, so a write-only IO passes. Assumption meanwhile, formed from that spec (Puma 8.0.2, Ruby 3.3.5, macOS, run date not recorded, spec last changed 6a2f659 2026-11-03). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
+unverified = "no rewrite scheduled (it needed nmax's Ruby wrapper, deferred indefinitely 2026-12-08): connection.rb also reads from the hijacked IO (readpartial) and calls write_nonblock/wait_writable on it; the spec shows only that writes reach the client, so a write-only IO passes. Assumption, formed from that spec (Puma 8.0.2, Ruby 3.3.5, macOS, run date not recorded, spec last changed 6a2f659 2026-11-03). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake.claim]]
 behaviour = "after a full hijack the server writes nothing of its own, whatever the app returns"
-unverified = "rewrite pending (nmax Ruby wrappers): the spec's app closes the socket before returning, so a Puma that wrote its response would still pass. Assumption meanwhile, formed from reading Puma 8.0.2 lib/puma/response.rb ('return :async if client.hijacked'), read 2026-12-06 in the claim audit. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
+unverified = "no rewrite scheduled (it needed nmax's Ruby wrapper, deferred indefinitely 2026-12-08): the spec's app closes the socket before returning, so a Puma that wrote its response would still pass. Assumption, formed from reading Puma 8.0.2 lib/puma/response.rb ('return :async if client.hijacked'), read 2026-12-06 in the claim audit. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake]]
 path = "spec/Tunnel.tla"
@@ -125,7 +125,7 @@ verified_by = "bindings/ruby/spec/vendor/ruby_gvl_spec.rb::leaves a timer interr
 
 [[fake.claim]]
 behaviour = "Thread#raise on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function, lets the function return, and the exception is raised by rb_thread_check_ints"
-unverified = "rewrite pending (nmax Ruby wrappers): the probe records nothing between rb_thread_call_without_gvl2 returning and rb_thread_check_ints, so the same result appears if the call raised itself; gvl.rs relies on a normal return. Assumption meanwhile, formed from that spec (Ruby 3.3.5, macOS, run date not recorded, spec last changed 0a153bc 2026-11-08). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
+unverified = "no rewrite scheduled (it needed nmax's Ruby wrapper, deferred indefinitely 2026-12-08): the probe records nothing between rb_thread_call_without_gvl2 returning and rb_thread_check_ints, so the same result appears if the call raised itself; gvl.rs relies on a normal return. Assumption, formed from that spec (Ruby 3.3.5, macOS, run date not recorded, spec last changed 0a153bc 2026-11-08). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake.claim]]
 behaviour = "Thread#wakeup on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function, and rb_thread_check_ints then raises nothing"
