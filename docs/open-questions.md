@@ -1,6 +1,6 @@
 # Open questions
 
-## Host logging (branch `host-logging`), Ruby step
+## Host logging, Ruby step (merged to master; all resolved)
 
 ### Q1. `Process.daemon` and the Ruby log queue — resolved: a
 

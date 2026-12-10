@@ -49,6 +49,8 @@
   stop the client. They now release it while they run: other threads run alongside the client
   (outpunch's log thread included); an interrupt that raises ends the connection; one that raises
   nothing (`Thread#wakeup`, the VM timer) leaves it open.
+- **Ruby: the source gem builds on Ruby 3.2 compiled in C23 mode** (for example GCC 15's default, as on
+  ubuntu-26.04), whose headers bindgen could not parse (`unknown type name 'bool'`).
 
 ## v0.6.0
 
