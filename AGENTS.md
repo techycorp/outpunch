@@ -4,6 +4,14 @@ Outpunch is a reverse WebSocket tunnel proxy written in Rust. It lets you expose
 
 The project ships a standalone server binary, a standalone client binary, and thin server framework adapters (axum first) that translate between a web framework's types and the core. Language bindings for the client use per-language FFI tools (PyO3 for Python, Napi-RS for Node.js, Magnus for Ruby) rather than a single generator — each gets a thin wrapper, not a reimplementation.
 
+## Commands
+
+- `just check`: `cargo check` plus the claims check. CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
+- `just test` (Rust); `just test-all` (Rust, Python, Node).
+- Ruby, using the Ruby pinned in `mise.toml`: `just test` in `bindings/ruby` (compiles the extension first), `adapters/ruby/rack` and `adapters/ruby/rails`.
+- `just test-vendor`: the real-tier claim tests (local only; the TLS and Heroku ones need network, and `just check` needs `vending-machine` installed).
+- `just tla-all`, `just tla-mutants`, `just tla-traces`: the TLA+ checks ([spec/README.md](spec/README.md)).
+
 ## Conventions
 
 ### Test files are separate from source files
@@ -44,6 +52,10 @@ All Rust code uses rustls. `native-tls` and OpenSSL stay out of the Linux depend
 
 CI fails if `openssl`, `openssl-sys` or `native-tls` appears in a lockfile.
 
+### Claims
+
+Facts the code relies on about outside systems (tokio, rustls, Puma, Ruby's C API, Heroku, the build images) are claims, listed in `vendor-claims.toml` and checked with `just vendor-claims` (part of `just check`). Their real-tier tests run locally, on demand, with `just test-vendor`, never in CI. 16 claims are untested: the 14 the 2026-12-07 triage turned into assumptions, plus 2 recorded as `observed`. `vending-machine check` runs only locally (`just check`), not in CI, so manifest drift isn't caught there. nmax is the successor to `techycorp/vending-machine` (see its README, "Roadmap"); its clause milestone adds per-clause wrong worlds and async test bodies. Which claims get rewritten, and what each waits on (mostly that milestone), is in [docs/research/2026-12-06-claim-audit.md](docs/research/2026-12-06-claim-audit.md#what-happens-next).
+
 ## Documentation
 
 - [docs/product.md](docs/product.md) — Product overview, deployment modes, protocol spec, authentication model, integration strategy
@@ -58,4 +70,8 @@ CI fails if `openssl`, `openssl-sys` or `native-tls` appears in a lockfile.
 - [docs/registries.md](docs/registries.md) — Where each package is published, under which account, and how CI authenticates
 - [docs/distributed.md](docs/distributed.md) — Open question: running the server across multiple instances (unreviewed analysis, no plans)
 - [spec/README.md](spec/README.md) — TLA+ models (core, axum adapter, Ruby binding, multi-client design), trace validation and mutation checks: how to run them, what they check; [spec/REQUIREMENTS.md](spec/REQUIREMENTS.md) — sourced core requirements; [spec/FINDINGS.md](spec/FINDINGS.md) — what the model found
+- [docs/future.md](docs/future.md) — Backlog: planned and deferred work, known limitations, feedback, the claim cleanup
+- [docs/open-questions.md](docs/open-questions.md) — Product and architecture questions for the user, with their resolutions
+- [docs/testing-holes.md](docs/testing-holes.md) — Known gaps in automated test coverage and why they exist
+- [docs/research/2026-12-06-claim-audit.md](docs/research/2026-12-06-claim-audit.md) — Claim audit (2026-12-06), its triage, and the claim cleanup schedule ("What happens next")
 - [docs/tunnel-proxy.md](docs/tunnel-proxy.md) — Original design doc with full architecture, protocol spec, and reference Ruby/Python implementation

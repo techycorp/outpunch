@@ -27,10 +27,7 @@ A single client registers for and forwards to multiple services. Already in the 
 
 ## Language Bindings
 
-Client bindings use per-language FFI tools (not UniFFI — its Node.js support is experimental and Ruby support is deprecated). Python bindings via PyO3 are implemented. Remaining:
-
-- **Node.js** (Napi-RS): mature, first-class async → Promise support, used by SWC/Rspack
-- **Ruby** (Magnus + rb-sys): mature for sync, async requires manual reactor pattern (GVL release + tokio channel, proven by Temporal SDK)
+Client bindings use per-language FFI tools (not UniFFI — its Node.js support is experimental and Ruby support is deprecated). Python (PyO3), Node.js (Napi-RS) and Ruby (Magnus + rb-sys) client bindings have shipped.
 
 Server-side adapters for other languages are written natively in each language:
 
@@ -83,9 +80,9 @@ The client forwards every tunneled request to the local service at once, with no
 
 When a newer client replaces an existing one for the same service, log a warning on the server. Two live clients misconfigured with the same service name otherwise only show up as reconnect churn in the client logs.
 
-## Precompiled Ruby Gems
+## Precompiled Ruby Gems for More Platforms
 
-The native `outpunch-ruby` gem is published as source and compiles its Rust extension on install, so every app using `outpunch-ruby-rack` or `outpunch-ruby-rails` needs a Rust toolchain at install time (a problem for many deploy platforms). Publish precompiled platform gems with rb-sys's cross-compilation tooling, keeping the source gem as a fallback.
+`outpunch-ruby` ships precompiled for `x86_64-linux` only (since v0.5.4), with the source gem as the fallback. Everywhere else, installing it needs a Rust toolchain. Add more platform gems (e.g. `aarch64-linux`, `arm64-darwin`) with rb-sys's cross-compilation tooling.
 
 ## Running Across Multiple Server Instances
 
@@ -106,10 +103,6 @@ forked child running `Outpunch.run` crashed in about 1 run in 3 on macOS), not i
 is unaffected. `OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES` avoids it. Options: initialize the Core
 Foundation classes the client needs when the extension loads (before any fork), or document the
 variable for macOS development.
-
-## Use rustls Instead of OpenSSL
-
-`outpunch-client` gets TLS from the system OpenSSL (`reqwest` and `tokio-tungstenite` with `native-tls`). The x86_64 Linux wheel build therefore runs `yum install openssl-devel` inside the manylinux container, and AlmaLinux's mirrors can make that take 25+ minutes (v0.5.0 dry runs: 4, 21+ and 28 minutes for the same code). Switching both to `rustls` removes the system dependency and the `yum` step, and makes every build hermetic.
 
 ## Claim Cleanup
 
@@ -219,5 +212,10 @@ Close": adapters cannot pass the core a reason when they close a connection.
 - No test reliably asserts the F5 drop event (`dropped request whose caller was already answered`):
   whether a stale request reaches the front of the queue before the connection closes depends on
   timing. A deterministic test needs a way to hold a stale request in the write queue.
+- `docs/testing.md` doesn't mention the real-tier claim tests or `just test-vendor`.
+- `docs/glossary.md` uses `##` headings with no `Short:` lines (the global glossary format) and has no
+  entries for claim, real tier or nmax.
+- Open questions also live outside `docs/open-questions.md`: `docs/future.md` (Multiple Clients Per
+  Service), `docs/product.md` and `spec/notes/multi-client.md`.
 - `wait_s` and `idle_s` log whole seconds, so a sub-second timeout (tests, short `just sim` runs) logs
   `0`.
