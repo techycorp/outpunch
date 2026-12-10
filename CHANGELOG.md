@@ -4,6 +4,8 @@
 
 ### Changed
 
+- **The copyright holder is TechyCorp.** The MIT license's notice now reads "Copyright (c) 2026
+  TechyCorp"; the license itself is unchanged.
 - **Logging follows `docs/logging.md`.** The Rust crates log through `tracing`; the client CLI and the
   axum example server print `HH:MM:SS.ffffffZ LEVEL target: message key=value` to stderr, filtered by
   `RUST_LOG`. The client's lines change format: one `request` line per request (status, duration)
