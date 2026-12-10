@@ -10,6 +10,7 @@ The project ships a standalone server binary, a standalone client binary, and th
 - `just test` (Rust); `just test-all` (Rust, Python, Node).
 - Ruby, using the Ruby pinned in `mise.toml`: `just test` in `bindings/ruby` (compiles the extension first), `adapters/ruby/rack` and `adapters/ruby/rails`.
 - `just test-vendor`: the real-tier claim tests (local only; the TLS and Heroku ones need network, and `just check` needs `vending-machine` installed).
+- `just license-check`: builds or packs every published package and checks it ships the root `LICENSE` (CI's `license-shipped` job).
 - `just tla-all`, `just tla-mutants`, `just tla-traces`: the TLA+ checks ([spec/README.md](spec/README.md)).
 
 ## Conventions
@@ -39,7 +40,7 @@ Every package in every language shares one version. Never edit a version by hand
 
 ### License
 
-Every published package ships the root `LICENSE` through a copy in its own directory. Edit only the root `LICENSE`, then run `just license-sync`; CI's `license-shipped` job (`just license-check`) builds or packs each package and fails if one ships no `LICENSE` or a different one.
+Every published package ships the root `LICENSE` through a copy in its own directory. Edit only the root `LICENSE`, then run `just license-sync`; CI's `license-shipped` job builds or packs each package and fails if one ships no `LICENSE` or a different one.
 
 ### Dependencies
 

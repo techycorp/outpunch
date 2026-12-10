@@ -20,16 +20,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 LICENSE = ROOT / "LICENSE"
 
-CRATES = ["outpunch", "outpunch-axum", "outpunch-client"]
+# Packages are found, not listed, so a new crate, npm platform package or gem is checked too.
+CRATES = sorted(
+    p.parent.name
+    for p in (ROOT / "crates").glob("*/Cargo.toml")
+    if "publish = false" not in p.read_text()
+)
 NPM_DIRS = ["bindings/node"] + sorted(
     str(p.relative_to(ROOT)) for p in (ROOT / "bindings/node/npm").iterdir() if p.is_dir()
 )
 PYTHON_DIR = "bindings/python"
-GEMSPECS = [
-    "bindings/ruby/outpunch-ruby.gemspec",
-    "adapters/ruby/rack/outpunch-ruby-rack.gemspec",
-    "adapters/ruby/rails/outpunch-ruby-rails.gemspec",
-]
+GEMSPECS = sorted(
+    str(p.relative_to(ROOT))
+    for p in [*ROOT.glob("bindings/*/*.gemspec"), *ROOT.glob("adapters/*/*/*.gemspec")]
+)
 PACKAGE_DIRS = (
     [f"crates/{c}" for c in CRATES]
     + NPM_DIRS
