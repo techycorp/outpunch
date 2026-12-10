@@ -24,6 +24,14 @@ vendor-claims:
 	@command -v vending-machine >/dev/null || { echo "vending-machine not installed: clone techycorp/vending-machine and run just install" >&2; exit 1; }
 	vending-machine check
 
+# Build or pack every published package and check it ships the root LICENSE
+license-check:
+	python scripts/license.py check
+
+# Copy the root LICENSE into every package directory (after editing LICENSE)
+license-sync:
+	python scripts/license.py sync
+
 test-vendor:
 	cargo test -p outpunch-client --test vendor_rustls -- --ignored
 	cargo test -p outpunch-client --test vendor_heroku -- --ignored

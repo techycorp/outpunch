@@ -37,6 +37,10 @@ Every package in every language shares one version. Never edit a version by hand
 `python scripts/version.py bump <version>`, which updates every package and lockfile; CI runs
 `python scripts/version.py check`. See [docs/releasing.md](docs/releasing.md).
 
+### License
+
+Every published package ships the root `LICENSE` through a copy in its own directory. Edit only the root `LICENSE`, then run `just license-sync`; CI's `license-shipped` job (`just license-check`) builds or packs each package and fails if one ships no `LICENSE` or a different one.
+
 ### Dependencies
 
 Always use the package manager (`cargo add`, `cargo remove`, `uv add`, `npm install`) to manage dependencies. Never hand-edit dependency sections in manifest files.
