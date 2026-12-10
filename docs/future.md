@@ -212,6 +212,11 @@ Close": adapters cannot pass the core a reason when they close a connection.
 - No test reliably asserts the F5 drop event (`dropped request whose caller was already answered`):
   whether a stale request reaches the front of the queue before the connection closes depends on
   timing. A deterministic test needs a way to hold a stale request in the write queue.
+- No published package ships the MIT license text (the crates, the npm package, the gems and the
+  Python sdist carry none), although MIT requires the notice to go with copies. Fix with a LICENSE in
+  each package (`license-file`/`include`, maturin `license-files`, gemspec `files`).
+- `CHANGELOG.md` writes `## Unreleased` and has no link references, where Keep a Changelog writes
+  `## [Unreleased]` with links at the bottom; `README.md`'s License section says only "MIT".
 - `docs/testing.md` doesn't mention the real-tier claim tests or `just test-vendor`.
 - `docs/glossary.md` uses `##` headings with no `Short:` lines (the global glossary format) and has no
   entries for claim, real tier or nmax.
