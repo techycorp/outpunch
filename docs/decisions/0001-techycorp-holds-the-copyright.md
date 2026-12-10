@@ -19,4 +19,4 @@ gemspec authors of outpunch and nmax.
 ### Consequences
 
 * Good, because the LICENSE and the package metadata name one holder, as nmax's metadata does.
-* Bad, because releases published before this change still carry the previous notice.
+* Bad, because git history and the tags of earlier releases still carry the previous notice.
