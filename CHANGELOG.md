@@ -39,6 +39,8 @@
 
 ### Fixed
 
+- **Every package ships the MIT license text.** The crates, the npm packages (main and platform),
+  the Python wheels and sdist, and the gems now include `LICENSE`; earlier releases carried none.
 - **Rails: an unexpected error no longer sends its message to the caller.** The catch-all returns a
   fixed `502 Tunnel request failed` and logs `request failed` with the exception's class.
 - **Node: bad input no longer crashes the host process.** A WebSocket peer sending a protocol
