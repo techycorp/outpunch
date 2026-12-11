@@ -10,7 +10,7 @@ Gem::Specification.new do |spec|
   spec.license = "MIT"
   spec.homepage = "https://github.com/techycorp/outpunch"
 
-  spec.files         = Dir["lib/**/*.rb"] + Dir["app/**/*.rb"]
+  spec.files         = Dir["lib/**/*.rb"] + Dir["app/**/*.rb"] + ["LICENSE"]
   spec.require_paths = ["lib"]
 
   spec.required_ruby_version = ">= 3.1"
