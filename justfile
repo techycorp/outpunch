@@ -38,7 +38,7 @@ clean:
 	cargo clean
 	rm -rf target/tlc bindings/ruby/target bindings/ruby/tmp bindings/ruby/pkg bindings/ruby/*.gem \
 		bindings/ruby/lib/outpunch/*.bundle bindings/ruby/lib/outpunch/*.so \
-		bindings/node/dist bindings/node/*.node bindings/python/src/outpunch/*.so adapters/ruby/rails/tmp
+		bindings/node/dist bindings/node/*.node bindings/node/npm/*/*.node bindings/python/src/outpunch/*.so adapters/ruby/rails/tmp
 
 test-vendor:
 	cargo test -p outpunch-client --test vendor_rustls -- --ignored
