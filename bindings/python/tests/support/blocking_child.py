@@ -21,7 +21,9 @@ unless the subject started threads of its own (tokio's workers, in `run`):
 - a byte on the wakeup fd (written by Python's C-level signal handler) prints `SIGNAL-RECORDED`.
 
 If the call returns, the main thread prints `RETURNED` at once. On KeyboardInterrupt it first
-waits (bounded) for the signal helper, so `SIGNAL-RECORDED` comes before `INTERRUPTED`."""
+waits (bounded) for the signal helper, so `SIGNAL-RECORDED` comes before `INTERRUPTED`, then stays
+alive (still answering pokes) until killed, so a connection that closes afterwards was closed by
+the call, not by the process exiting."""
 
 from __future__ import annotations
 
@@ -92,6 +94,7 @@ def main() -> None:
         # The signal helper speaks first, so a reader of SIGNAL-RECORDED never skips this line.
         reporter.join(10)
         say("INTERRUPTED")
+        threading.Event().wait(HOLD_S)
         return
     say("RETURNED")
 
