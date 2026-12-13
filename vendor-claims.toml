@@ -112,15 +112,6 @@ verified_by = "bindings/node/tests/vendor/ws.test.ts::ws send callback must wait
 behaviour = "a ws server emits 'ping' for each client ping and answers it with a pong carrying the same payload"
 verified_by = "bindings/node/tests/vendor/ws.test.ts::ws server must emit ping events and answer pings with pongs"
 
-# Not a fake: production code that relies on a vendor behaviour.
-[[fake]]
-path = "adapters/ruby/rack/lib/outpunch/rack/connection.rb"
-vendor = "ruby"
-
-[[fake.claim]]
-behaviour = "a server-side websocket-driver emits :ping for a client ping and writes a pong frame with the same payload"
-verified_by = "adapters/ruby/rack/spec/claims/websocket_driver_claim_spec.rb::emits :ping for a client ping and answers it with a pong"
-
 # Not a fake: production code that relies on a vendor behaviour (the heartbeat, R30 and R31).
 [[fake]]
 path = "crates/outpunch-axum/src/lib.rs"

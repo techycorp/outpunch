@@ -10,9 +10,13 @@ dev:
 test:
     {{ruby}} bundle exec rspec
 
-# The real tier: facts about real third-party systems (Puma), excluded from `test`
+# The real tier: each claim against its real subject (Puma, websocket-driver, Ruby's IO); local only
 real:
-    {{ruby}} bundle exec rspec --tag real
+    {{ruby}} bundle exec nmax-real-guard -- spec/claims
+
+# The assumption ratchet: the claims' assumptions must number what nmax-assumptions says
+ratchet:
+    {{ruby}} bundle exec nmax-ratchet
 
 test-verbose:
     {{ruby}} bundle exec rspec --format documentation
