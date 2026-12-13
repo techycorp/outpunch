@@ -22,11 +22,12 @@ module RubyGvlClaims
 
   # C23: what calls made with an interrupt pending at entry did. `nothing_pending_ran`, the call
   # with nothing pending ran its function; `wakeup_ran`, the call after rb_thread_wakeup ran it;
-  # `first_returned`, the blocking call during which Thread#raise was called returned;
-  # `raise_ran` and `raise_returned`, the next call, made with that exception pending, ran its
-  # function and returned; `raised`, what the thread ended with.
-  Pending = Struct.new(:nothing_pending_ran, :wakeup_ran, :first_returned, :raise_ran, :raise_returned, :raised,
-                       keyword_init: true)
+  # `no_raise_ran`, the same two-call path run once with no Thread#raise ran its second call's
+  # function (the positive control for `raise_ran`); `first_returned`, the blocking call during
+  # which Thread#raise was called returned; `raise_ran` and `raise_returned`, the next call, made
+  # with that exception pending, ran its function and returned; `raised`, what the thread ended with.
+  Pending = Struct.new(:nothing_pending_ran, :wakeup_ran, :no_raise_ran, :first_returned, :raise_ran,
+                       :raise_returned, :raised, keyword_init: true)
 
   # C24: whether a call after holding the GVL ran its function, with no other thread and with a
   # rival waiting for the GVL.
@@ -90,6 +91,16 @@ module RubyGvlClaims
     def pending
       nothing = GvlProbe.call_after_wakeup(false)
       wakeup = GvlProbe.call_after_wakeup(true)
+      _, no_raise_ran, = two_calls(raise: false)
+      first, ran, returned, raised = two_calls(raise: true)
+      Pending.new(nothing_pending_ran: nothing, wakeup_ran: wakeup, no_raise_ran: no_raise_ran, first_returned: first,
+                  raise_ran: ran, raise_returned: returned, raised: raised)
+    end
+
+    # The probe's two-call path (call_with_raise_pending), with or without a Thread#raise while the
+    # first call blocks: [first call returned, second call's function ran, second call returned,
+    # what the thread ended with].
+    def two_calls(raise:)
       entered_r, entered_w = IO.pipe
       go_r, go_w = IO.pipe
       thread = Thread.new do
@@ -99,12 +110,10 @@ module RubyGvlClaims
         e.message
       end
       RubyGvlClaims.wait_entered(entered_r)
-      thread.raise(RuntimeError, "stop")
+      thread.raise(RuntimeError, "stop") if raise
       go_w.write("g")
-      raised = RubyGvlClaims.joined(thread)
-      first, ran, returned = GvlProbe.last_pending
-      Pending.new(nothing_pending_ran: nothing, wakeup_ran: wakeup, first_returned: first, raise_ran: ran,
-                  raise_returned: returned, raised: raised)
+      value = RubyGvlClaims.joined(thread)
+      [*GvlProbe.last_pending, value]
     ensure
       [entered_r, entered_w, go_r, go_w].each { |io| io&.close }
     end
@@ -176,8 +185,8 @@ module RubyGvlClaims
 
   # C23 ------------------------------------------------------------------------------------------
 
-  SKIPS_AND_RETURNS = Pending.new(nothing_pending_ran: true, wakeup_ran: false, first_returned: true,
-                                  raise_ran: false, raise_returned: true, raised: "stop")
+  SKIPS_AND_RETURNS = Pending.new(nothing_pending_ran: true, wakeup_ran: false, no_raise_ran: true,
+                                  first_returned: true, raise_ran: false, raise_returned: true, raised: "stop")
   SKIPPED_FAITHFUL = Nmax.stand_in(C_API, :skips_and_returns) { Canned.new(pending: SKIPS_AND_RETURNS) }
   RUNS_AFTER_WAKEUP = Nmax.stand_in(C_API, :runs_after_wakeup) do
     Canned.new(pending: SKIPS_AND_RETURNS.dup.tap { |p| p.wakeup_ran = true })
@@ -202,9 +211,11 @@ module RubyGvlClaims
   # Fails if: SKIPPED, the function runs after a wakeup (runs_after_wakeup) or with an exception
   #           pending (runs_with_exception_pending); RETURNS, the call raises the pending exception
   #           itself (raises_at_entry: the probe's flag after the call stays unset)
-  # Control:  none; before the clauses, the same call with nothing pending must run its function, and
-  #           the queued exception must reach the thread (it ends with "stop"); the unreachable
-  #           stand-in is a probe that never loads
+  # Control:  none; before the clauses, the same call with nothing pending must run its function, the
+  #           two-call path run with no Thread#raise must run its second call's function (so a path
+  #           whose second call never runs for another reason can't pass SKIPPED), and the queued
+  #           exception must reach the thread (it ends with "stop"); the unreachable stand-in is a
+  #           probe that never loads
   Nmax.claim(C_API, :without_gvl2_skips_its_function_when_an_interrupt_is_pending,
              clauses: {
                SKIPPED: "rb_thread_call_without_gvl2 doesn't call its function when the thread has an interrupt " \
@@ -215,6 +226,7 @@ module RubyGvlClaims
              fails_if: { SKIPPED: [RUNS_AFTER_WAKEUP, RUNS_WITH_EXCEPTION], RETURNS: [RAISES_AT_ENTRY] }) do |probe, t|
     seen = probe.pending
     raise "with nothing pending the function didn't run" unless seen.nothing_pending_ran
+    raise "with no Thread#raise the two-call path's second function didn't run" unless seen.no_raise_ran
     raise "the first blocking call didn't return" unless seen.first_returned
     raise "the thread ended with #{seen.raised.inspect}, not the queued exception" unless seen.raised == "stop"
 
