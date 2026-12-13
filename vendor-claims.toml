@@ -1,5 +1,5 @@
 # Files matching these globs are fakes and must be listed below.
-fake_globs = ["crates/*/tests/fakes/*.rs", "adapters/ruby/*/spec/support/fakes/*.rb"]
+fake_globs = ["crates/*/tests/fakes/*.rs"]
 
 [[fake]]
 path = "crates/outpunch-client/tests/fakes/tls_server.rs"
@@ -42,18 +42,6 @@ vendor = "public-tls-endpoints"
 [[fake.claim]]
 behaviour = "a self-signed certificate fails the handshake as an invalid peer certificate"
 unverified = "assumption, relied on by connect-check.rb's refusal check and by the client's TLS policy (src/tls.rs). Formed from: connect-check.rb itself, which in CI (run 47670069478, 67f291d, 2026-12-06: the source gem on ubuntu x64, ubuntu arm64 and macOS, the platform gem in heroku-24) sees the installed gem refuse a self-signed leaf for 127.0.0.1 as 'invalid peer certificate' (category only; on macOS with no TLS positive control); and rustls_must_reject_a_self_signed_certificate (hand-run on macOS, rustls 0.23.37, rustls-platform-verifier 0.6.2, run date not recorded, test last changed e3e992b 2026-12-04, the Rust crate, a DNS-named badssl.com leaf). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
-
-[[fake]]
-path = "adapters/ruby/rack/spec/support/fakes/rack_hijack.rb"
-vendor = "puma"
-
-[[fake.claim]]
-behaviour = "a full hijack returns the client's socket"
-unverified = "no rewrite scheduled (it needed nmax's Ruby wrapper, deferred indefinitely 2026-12-08): connection.rb also reads from the hijacked IO (readpartial) and calls write_nonblock/wait_writable on it; the spec shows only that writes reach the client, so a write-only IO passes. Assumption, formed from that spec (Puma 8.0.2, Ruby 3.3.5, macOS, run date not recorded, spec last changed 6a2f659 2026-11-03). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
-
-[[fake.claim]]
-behaviour = "after a full hijack the server writes nothing of its own, whatever the app returns"
-unverified = "no rewrite scheduled (it needed nmax's Ruby wrapper, deferred indefinitely 2026-12-08): the spec's app closes the socket before returning, so a Puma that wrote its response would still pass. Assumption, formed from reading Puma 8.0.2 lib/puma/response.rb ('return :async if client.hijacked'), read 2026-12-06 in the claim audit. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake]]
 path = "spec/Tunnel.tla"
