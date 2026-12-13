@@ -106,14 +106,15 @@ fn run(py: Python<'_>, config: &ClientConfig) -> PyResult<()> {
     })
 }
 
-/// Waits for `task`, calling `check` every `interval` on the calling thread. When `check` fails,
-/// aborts `task`, waits until its future has been dropped, and returns the failure.
+/// Waits for `task`, calling `check` every `interval` (the first call one interval in) on the
+/// calling thread. When `check` fails, aborts `task`, waits until its future has been dropped,
+/// and returns the failure.
 async fn until_signalled<E>(
     mut task: JoinHandle<()>,
     interval: Duration,
     mut check: impl FnMut() -> Result<(), E>,
 ) -> Result<(), E> {
-    let mut ticks = tokio::time::interval(interval);
+    let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         tokio::select! {

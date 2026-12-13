@@ -110,3 +110,23 @@ async fn until_signalled_returns_ok_when_the_task_ends() {
     assert_eq!(result, Ok(Ok(())));
     assert!(checks >= 2);
 }
+
+#[tokio::test]
+async fn until_signalled_makes_its_first_check_one_interval_in() {
+    let (finish, finished) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(async move {
+        let _ = finished.await;
+    });
+    let checks = std::sync::atomic::AtomicUsize::new(0);
+    let mut waiting = std::pin::pin!(until_signalled(task, Duration::from_secs(3600), || {
+        checks.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok::<(), &str>(())
+    }));
+    // A timer due at once fires before this 10 ms one, and Timeout polls its future first, so an
+    // immediate first check would be counted; the right one is an hour away.
+    let early = tokio::time::timeout(Duration::from_millis(10), waiting.as_mut()).await;
+    assert!(early.is_err(), "returned before its task ended");
+    finish.send(()).expect("the task is waiting");
+    assert_eq!(tokio::time::timeout(BOUND, waiting).await, Ok(Ok(())));
+    assert_eq!(checks.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
