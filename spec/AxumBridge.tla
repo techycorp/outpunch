@@ -116,6 +116,7 @@ CoreSend(r) ==
 
 \* The request timer fires (also cancels a send still waiting for room: tokio's
 \* Sender::send is cancel safe, the message is not sent). PendingGuard cleans up.
+\* Claim: crates/outpunch/tests/claims/claim_tokio.rs::tokio_mpsc_send_must_not_deliver_when_cancelled_while_waiting_for_capacity.
 Timeout(r) ==
     /\ req[r] \in {"sending", "waiting"}
     /\ req' = [req EXCEPT ![r] = "done"]
@@ -201,6 +202,7 @@ WriteEnd ==
 
 \* handle_ws returns: the write task finished, or the 100 ms flush timer fired
 \* (modeled as possible at any time) and the task is aborted (F6 fix).
+\* Claim: crates/outpunch/tests/claims/claim_tokio.rs::tokio_abort_must_run_destructors_of_the_tasks_locals.
 WsReturns ==
     /\ ws = "flush"
     /\ ws' = "returned"
