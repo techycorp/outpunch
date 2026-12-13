@@ -17,8 +17,12 @@ test-axum:
 test-client:
 	cargo test -p outpunch-client
 
-check: vendor-claims
+check: vendor-claims ratchet
 	cargo check
+
+# Each language's assumption ratchet: the count of assumptions must equal its nmax-assumptions file
+ratchet:
+	cd bindings/ruby && mise exec -- bundle exec rake compile && mise exec -- bundle exec nmax-ratchet
 
 vendor-claims:
 	@command -v vending-machine >/dev/null || { echo "vending-machine not installed: clone techycorp/vending-machine and run just install" >&2; exit 1; }
@@ -49,7 +53,7 @@ test-vendor:
 
 # The real tier: each claim against its real subject (local only, never in CI)
 real:
-	cd bindings/ruby && mise exec -- bundle exec rake compile && mise exec -- bundle exec rspec --tag real
+	cd bindings/ruby && mise exec -- bundle exec rake compile && mise exec -- bundle exec nmax-real-guard -- spec/claims && mise exec -- bundle exec rspec --tag real
 	cd adapters/ruby/rack && mise exec -- bundle exec rspec --tag real
 
 fmt:
