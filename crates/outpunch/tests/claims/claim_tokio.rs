@@ -2,7 +2,7 @@
 //! and the PendingGuard fix rely on. Each test observes real tokio; none tests our code.
 //! Listed in vendor-claims.toml.
 //!
-//! Run with: cargo test -p outpunch --test vendor_tokio -- --ignored
+//! Run with: cargo test -p outpunch --test claims -- --ignored
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

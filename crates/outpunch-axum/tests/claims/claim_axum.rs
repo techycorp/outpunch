@@ -2,7 +2,7 @@
 //! client that the heartbeat relies on (R30, R31 in spec/REQUIREMENTS.md). Each test observes
 //! the real libraries; none tests our code. Listed in vendor-claims.toml.
 //!
-//! Run with: cargo test -p outpunch-axum --test vendor_axum -- --ignored
+//! Run with: cargo test -p outpunch-axum --test claims -- --ignored
 
 use std::time::Duration;
 

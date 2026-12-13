@@ -170,7 +170,7 @@ When a change touches modeled behavior, in the same commit:
 ## Vendor assumptions
 
 The models encode facts about third-party behavior. Verified (vendor tests, listed in `vendor-claims.toml`):
-the tokio facts in `crates/outpunch/tests/vendor_tokio.rs` (timeout poll order, cancelled `send` delivers
+the tokio facts in `crates/outpunch/tests/claims/claim_tokio.rs` (timeout poll order, cancelled `send` delivers
 nothing, abort runs destructors, a `Notify` permit survives for a later waiter, runtime shutdown drops
 unfinished tasks, a panicking task runs its destructors and leaves the runtime running); run with
 `just test-vendor`. Assumed, not tested, because the tests there don't reach the case the models rely on

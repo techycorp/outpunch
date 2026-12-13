@@ -41,10 +41,9 @@ clean:
 		bindings/node/dist bindings/node/*.node bindings/node/npm/*/*.node bindings/python/src/outpunch/*.so adapters/ruby/rails/tmp
 
 test-vendor:
-	cargo test -p outpunch-client --test vendor_rustls -- --ignored
-	cargo test -p outpunch-client --test vendor_heroku -- --ignored
-	cargo test -p outpunch --test vendor_tokio -- --ignored
-	cargo test -p outpunch-axum --test vendor_axum -- --ignored
+	cargo test -p outpunch-client --test claims -- --ignored
+	cargo test -p outpunch --test claims -- --ignored
+	cargo test -p outpunch-axum --test claims -- --ignored
 	cd bindings/ruby && mise exec -- bundle exec rake compile && mise exec -- bundle exec rspec --tag vendor
 	cd adapters/ruby/rack && mise exec -- bundle exec rspec --tag vendor
 	cd bindings/node && npx vitest run --config vitest.vendor.config.ts

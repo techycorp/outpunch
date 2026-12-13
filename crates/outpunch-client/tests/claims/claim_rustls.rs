@@ -2,7 +2,7 @@
 //! badssl.com serves one deliberate TLS condition per host and speaks no WebSocket, so a
 //! successful TLS handshake surfaces as an HTTP-level upgrade failure.
 //!
-//! Run with: cargo test -p outpunch-client --test vendor_rustls -- --ignored
+//! Run with: cargo test -p outpunch-client --test claims claim_rustls -- --ignored
 
 use outpunch_client::{ClientConfig, ConnectionError, run_connection};
 
@@ -83,7 +83,7 @@ async fn rustls_must_reject_a_certificate_for_another_host() {
 //           a TLS alert); neither error contains "invalid peer certificate"
 // Control:  rustls_must_accept_a_public_ca_chain_through_system_roots: the same path to a
 //           badssl.com host with a valid chain gets through TLS
-/// tests/fakes/tls_server.rs relies on an unknown issuer failing as a certificate error.
+/// tests/integration/fakes/tls_server.rs relies on an unknown issuer failing as a certificate error.
 #[tokio::test]
 #[ignore = "vendor test: needs network access to badssl.com"]
 async fn rustls_must_reject_an_untrusted_root() {

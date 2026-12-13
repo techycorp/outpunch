@@ -3,7 +3,7 @@
 //! vendor-claims.toml.
 //!
 //! Run with: OUTPUNCH_HEROKU_WS_URL=wss://<app>.herokuapp.com/ws \
-//!   cargo test -p outpunch-client --test vendor_heroku -- --ignored
+//!   cargo test -p outpunch-client --test claims claim_heroku -- --ignored
 //! Needs only the URL of an outpunch server on Heroku; no secret (the ping is sent before auth).
 
 use std::sync::Arc;
