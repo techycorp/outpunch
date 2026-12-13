@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "outpunch/rack"
+require "nmax/rspec"
 
 # Server events print to stderr by default; keep the spec output to warnings and errors.
 Outpunch.log_level = 2

@@ -38,6 +38,9 @@ GEM
       diff-lcs (>= 1.2.0, < 2.0)
       rspec-support (~> 3.13.0)
     rspec-support (3.13.7)
+    techycorp-nmax (0.6.0)
+    techycorp-nmax (0.6.0-arm64-darwin)
+    techycorp-nmax (0.6.0-x86_64-linux)
     websocket (1.2.11)
     websocket-client-simple (0.9.0)
       base64
@@ -50,8 +53,10 @@ GEM
     websocket-extensions (0.1.5)
 
 PLATFORMS
+  arm64-darwin
   arm64-darwin-22
   ruby
+  x86_64-linux
 
 DEPENDENCIES
   outpunch-ruby!
@@ -59,6 +64,7 @@ DEPENDENCIES
   puma (~> 8.0)
   rack (~> 3.0)
   rspec (~> 3.12)
+  techycorp-nmax (~> 0.6.0)
   websocket-client-simple (~> 0.6)
 
 BUNDLED WITH
