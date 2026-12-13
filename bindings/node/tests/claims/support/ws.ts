@@ -19,7 +19,9 @@ export const OPCODE = { text: 0x1, ping: 0x9, pong: 0xa } as const;
 /**
  * A socket the test controls, in place of the net.Socket an http upgrade hands js/server.ts.
  * Each write handed to it stays pending until `completeNext()` (unless `autoComplete`), and the
- * test pushes the bytes the peer sends.
+ * test pushes the bytes the peer sends. It has no `_writev`: a corked frame (ws corks header and payload)
+ * arrives as two writes, one at a time, where a net.Socket takes one writev; the callback rides the last write
+ * either way.
  */
 export class ControlledSocket extends Duplex {
   readonly #pending: Array<(err?: Error | null) => void> = [];

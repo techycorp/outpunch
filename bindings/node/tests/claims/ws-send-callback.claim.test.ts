@@ -2,8 +2,11 @@
 //           it once when that write completes (FIRES)
 // Scope:    ws's WebSocketServer({ noServer: true }) as js/server.ts builds it, upgraded through handleUpgrade on a
 //           Duplex the test controls in place of the net.Socket; one small text frame; HELD is checked at each
-//           event-loop turn while one of the frame's writes is pending. That a net.Socket's write stays pending
-//           while the peer doesn't read is the source claim and the assumption below, not this claim.
+//           event-loop turn while one of the frame's writes is pending. The Duplex has no _writev, so ws's corked
+//           header and payload reach it as two writes where a net.Socket takes one writev; ws passes the callback
+//           with the payload's write, the last, so the callback's timing is the same. That a net.Socket's write
+//           stays pending while the peer doesn't read is the source claim and the assumption below, not this
+//           claim.
 // Relied on by: js/server.ts's handleUpgrade, which sends one message at a time and holds the rest until ws.send's
 //           callback (a second call would let two writes run at once), and starts the stall timer that closes a
 //           connection whose client stopped reading (F5 and F7 in spec/FINDINGS.md)
@@ -129,7 +132,9 @@ claim(
     scope:
       "ws's WebSocketServer({ noServer: true }) as js/server.ts builds it, upgraded through handleUpgrade on a Duplex " +
       'the test controls in place of the net.Socket; one small text frame; HELD is checked at each event-loop turn ' +
-      "while one of the frame's writes is pending",
+      "while one of the frame's writes is pending; the Duplex has no _writev, so ws's corked header and payload " +
+      'reach it as two writes where a net.Socket takes one writev, with the callback on the last, so its timing is ' +
+      'the same',
     version: '>=8.20.0, <9',
     dependsOn: [KERNEL_HOLDS_WRITES],
     control: 'none',
