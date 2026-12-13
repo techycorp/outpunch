@@ -13,6 +13,8 @@ from pathlib import Path
 from types import TracebackType
 
 SCRIPT = Path(__file__).with_name("blocking_child.py")
+# What `Child.first_of` answers when the child's stdout ended first.
+ENDED = "<stdout ended>"
 
 
 class Child:
@@ -48,18 +50,24 @@ class Child:
         self.process.wait(10)
         os.close(self._inside_r)
 
-    def expect(self, line: str, timeout: float) -> bool:
-        """True if the child prints `line` within `timeout`; earlier lines are skipped. False at
-        once if the child's stdout ends first."""
+    def first_of(self, lines: tuple[str, ...], timeout: float) -> str | None:
+        """The first of `lines` the child prints within `timeout` (other lines are skipped),
+        ENDED if its stdout ends first, or None if neither happens in time."""
         deadline = time.monotonic() + timeout
         try:
-            while (got := self._lines.get(timeout=max(0.0, deadline - time.monotonic()))) != line:
+            while (got := self._lines.get(timeout=max(0.0, deadline - time.monotonic()))) not in (
+                lines
+            ):
                 if got is None:
                     self._lines.put(None)
-                    return False
-            return True
+                    return ENDED
+            return got
         except queue.Empty:
-            return False
+            return None
+
+    def expect(self, line: str, timeout: float) -> bool:
+        """True if the child prints `line` within `timeout`; earlier lines are skipped."""
+        return self.first_of((line,), timeout) == line
 
     def poke(self) -> None:
         assert self.process.stdin is not None

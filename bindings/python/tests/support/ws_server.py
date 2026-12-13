@@ -1,4 +1,5 @@
-"""A one-connection WebSocket server on 127.0.0.1 standing in for the outpunch server (our own code).
+"""A one-connection WebSocket server on 127.0.0.1, standing in for the outpunch server (our own
+code).
 
 It completes the RFC 6455 handshake, reads the client's first message (the auth message), runs
 `on_auth`, then holds the connection open: it never answers unless `on_auth` does, so the client

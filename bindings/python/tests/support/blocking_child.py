@@ -20,9 +20,8 @@ unless the subject started threads of its own (tokio's workers, in `run`):
   helper holds the GIL;
 - a byte on the wakeup fd (written by Python's C-level signal handler) prints `SIGNAL-RECORDED`.
 
-On KeyboardInterrupt the main thread prints `INTERRUPTED`; if the call returns it prints
-`RETURNED`. Either way it first waits (bounded) for the signal helper, so `SIGNAL-RECORDED`, if
-the signal came, is printed before the ending."""
+If the call returns, the main thread prints `RETURNED` at once. On KeyboardInterrupt it first
+waits (bounded) for the signal helper, so `SIGNAL-RECORDED` comes before `INTERRUPTED`."""
 
 from __future__ import annotations
 
@@ -89,12 +88,12 @@ def main() -> None:
         return
     try:
         block(mode, url, inside_fd)
-        ended = "RETURNED"
     except KeyboardInterrupt:
-        ended = "INTERRUPTED"
-    # The signal helper speaks first, so a reader of SIGNAL-RECORDED never skips the ending.
-    reporter.join(10)
-    say(ended)
+        # The signal helper speaks first, so a reader of SIGNAL-RECORDED never skips this line.
+        reporter.join(10)
+        say("INTERRUPTED")
+        return
+    say("RETURNED")
 
 
 if __name__ == "__main__":
