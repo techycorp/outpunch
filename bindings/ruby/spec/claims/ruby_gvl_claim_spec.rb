@@ -1,82 +1,325 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "fileutils"
 require "rbconfig"
 require "tmpdir"
 
 # Facts about Ruby's C API for calls made without the GVL, observed on the running Ruby through a
 # small C probe (spec/claims/support/gvl_probe.c), not through the outpunch binding. They are not
-# tests of our code: when one fails, Ruby changed or we misunderstood it. Run with
-# `just real`; needs a C compiler.
+# tests of our code: when one fails, Ruby changed or we misunderstood it. The real value compiles
+# the probe, so the real tier needs a C compiler; the fast tier runs canned observations only.
 #
-# What depends on them: without_gvl in ext/outpunch/src/gvl.rs (retry when the function did not
-# run, cancel through the unblocking function, then rb_thread_check_ints) and the model of it in
-# spec/RubyGvl.tla (assumptions A1-A3).
-RSpec.describe "Ruby", :real do
-  before(:all) do
-    @probe_dir = Dir.mktmpdir("gvl_probe")
-    FileUtils.cp(File.expand_path("support/gvl_probe.c", __dir__), @probe_dir)
-    File.write(File.join(@probe_dir, "extconf.rb"), %(require "mkmf"\ncreate_makefile("gvl_probe")\n))
-    Dir.chdir(@probe_dir) do
-      system(RbConfig.ruby, "extconf.rb", out: File::NULL, exception: true)
-      system("make", out: File::NULL, exception: true)
+# What depends on them: without_gvl and call_without_gvl in ext/outpunch/src/gvl.rs (retry when the
+# function did not run, cancel through the unblocking function, then rb_thread_check_ints) and the
+# model of them in spec/RubyGvl.tla (assumptions A1-A3).
+#
+# One subject, ruby:c-api: the real value is the compiled probe (RealProbe); every stand-in is a
+# canned set of observations (Canned), because the running Ruby can't be made to misbehave.
+module RubyGvlClaims
+  LIMIT = 30
+  LIMIT_MS = LIMIT * 1000
+
+  # C23: what calls made with an interrupt pending at entry did. `nothing_pending_ran`, the call
+  # with nothing pending ran its function; `wakeup_ran`, the call after rb_thread_wakeup ran it;
+  # `first_returned`, the blocking call during which Thread#raise was called returned;
+  # `raise_ran` and `raise_returned`, the next call, made with that exception pending, ran its
+  # function and returned; `raised`, what the thread ended with.
+  Pending = Struct.new(:nothing_pending_ran, :wakeup_ran, :first_returned, :raise_ran, :raise_returned, :raised,
+                       keyword_init: true)
+
+  # C24: whether a call after holding the GVL ran its function, with no other thread and with a
+  # rival waiting for the GVL.
+  Held = Struct.new(:alone_ran, :with_rival_ran, keyword_init: true)
+
+  # C25, C26: a call blocked without the GVL, interrupted. `unblocked`, its unblocking function was
+  # called; `func_returned`, the function returned; `call_returned`, rb_thread_call_without_gvl2
+  # returned; `after_check`, rb_thread_check_ints returned; `value`, what the thread ended with
+  # (:returned, or the message of the exception it raised).
+  Blocked = Struct.new(:unblocked, :func_returned, :call_returned, :after_check, :value, keyword_init: true)
+
+  # The probe, compiled once per process into a temporary directory.
+  module Build
+    def self.load!
+      @load ||= begin
+        dir = Dir.mktmpdir("gvl_probe")
+        at_exit { FileUtils.rm_rf(dir) }
+        FileUtils.cp(File.expand_path("support/gvl_probe.c", __dir__), dir)
+        File.write(File.join(dir, "extconf.rb"), %(require "mkmf"\ncreate_makefile("gvl_probe")\n))
+        Dir.chdir(dir) do
+          system(RbConfig.ruby, "extconf.rb", out: File::NULL, exception: true)
+          system("make", out: File::NULL, exception: true)
+        end
+        require File.join(dir, "gvl_probe")
+        true
+      end
     end
-    require File.join(@probe_dir, "gvl_probe")
   end
 
-  after(:all) { FileUtils.rm_rf(@probe_dir) }
+  # Waits up to LIMIT s for the probe's entry byte on `reader`.
+  def self.wait_entered(reader)
+    raise "the probe's function wasn't entered within #{LIMIT} s" unless reader.wait_readable(LIMIT)
 
-  # Starts a thread blocked in rb_thread_call_without_gvl2, interrupts it with `interrupt`
-  # (or not), and returns what the thread ended with and the probe's record of the call.
-  def interrupt_blocked_call(&interrupt)
-    thread = Thread.new do
-      GvlProbe.block_then_check_ints(1000)
-      :returned
-    rescue StandardError => e
-      e.message
+    reader.read(1)
+  end
+
+  # Joins `thread` for at most LIMIT s; its value.
+  def self.joined(thread)
+    raise "the probe's thread ran #{LIMIT} s" unless thread.join(LIMIT)
+
+    thread.value
+  end
+
+  # The probe itself, on the running Ruby.
+  class RealProbe
+    def initialize
+      Build.load!
     end
-    sleep 0.1
-    interrupt&.call(thread)
-    [thread.value, GvlProbe.last_block]
+
+    def pending
+      nothing = GvlProbe.call_after_wakeup(false)
+      wakeup = GvlProbe.call_after_wakeup(true)
+      entered_r, entered_w = IO.pipe
+      go_r, go_w = IO.pipe
+      thread = Thread.new do
+        GvlProbe.call_with_raise_pending(entered_w.fileno, go_r.fileno, LIMIT_MS)
+        :returned
+      rescue StandardError => e
+        e.message
+      end
+      RubyGvlClaims.wait_entered(entered_r)
+      thread.raise(RuntimeError, "stop")
+      go_w.write("g")
+      raised = RubyGvlClaims.joined(thread)
+      first, ran, returned = GvlProbe.last_pending
+      Pending.new(nothing_pending_ran: nothing, wakeup_ran: wakeup, first_returned: first, raise_ran: ran,
+                  raise_returned: returned, raised: raised)
+    ensure
+      [entered_r, entered_w, go_r, go_w].each { |io| io&.close }
+    end
+
+    def held
+      alone = GvlProbe.call_after_holding_gvl(300)
+      started = Thread::Queue.new
+      stop = false
+      rival = Thread.new do
+        started << true
+        nil until stop
+      end
+      raise "the rival didn't start within #{LIMIT} s" unless started.pop(timeout: LIMIT)
+
+      Held.new(alone_ran: alone, with_rival_ran: GvlProbe.call_after_holding_gvl(300))
+    ensure
+      stop = true
+      rival&.join(LIMIT)
+    end
+
+    # Blocks a thread in the probe and, once it is in, interrupts it with `interrupt`.
+    def interrupt_blocked(&interrupt)
+      entered_r, entered_w = IO.pipe
+      thread = Thread.new do
+        GvlProbe.block_then_check_ints(LIMIT_MS, entered_w.fileno)
+        :returned
+      rescue StandardError => e
+        e.message
+      end
+      RubyGvlClaims.wait_entered(entered_r)
+      interrupt.call(thread)
+      value = RubyGvlClaims.joined(thread)
+      unblocked, func_returned, call_returned, after_check = GvlProbe.last_block
+      Blocked.new(unblocked: unblocked, func_returned: func_returned, call_returned: call_returned,
+                  after_check: after_check, value: value)
+    ensure
+      [entered_r, entered_w].each { |io| io&.close }
+    end
+
+    def raised_while_blocked = interrupt_blocked { |t| t.raise(RuntimeError, "stop") }
+    def woken_while_blocked = interrupt_blocked(&:wakeup)
   end
 
-  # Claim:    rb_thread_call_without_gvl2 returns without calling its function when the thread has an interrupt pending
-  # Status:   not evidence: downgraded to an assumption in the 2026-12-07 claim triage (vendor-claims.toml)
-  # Fails if: the pending interrupt were ignored or handled first; the function would run and the probe return true
-  # Control:  with nothing pending, the same call runs the function
-  it "skips the function of rb_thread_call_without_gvl2 when an interrupt is pending" do
-    expect(GvlProbe.call_after_wakeup(false)).to be(true)
-    expect(GvlProbe.call_after_wakeup(true)).to be(false)
+  # Canned observations: each method answers its own, and raises for one not given.
+  class Canned
+    def initialize(**observed)
+      @observed = observed
+    end
+
+    %i[pending held raised_while_blocked woken_while_blocked].each do |name|
+      define_method(name) { @observed.fetch(name) }
+    end
   end
 
-  # Claim:    a thread that holds the GVL while another thread waits for it gets an interrupt pending from the VM timer
-  # Fails if: the timer did not interrupt the holder; the call after holding the GVL would run its function
-  # Control:  holding the GVL with no other thread waiting leaves nothing pending
-  it "leaves a timer interrupt pending on a thread that holds the GVL while another waits" do
-    expect(GvlProbe.call_after_holding_gvl(300)).to be(true)
-    stop = false
-    rival = Thread.new { nil until stop }
-    sleep 0.05
-    expect(GvlProbe.call_after_holding_gvl(300)).to be(false)
-  ensure
-    stop = true
-    rival&.join
+  # A Ruby with no C compiler: the probe never loads.
+  class NoProbe
+    %i[pending held raised_while_blocked woken_while_blocked].each do |name|
+      define_method(name) { raise LoadError, "cannot load such file -- gvl_probe" }
+    end
   end
 
-  # Claim:    Thread#raise on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function, lets the function return, and the exception is raised by rb_thread_check_ints
-  # Status:   not evidence: no rewrite scheduled; an assumption (vendor-claims.toml, 2026-12-07 claim triage)
-  # Fails if: the exception interrupted the function or skipped the unblocking function; the probe would record unblocked=false or returned=false, or check_ints would return
-  # Control:  with no interrupt, the unblocking function is not called and check_ints returns
-  it "calls the unblocking function on Thread#raise and raises the exception from rb_thread_check_ints" do
-    expect(interrupt_blocked_call).to eq([:returned, [false, true, true]])
-    expect(interrupt_blocked_call { |t| t.raise(RuntimeError, "stop") }).to eq(["stop", [true, true, false]])
+  C_API = Nmax.subject(about: "ruby:c-api", real: -> { RealProbe.new }, unreachable: -> { NoProbe.new },
+                       version_probe: ->(_) { RUBY_VERSION })
+
+  VERSION = ">= 3.3.5, < 3.4"
+  SCOPE = "the running Ruby (MRI) on macOS or Linux, through a C probe calling rb_thread_call_without_gvl2 and " \
+          "rb_thread_check_ints directly, as ext/outpunch/src/gvl.rs does through rb-sys"
+
+  # C23 ------------------------------------------------------------------------------------------
+
+  SKIPS_AND_RETURNS = Pending.new(nothing_pending_ran: true, wakeup_ran: false, first_returned: true,
+                                  raise_ran: false, raise_returned: true, raised: "stop")
+  SKIPPED_FAITHFUL = Nmax.stand_in(C_API, :skips_and_returns) { Canned.new(pending: SKIPS_AND_RETURNS) }
+  RUNS_AFTER_WAKEUP = Nmax.stand_in(C_API, :runs_after_wakeup) do
+    Canned.new(pending: SKIPS_AND_RETURNS.dup.tap { |p| p.wakeup_ran = true })
+  end
+  RUNS_WITH_EXCEPTION = Nmax.stand_in(C_API, :runs_with_exception_pending) do
+    Canned.new(pending: SKIPS_AND_RETURNS.dup.tap { |p| p.raise_ran = true })
+  end
+  RAISES_AT_ENTRY = Nmax.stand_in(C_API, :raises_at_entry) do
+    Canned.new(pending: SKIPS_AND_RETURNS.dup.tap { |p| p.raise_returned = false })
   end
 
-  # Claim:    Thread#wakeup on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function, and rb_thread_check_ints then raises nothing
-  # Fails if: wakeup skipped the unblocking function (unblocked=false) or made check_ints raise (it would not return)
-  # Control:  with no interrupt, the unblocking function is not called
-  it "calls the unblocking function on Thread#wakeup and raises nothing" do
-    expect(interrupt_blocked_call).to eq([:returned, [false, true, true]])
-    expect(interrupt_blocked_call(&:wakeup)).to eq([:returned, [true, true, true]])
+  # Claim:    rb_thread_call_without_gvl2 doesn't call its function when the thread has an interrupt
+  #           pending at entry, from Thread#wakeup or from Thread#raise; and with a Thread#raise
+  #           exception pending, it returns rather than raises
+  # Scope:    SCOPE above; the wakeup is the thread's own rb_thread_wakeup with no Ruby code before
+  #           the call; the exception is queued by Thread#raise from another thread while this one
+  #           was blocked in an earlier rb_thread_call_without_gvl2, whose function ignores its
+  #           unblocking function and returns when the spec says so, with no interrupt check between
+  #           the two calls
+  # Relied on by: gvl.rs's without_gvl (a function that didn't run is retried after
+  #           rb_thread_check_ints) and RubyGvl.tla's A1
+  # Fails if: SKIPPED, the function runs after a wakeup (runs_after_wakeup) or with an exception
+  #           pending (runs_with_exception_pending); RETURNS, the call raises the pending exception
+  #           itself (raises_at_entry: the probe's flag after the call stays unset)
+  # Control:  none; before the clauses, the same call with nothing pending must run its function, and
+  #           the queued exception must reach the thread (it ends with "stop"); the unreachable
+  #           stand-in is a probe that never loads
+  Nmax.claim(C_API, :without_gvl2_skips_its_function_when_an_interrupt_is_pending,
+             clauses: {
+               SKIPPED: "rb_thread_call_without_gvl2 doesn't call its function when the thread has an interrupt " \
+                        "pending at entry, from Thread#wakeup or from Thread#raise",
+               RETURNS: "and with a Thread#raise exception pending, it returns rather than raises"
+             },
+             scope: SCOPE, version: VERSION, control: :none, faithful: [SKIPPED_FAITHFUL],
+             fails_if: { SKIPPED: [RUNS_AFTER_WAKEUP, RUNS_WITH_EXCEPTION], RETURNS: [RAISES_AT_ENTRY] }) do |probe, t|
+    seen = probe.pending
+    raise "with nothing pending the function didn't run" unless seen.nothing_pending_ran
+    raise "the first blocking call didn't return" unless seen.first_returned
+    raise "the thread ended with #{seen.raised.inspect}, not the queued exception" unless seen.raised == "stop"
+
+    t.clause(:SKIPPED) { expect([seen.wakeup_ran, seen.raise_ran]).to eq([false, false]) }
+    t.clause(:RETURNS) { expect(seen.raise_returned).to be(true) }
+  end
+
+  # C24 ------------------------------------------------------------------------------------------
+
+  TIMER_PENDING = Nmax.stand_in(C_API, :timer_pending) { Canned.new(held: Held.new(alone_ran: true, with_rival_ran: false)) }
+  NONE_PENDING = Nmax.stand_in(C_API, :none_pending) { Canned.new(held: Held.new(alone_ran: true, with_rival_ran: true)) }
+
+  # The real probe with no rival thread: the second hold has nothing waiting for the GVL either.
+  class NoRival
+    def held
+      Held.new(alone_ran: GvlProbe.call_after_holding_gvl(300), with_rival_ran: GvlProbe.call_after_holding_gvl(300))
+    end
+  end
+  NO_RIVAL = Nmax.perturbation(C_API, :no_rival) do |real|
+    raise "no_rival: the real value is a #{real.class}, not the probe" unless real.is_a?(RealProbe)
+
+    NoRival.new
+  end
+
+  # Claim:    a thread that holds the GVL while another thread waits for it gets an interrupt pending
+  #           from the VM timer
+  # Scope:    SCOPE above; the holder spins in C for 300 ms without checking interrupts, against one
+  #           rival thread spinning in Ruby; the pending interrupt is seen as the next
+  #           rb_thread_call_without_gvl2 skipping its function (C23)
+  # Relied on by: gvl.rs's without_gvl retry loop (the timer interrupt is the common reason the
+  #           function didn't run) and RubyGvl.tla's A2 (the VM timer only ORs a flag)
+  # Fails if: the timer leaves nothing pending (none_pending: the call after holding runs its function);
+  #           and, on the real probe, no thread waits for the GVL (the perturbation no_rival)
+  # Control:  none; before the clause, holding the GVL with no rival must leave nothing pending (the
+  #           call runs its function); the unreachable stand-in is a probe that never loads
+  Nmax.claim(C_API, :vm_timer_interrupts_a_gvl_holder_while_another_thread_waits,
+             statement: "a thread that holds the GVL while another thread waits for it gets an interrupt pending " \
+                        "from the VM timer",
+             scope: SCOPE, version: VERSION, control: :none, faithful: [TIMER_PENDING],
+             fails_if: [NONE_PENDING, NO_RIVAL]) do |probe, t|
+    seen = probe.held
+    raise "with no rival the call after holding the GVL didn't run its function" unless seen.alone_ran
+
+    t.asserting { expect(seen.with_rival_ran).to be(false) }
+  end
+
+  # C25, C26 -------------------------------------------------------------------------------------
+
+  RAISED = Blocked.new(unblocked: true, func_returned: true, call_returned: true, after_check: false, value: "stop")
+  WOKEN = Blocked.new(unblocked: true, func_returned: true, call_returned: true, after_check: true, value: :returned)
+
+  # Faithful for both claims: C26's faithful stand-ins must be its control's too.
+  BLOCKED_FAITHFUL = Nmax.stand_in(C_API, :blocked_faithful) do
+    Canned.new(raised_while_blocked: RAISED, woken_while_blocked: WOKEN)
+  end
+  RAISE_NO_UBF = Nmax.stand_in(C_API, :raise_skips_the_ubf) do
+    Canned.new(raised_while_blocked: RAISED.dup.tap { |b| b.unblocked = false })
+  end
+  RAISE_IN_CALL = Nmax.stand_in(C_API, :raise_in_the_call) do
+    Canned.new(raised_while_blocked: RAISED.dup.tap { |b| b.call_returned = false })
+  end
+  RAISE_LOST = Nmax.stand_in(C_API, :raise_lost_by_check_ints) do
+    Canned.new(raised_while_blocked: RAISED.dup.tap { |b| b.after_check = true; b.value = :returned })
+  end
+
+  # Claim:    Thread#raise on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking
+  #           function, lets the function return, and the exception is raised by rb_thread_check_ints
+  # Scope:    SCOPE above; the function waits (up to LIMIT s) for its unblocking function; Thread#raise
+  #           comes from another thread once the probe signals that the function was entered
+  # Relied on by: gvl.rs's without_gvl (cancel through the unblocking function, a normal return, then
+  #           thread_check_ints raises) and RubyGvl.tla's A2 and A3
+  # Fails if: UBF, the unblocking function isn't called (raise_skips_the_ubf); RETURNS, the call raises
+  #           the exception itself, so the flag after it stays unset (raise_in_the_call); BY_CHECK,
+  #           rb_thread_check_ints returns and the thread ends normally (raise_lost_by_check_ints)
+  # Control:  none; the unreachable stand-in is a probe that never loads
+  RAISE_CLAIM = Nmax.claim(C_API, :thread_raise_unblocks_and_raises_from_check_ints,
+                           clauses: {
+                             UBF: "Thread#raise on a thread blocked in rb_thread_call_without_gvl2 calls its " \
+                                  "unblocking function",
+                             RETURNS: "lets the function and the call return",
+                             BY_CHECK: "and the exception is raised by rb_thread_check_ints"
+                           },
+                           scope: SCOPE, version: VERSION, needs: { BY_CHECK: [:RETURNS] }, control: :none,
+                           faithful: [BLOCKED_FAITHFUL],
+                           fails_if: { UBF: [RAISE_NO_UBF], RETURNS: [RAISE_IN_CALL], BY_CHECK: [RAISE_LOST] }) do |probe, t|
+    seen = probe.raised_while_blocked
+    t.clause(:UBF) { expect(seen.unblocked).to be(true) }
+    t.clause(:RETURNS) { expect([seen.func_returned, seen.call_returned]).to eq([true, true]) }
+    t.clause(:BY_CHECK) { expect([seen.after_check, seen.value]).to eq([false, "stop"]) }
+  end
+
+  WAKE_NO_UBF = Nmax.stand_in(C_API, :wakeup_skips_the_ubf) do
+    Canned.new(woken_while_blocked: WOKEN.dup.tap { |b| b.unblocked = false })
+  end
+  WAKE_RAISES = Nmax.stand_in(C_API, :wakeup_raises) do
+    Canned.new(woken_while_blocked: WOKEN.dup.tap { |b| b.after_check = false; b.value = "interrupted" })
+  end
+
+  # Claim:    Thread#wakeup on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking
+  #           function, and rb_thread_check_ints then raises nothing
+  # Scope:    as for Thread#raise
+  # Relied on by: gvl.rs's without_gvl (a wakeup cancels the function, and the call is not ended
+  #           with an exception) and RubyGvl.tla's Wakeup
+  # Fails if: UBF, the unblocking function isn't called (wakeup_skips_the_ubf); NOTHING_RAISED,
+  #           rb_thread_check_ints raises (wakeup_raises)
+  # Control:  thread_raise_unblocks_and_raises_from_check_ints: the same probe, on the same real
+  #           value, raises from rb_thread_check_ints when asked to, so "raises nothing" isn't a
+  #           probe that can't raise
+  Nmax.claim(C_API, :thread_wakeup_unblocks_and_raises_nothing,
+             clauses: {
+               UBF: "Thread#wakeup on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function",
+               NOTHING_RAISED: "and rb_thread_check_ints then raises nothing"
+             },
+             scope: SCOPE, version: VERSION, control: RAISE_CLAIM, faithful: [BLOCKED_FAITHFUL],
+             fails_if: { UBF: [WAKE_NO_UBF], NOTHING_RAISED: [WAKE_RAISES] }) do |probe, t|
+    seen = probe.woken_while_blocked
+    t.clause(:UBF) { expect(seen.unblocked).to be(true) }
+    t.clause(:NOTHING_RAISED) { expect([seen.after_check, seen.value]).to eq([true, :returned]) }
   end
 end

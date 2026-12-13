@@ -182,15 +182,14 @@ The adapter fixes rely on two more, verified the same way: `ws.send`'s callback 
 is written (`bindings/node/tests/vendor/ws.test.ts`), and Ruby's `write_nonblock` / `wait_writable`
 report a full socket and time out (`adapters/ruby/rack/spec/claims/ruby_io_claim_spec.rb`).
 
-Some of the Ruby C API semantics in `RubyGvl.tla`'s header are verified too, by
-`bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb` against the running Ruby, through a small C probe that calls
-the C API directly (`spec/claims/support/gvl_probe.c`): the VM timer leaves an interrupt pending while
-another thread waits for the GVL; `Thread#wakeup` calls the unblocking function, and `rb_thread_check_ints`
-then raises nothing. Assumed, not tested (`docs/research/2026-12-06-claim-audit.md`):
-that a pending interrupt makes `rb_thread_call_without_gvl2` skip its function and return rather than raise
-(the spec tries only `Thread#wakeup`), and that after `Thread#raise` the call returns normally and
-`rb_thread_check_ints` raises the exception (the probe can't tell which of the two raised). Which of these
-assumptions get a rewrite, and when: [docs/research/2026-12-06-claim-audit.md](../docs/research/2026-12-06-claim-audit.md#what-happens-next).
+The Ruby C API semantics in `RubyGvl.tla`'s header (A1-A3) are nmax claims in
+`bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb`, observed on the running Ruby through a small C probe that
+calls the C API directly (`spec/claims/support/gvl_probe.c`): a pending interrupt, from `Thread#wakeup` or a
+`Thread#raise` exception, makes `rb_thread_call_without_gvl2` skip its function and return rather than raise;
+the VM timer leaves an interrupt pending while another thread waits for the GVL; after `Thread#raise` the
+unblocking function is called, the call returns normally and `rb_thread_check_ints` raises the exception;
+after `Thread#wakeup` the unblocking function is called and `rb_thread_check_ints` raises nothing. Their real
+tier runs with `just real`.
 
 Not covered by a vendor spec: `Thread#kill` (assumed to behave like `Thread#raise`).
 

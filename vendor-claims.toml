@@ -111,26 +111,6 @@ unverified = "assumption, relied on by the Ruby binding's next_outgoing (binding
 behaviour = "aborting a task runs the destructors of the values its future holds"
 verified_by = "crates/outpunch/tests/vendor_tokio.rs::tokio_abort_must_run_destructors_of_the_tasks_locals"
 
-[[fake]]
-path = "spec/RubyGvl.tla"
-vendor = "ruby"
-
-[[fake.claim]]
-behaviour = "rb_thread_call_without_gvl2 returns without calling its function when the thread has an interrupt pending"
-unverified = "assumption, relied on by gvl.rs and RubyGvl.tla (A1), which also need the call to return, not raise, when an exception is pending. Formed from: that spec (Ruby 3.3.5, macOS, run date not recorded, spec last changed 0a153bc 2026-11-08), whose only pending interrupt is rb_thread_wakeup. Fix is a plain spec edit, not done in triage. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
-
-[[fake.claim]]
-behaviour = "a thread that holds the GVL while another thread waits for it gets an interrupt pending from the VM timer"
-verified_by = "bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb::leaves a timer interrupt pending on a thread that holds the GVL while another waits"
-
-[[fake.claim]]
-behaviour = "Thread#raise on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function, lets the function return, and the exception is raised by rb_thread_check_ints"
-unverified = "no rewrite scheduled (it needed nmax's Ruby wrapper, deferred indefinitely 2026-12-08): the probe records nothing between rb_thread_call_without_gvl2 returning and rb_thread_check_ints, so the same result appears if the call raised itself; gvl.rs relies on a normal return. Assumption, formed from that spec (Ruby 3.3.5, macOS, run date not recorded, spec last changed 0a153bc 2026-11-08). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
-
-[[fake.claim]]
-behaviour = "Thread#wakeup on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function, and rb_thread_check_ints then raises nothing"
-verified_by = "bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb::calls the unblocking function on Thread#wakeup and raises nothing"
-
 # Not a fake: production code that relies on a vendor behaviour (no model covers the Node adapter).
 [[fake]]
 path = "bindings/node/js/server.ts"
