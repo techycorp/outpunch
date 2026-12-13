@@ -104,6 +104,18 @@ is unaffected. `OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES` avoids it. Options: ini
 Foundation classes the client needs when the extension loads (before any fork), or document the
 variable for macOS development.
 
+## Ctrl-C Doesn't Stop the Python Client's `run()`
+
+Known, not fixed. `outpunch.run()` blocks inside PyO3's `Python::detach` around tokio's
+`block_on`, which never returns, and Python runs its SIGINT handler only when the main thread
+returns to the interpreter. So Ctrl-C (SIGINT) raises no `KeyboardInterrupt` while `run()` runs:
+tested over 5 s after Python records the signal, and beyond that from our own code (the client's
+`run()` loops forever) and the Python and PyO3 docs, quoted as source claims. Claim:
+`bindings/python/tests/claims/test_claim_detach.py` (`sigint_does_not_interrupt_run`), which goes
+red once it's fixed. Options: poll
+`Python::check_signals` from the runtime (attach briefly on a timer) and return its error, or run
+the client on a background thread and wait on it from Python in an interruptible way.
+
 ## Claim Cleanup
 
 The 2026-12-07 triage turned 14 claims into assumptions, and none has been rewritten yet. The rewrites
@@ -114,7 +126,7 @@ they needed nmax's Ruby wrapper, which is deferred indefinitely (2026-12-08). Wh
 
 ## Vendor Spec for Thread#kill
 
-`bindings/ruby/spec/vendor/ruby_gvl_spec.rb` verifies how `Thread#wakeup` interacts with
+`bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb` verifies how `Thread#wakeup` interacts with
 `rb_thread_call_without_gvl2`, but not `Thread#kill`. `Thread#raise` is assumed (C25, no rewrite scheduled; see the
 [claim cleanup](#claim-cleanup)). `spec/RubyGvl.tla` assumes kill behaves like raise
 (the unblocking function is called and `rb_thread_check_ints` stops the call). The binding's own specs
@@ -127,7 +139,7 @@ binding failure rather than a named vendor fact. Add a probe case and a claim in
 `spec/RubyGvl.tla` models the server-side calls, which retry a cancelled operation. The client
 (`block_on_without_gvl` in `bindings/ruby/ext/outpunch/src/lib.rs`) instead resumes one long-lived
 future after an interrupt that raises nothing, and drops it on one that raises. Its specs
-(`bindings/ruby/spec/gvl_spec.rb`) check both, plus that other threads run; a model would add the
+(`bindings/ruby/spec/integration/gvl_spec.rb`) check both, plus that other threads run; a model would add the
 interleavings the specs can't reach.
 
 ## Formal Model Checks in CI
@@ -214,7 +226,7 @@ Close": adapters cannot pass the core a reason when they close a connection.
   timing. A deterministic test needs a way to hold a stale request in the write queue.
 - `CHANGELOG.md` writes `## Unreleased` and has no link references, where Keep a Changelog writes
   `## [Unreleased]` with links at the bottom; `README.md`'s License section says only "MIT".
-- `docs/testing.md` doesn't mention the real-tier claim tests or `just test-vendor`.
+- `docs/testing.md` doesn't mention the real-tier claim tests or `just real`.
 - `docs/glossary.md` uses `##` headings with no `Short:` lines (the global glossary format) and has no
   entries for claim, real tier or nmax.
 - Open questions also live outside `docs/open-questions.md`: `docs/future.md` (Multiple Clients Per

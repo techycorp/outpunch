@@ -2,7 +2,7 @@
 // host survives bad input. Prints {"port": n} on stdout once listening.
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { createOutpunchMiddleware } from '../../js/server.ts';
+import { createOutpunchMiddleware } from '../../../js/server.ts';
 
 const { handleRequest, handleUpgrade } = createOutpunchMiddleware({ secret: 's', timeoutMs: 5000 });
 
