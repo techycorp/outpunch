@@ -70,7 +70,7 @@ nmax::assumption!(
     ruby_extension_tokio_1_51_behaves_as_1_50,
     about = "cargo:tokio",
     statement = "the tokio 1.51.0 the Ruby extension's own lock pins behaves as 1.50.0 does in the tokio claims of claim_tokio.rs",
-    context = "bindings/ruby's Cargo.lock pins tokio 1.51.0 (the core and the binding are built with it); the claims run 1.50.0, this workspace's lock. Diffed the two releases' sources from the cargo registry, 2026-12-13: time/timeout.rs, sync/oneshot.rs, sync/mpsc/bounded.rs, sync/batch_semaphore.rs, sync/mutex.rs and runtime/task/{harness,abort,state,raw,core}.rs are identical; sync/notify.rs adds a check for notify_waiters calls in Notified's poll (the binding calls only notify_one); sync/mpsc/chan.rs turns two asserts into debug_asserts; the schedulers (runtime/scheduler/*) and the runtime builder differ and were not reviewed"
+    context = "bindings/ruby's Cargo.lock pins tokio 1.51.0 (the core and the binding are built with it); the claims run 1.50.0, this workspace's lock. Diffed the two releases' sources from the cargo registry, 2026-12-13: time/timeout.rs, sync/oneshot.rs, sync/mpsc/bounded.rs, sync/batch_semaphore.rs, sync/mutex.rs and runtime/task/{harness,abort,state,raw,core}.rs are identical; sync/notify.rs adds a check for notify_waiters calls in Notified's poll (the binding calls only notify_one); sync/mpsc/chan.rs turns three asserts into debug asserts (two is_idle checks, and buffer.is_empty() into a buffer-length check); the schedulers (runtime/scheduler/*) and the runtime builder differ and were not reviewed"
 );
 
 // C12 -----------------------------------------------------------------------------------------
