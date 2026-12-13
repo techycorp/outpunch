@@ -2,6 +2,11 @@ use std::time::Duration;
 
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
+use tokio::task::JoinHandle;
+use tokio::time::MissedTickBehavior;
+
+/// How often run() lets Python handle pending signals (Ctrl-C's SIGINT) while it blocks.
+const SIGNAL_CHECK_INTERVAL: Duration = Duration::from_millis(100);
 
 #[pyclass(from_py_object)]
 #[derive(Clone)]
@@ -84,14 +89,51 @@ impl ClientConfig {
 }
 
 /// Run the tunnel client forever, reconnecting on failure.
-/// This is a blocking call that releases the GIL.
+/// This is a blocking call that releases the GIL. Called on the main thread, it raises
+/// whatever a signal handler raises (KeyboardInterrupt on Ctrl-C), after closing the tunnel.
 #[pyfunction]
 fn run(py: Python<'_>, config: &ClientConfig) -> PyResult<()> {
     let rust_config = config.to_rust();
     py.detach(|| {
-        pyo3_async_runtimes::tokio::get_runtime().block_on(outpunch_client::run(&rust_config));
-    });
-    Ok(())
+        let runtime = pyo3_async_runtimes::tokio::get_runtime();
+        // The client runs on the runtime's workers, so a wait for the GIL in the check below
+        // never stalls it. The check runs on this thread, block_on's: Python handles signals
+        // only on the main thread.
+        let client = runtime.spawn(async move { outpunch_client::run(&rust_config).await });
+        runtime.block_on(until_signalled(client, SIGNAL_CHECK_INTERVAL, || {
+            Python::attach(|py| py.check_signals())
+        }))
+    })
+}
+
+/// Waits for `task`, calling `check` every `interval` on the calling thread. When `check` fails,
+/// aborts `task`, waits until its future has been dropped, and returns the failure.
+async fn until_signalled<E>(
+    mut task: JoinHandle<()>,
+    interval: Duration,
+    mut check: impl FnMut() -> Result<(), E>,
+) -> Result<(), E> {
+    let mut ticks = tokio::time::interval(interval);
+    ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            joined = &mut task => {
+                if let Err(e) = joined
+                    && e.is_panic()
+                {
+                    std::panic::resume_unwind(e.into_panic());
+                }
+                return Ok(());
+            }
+            _ = ticks.tick() => {
+                if let Err(e) = check() {
+                    task.abort();
+                    let _ = task.await;
+                    return Err(e);
+                }
+            }
+        }
+    }
 }
 
 /// Run a single connection attempt. Returns a Python awaitable.

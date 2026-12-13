@@ -104,18 +104,6 @@ is unaffected. `OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES` avoids it. Options: ini
 Foundation classes the client needs when the extension loads (before any fork), or document the
 variable for macOS development.
 
-## Ctrl-C Doesn't Stop the Python Client's `run()`
-
-Known, not fixed. `outpunch.run()` blocks inside PyO3's `Python::detach` around tokio's
-`block_on`, which never returns, and Python runs its SIGINT handler only when the main thread
-returns to the interpreter. So Ctrl-C (SIGINT) raises no `KeyboardInterrupt` while `run()` runs:
-tested over 5 s after Python records the signal, and beyond that from our own code (the client's
-`run()` loops forever) and the Python and PyO3 docs, quoted as source claims. Claim:
-`bindings/python/tests/claims/test_claim_detach.py` (`sigint_does_not_interrupt_run`), which goes
-red once it's fixed. Options: poll
-`Python::check_signals` from the runtime (attach briefly on a timer) and return its error, or run
-the client on a background thread and wait on it from Python in an interruptible way.
-
 ## Claim Cleanup
 
 The 2026-12-07 triage turned 14 claims into assumptions, and none has been rewritten yet. The rewrites
