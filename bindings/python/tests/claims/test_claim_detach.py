@@ -32,8 +32,8 @@
 #           leaves the call (outpunch-client's run() loops forever, and the binding's run()
 #           never calls Python::check_signals), and the source claims below quote Python (a
 #           handler runs only on the main thread, at a later point such as the next bytecode,
-#           and a long C call runs on regardless of signals) and PyO3 (check_signals is how a
-#           long-running Rust function lets the interpreter handle pending signals).
+#           and a long C call may run uninterrupted regardless of signals) and PyO3
+#           (check_signals lets the interpreter check and handle pending signals).
 # Relied on by: nothing that works: run() runs forever, and users expect Ctrl-C to stop it.
 #           This claim records that it doesn't (a product bug, docs/future.md), so a fix turns
 #           it red, to be rewritten with the fix.
@@ -209,8 +209,8 @@ python_signal_handlers = nmax.source(
     statement=(
         "Python runs a signal's Python handler on the main thread, not inside the C-level "
         "handler but at a later point (for example the next bytecode instruction); a long "
-        "calculation in C runs on regardless of signals, and the handlers are called when it "
-        "finishes"
+        "calculation in C may run uninterrupted regardless of signals, and the handlers are "
+        "called when it finishes"
     ),
     scope="CPython 3.13's signal module docs, at the v3.13.16 tag",
     version=nmax.exact(CPYTHON_SHA),
