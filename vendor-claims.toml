@@ -1,25 +1,25 @@
 # Files matching these globs are fakes and must be listed below.
-fake_globs = ["crates/*/tests/fakes/*.rs", "adapters/ruby/*/spec/support/fakes/*.rb"]
+fake_globs = ["crates/*/tests/fakes/*.rs", "crates/*/tests/*/fakes/*.rs", "adapters/ruby/*/spec/support/fakes/*.rb"]
 
 [[fake]]
-path = "crates/outpunch-client/tests/fakes/tls_server.rs"
+path = "crates/outpunch-client/tests/integration/fakes/tls_server.rs"
 vendor = "public-tls-endpoints"
 
 [[fake.claim]]
 behaviour = "a certificate from an untrusted root fails the handshake as an invalid peer certificate"
-unverified = "assumption, relied on by the client's TLS policy (src/tls.rs). Formed from: rustls_must_reject_an_untrusted_root (hand-run on macOS, rustls 0.23.37, rustls-platform-verifier 0.6.2, run date not recorded, test last changed e3e992b 2026-12-04, badssl.com), which asserts only the error category, so it holds only if that host's sole defect is its root; and tests/tls.rs, which in CI (run 47670069478, 67f291d, 2026-12-06, ubuntu, macOS, windows) sees a leaf from a CA outside the trust store refused as 'invalid peer certificate', also category only. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
+unverified = "assumption, relied on by the client's TLS policy (src/tls.rs). Formed from: rustls_must_reject_an_untrusted_root (hand-run on macOS, rustls 0.23.37, rustls-platform-verifier 0.6.2, run date not recorded, test last changed e3e992b 2026-12-04, badssl.com), which asserts only the error category, so it holds only if that host's sole defect is its root; and tests/integration/tls.rs, which in CI (run 47670069478, 67f291d, 2026-12-06, ubuntu, macOS, windows) sees a leaf from a CA outside the trust store refused as 'invalid peer certificate', also category only. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake.claim]]
 behaviour = "an expired certificate fails the handshake as an invalid peer certificate"
-verified_by = "crates/outpunch-client/tests/vendor_rustls.rs::rustls_must_reject_an_expired_certificate"
+verified_by = "crates/outpunch-client/tests/claims/claim_rustls.rs::rustls_must_reject_an_expired_certificate"
 
 [[fake.claim]]
 behaviour = "a certificate for another host fails the handshake as an invalid peer certificate"
-verified_by = "crates/outpunch-client/tests/vendor_rustls.rs::rustls_must_reject_a_certificate_for_another_host"
+verified_by = "crates/outpunch-client/tests/claims/claim_rustls.rs::rustls_must_reject_a_certificate_for_another_host"
 
 [[fake.claim]]
 behaviour = "a public CA chain validates through system roots"
-verified_by = "crates/outpunch-client/tests/vendor_rustls.rs::rustls_must_accept_a_public_ca_chain_through_system_roots"
+verified_by = "crates/outpunch-client/tests/claims/claim_rustls.rs::rustls_must_accept_a_public_ca_chain_through_system_roots"
 
 [[fake.claim]]
 behaviour = "a TLS 1.2 only server is accepted"
@@ -54,62 +54,6 @@ unverified = "no rewrite scheduled (it needed nmax's Ruby wrapper, deferred inde
 [[fake.claim]]
 behaviour = "after a full hijack the server writes nothing of its own, whatever the app returns"
 unverified = "no rewrite scheduled (it needed nmax's Ruby wrapper, deferred indefinitely 2026-12-08): the spec's app closes the socket before returning, so a Puma that wrote its response would still pass. Assumption, formed from reading Puma 8.0.2 lib/puma/response.rb ('return :async if client.hijacked'), read 2026-12-06 in the claim audit. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
-
-[[fake]]
-path = "spec/Tunnel.tla"
-vendor = "tokio"
-
-[[fake.claim]]
-behaviour = "when the inner future and the deadline become ready at the same instant, timeout returns the inner future's output"
-verified_by = "crates/outpunch/tests/vendor_tokio.rs::tokio_timeout_must_prefer_a_ready_inner_future_over_an_elapsed_deadline"
-
-[[fake.claim]]
-behaviour = "an mpsc Sender::send cancelled while waiting for capacity does not deliver its message"
-verified_by = "crates/outpunch/tests/vendor_tokio.rs::tokio_mpsc_send_must_not_deliver_when_cancelled_while_waiting_for_capacity"
-
-[[fake.claim]]
-behaviour = "dropping a oneshot Sender makes its receiver resolve to an error"
-unverified = "assumption, relied on by Tunnel.tla and server.rs with a receiver already parked in resp_rx.await. Formed from: tokio_oneshot_receiver_must_fail_when_its_sender_is_dropped (tokio 1.50.0, run date not recorded, test last changed 0a153bc 2026-11-08), which drops the sender before the receiver is first polled, and hangs rather than fails if the claim is false. Fix is a plain test edit (park the receiver, bound the wait), not done in triage. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
-
-[[fake.claim]]
-behaviour = "aborting a task runs the destructors of the values its future holds"
-verified_by = "crates/outpunch/tests/vendor_tokio.rs::tokio_abort_must_run_destructors_of_the_tasks_locals"
-
-[[fake.claim]]
-behaviour = "shutting down a runtime drops the futures of its unfinished tasks, running their destructors"
-verified_by = "crates/outpunch/tests/vendor_tokio.rs::tokio_runtime_shutdown_must_run_destructors_of_unfinished_tasks"
-
-[[fake.claim]]
-behaviour = "a panic in a spawned task ends only that task, runs the destructors of its locals, and its JoinHandle reports the panic"
-verified_by = "crates/outpunch/tests/vendor_tokio.rs::tokio_panicking_task_must_run_destructors_and_leave_the_runtime_running"
-
-[[fake]]
-path = "spec/AxumBridge.tla"
-vendor = "tokio"
-
-[[fake.claim]]
-behaviour = "aborting a task runs the destructors of the values its future holds"
-verified_by = "crates/outpunch/tests/vendor_tokio.rs::tokio_abort_must_run_destructors_of_the_tasks_locals"
-
-[[fake.claim]]
-behaviour = "an mpsc Sender::send cancelled while waiting for capacity does not deliver its message"
-verified_by = "crates/outpunch/tests/vendor_tokio.rs::tokio_mpsc_send_must_not_deliver_when_cancelled_while_waiting_for_capacity"
-
-[[fake]]
-path = "spec/RubyGvl.tla"
-vendor = "tokio"
-
-[[fake.claim]]
-behaviour = "notify_one with no task waiting stores a permit that the next notified() consumes at once"
-verified_by = "crates/outpunch/tests/vendor_tokio.rs::tokio_notify_must_keep_a_permit_for_a_later_waiter"
-
-[[fake.claim]]
-behaviour = "dropping a tokio Mutex lock() future that is still waiting neither acquires the lock nor blocks later lockers"
-unverified = "assumption, relied on by the Ruby binding's next_outgoing (bindings/ruby/ext/outpunch/src/server.rs), which waits for the lock inside a cancellable select!, and by RubyGvl.tla's LockCancel, which includes the release/cancel race. Formed from: tokio_mutex_lock_cancelled_while_waiting_must_not_block_later_lockers (tokio 1.50.0, run date not recorded, test last changed 0a153bc 2026-11-08), which cancels the waiter while the lock is still held, so the waiter is never handed the permit; and tokio's batch_semaphore.rs Acquire::drop returning assigned permits (read, not run). Fix is a plain test edit, not done in triage. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
-
-[[fake.claim]]
-behaviour = "aborting a task runs the destructors of the values its future holds"
-verified_by = "crates/outpunch/tests/vendor_tokio.rs::tokio_abort_must_run_destructors_of_the_tasks_locals"
 
 [[fake]]
 path = "spec/RubyGvl.tla"
@@ -176,22 +120,6 @@ behaviour = "a server-side websocket-driver emits :ping for a client ping and wr
 verified_by = "adapters/ruby/rack/spec/vendor/websocket_driver_spec.rb::emits :ping for a client ping and answers it with a pong"
 
 # Not a fake: production code that relies on a vendor behaviour (the heartbeat, R30 and R31).
-[[fake]]
-path = "crates/outpunch-axum/src/lib.rs"
-vendor = "axum"
-
-[[fake.claim]]
-behaviour = "axum delivers a client's WebSocket ping frame to the handler as Message::Ping"
-verified_by = "crates/outpunch-axum/tests/vendor_axum.rs::axum_must_deliver_client_ping_frames_to_the_handler"
-
-[[fake]]
-path = "crates/outpunch-client/src/lib.rs"
-vendor = "tokio-tungstenite"
-
-[[fake.claim]]
-behaviour = "while an axum handler is reading, a client ping is answered with a pong that the tokio-tungstenite client yields as Message::Pong"
-verified_by = "crates/outpunch-axum/tests/vendor_axum.rs::axum_must_answer_a_client_ping_with_a_pong_the_client_sees"
-
 # Not a fake: the client's idle check (R31), which counts a pong as hearing from the server.
 [[fake]]
 path = "crates/outpunch-client/src/lib.rs"

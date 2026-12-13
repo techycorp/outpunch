@@ -23,3 +23,10 @@ reqwest = "0.13.2"
 tokio = { version = "1.50.0", features = ["full"] }
 tokio-tungstenite = "0.29.0"
 tracing-subscriber = { version = "0.3.23", features = ["fmt", "env-filter"] }
+
+[features]
+# The real tier of the claims in tests/claims (nmax): `just real`. Test-only.
+real = []
+
+[target."cfg(unix)".dev-dependencies]
+nmax = "0.6.0"
