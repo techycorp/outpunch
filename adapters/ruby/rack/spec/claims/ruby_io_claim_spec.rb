@@ -5,12 +5,12 @@ require "socket"
 require "io/wait"
 
 # Facts about Ruby's socket IO, observed on the running Ruby. They are not tests of our code.
-# Run with `just test-vendor`.
+# Run with `just real`.
 #
 # What depends on them: Outpunch::Rack::Connection#write, which writes with write_nonblock and
 # waits with wait_writable so a client that stops reading cannot block a write past the
 # write timeout (F7 in spec/FINDINGS.md).
-RSpec.describe "Ruby socket IO", :vendor do
+RSpec.describe "Ruby socket IO", :real do
   # A connected pair over loopback TCP; the peer never reads.
   def with_stalled_peer
     server = TCPServer.new("127.0.0.1", 0)

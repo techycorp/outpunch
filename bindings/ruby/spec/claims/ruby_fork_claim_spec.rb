@@ -6,7 +6,7 @@ require "spec_helper"
 # Ruby changed or we misunderstood it. What depends on them: the Process._fork hook in
 # lib/outpunch/logging.rb, which gives a forked child a fresh log queue and drain thread (Puma's
 # cluster mode forks workers with Kernel#fork).
-RSpec.describe "Ruby", :vendor do
+RSpec.describe "Ruby", :real do
   # Runs the block's fork call with a Process._fork hook installed; returns what the hook saw in
   # the parent and in the child.
   def observe_fork

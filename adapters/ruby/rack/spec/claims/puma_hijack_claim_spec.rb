@@ -6,13 +6,13 @@ require "puma"
 require "puma/configuration"
 
 # Puma's Rack full hijack, run on a real Puma; neither spec is evidence for its claim (see the
-# Status lines). They are not tests of our code: when one fails, Puma changed or we misunderstood it. Run with `just test-vendor`; needs only
+# Status lines). They are not tests of our code: when one fails, Puma changed or we misunderstood it. Run with `just real`; needs only
 # a free local port.
 #
 # What depends on them: Outpunch::Rack::Middleware hijacks the WebSocket upgrade and hands the
 # socket to Outpunch::Rack::Connection, then returns a 200 that the server must ignore; and the
 # fake Rack env in spec/support/fakes/rack_hijack.rb.
-RSpec.describe "Puma", :vendor do
+RSpec.describe "Puma", :real do
   HIJACKED_BYTES = "bytes written by the app on the hijacked socket"
 
   # Boots Puma with the app on a free port; yields the port, then stops Puma.

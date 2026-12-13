@@ -7,12 +7,12 @@ require "tmpdir"
 # Facts about Ruby's C API for calls made without the GVL, observed on the running Ruby through a
 # small C probe (spec/claims/support/gvl_probe.c), not through the outpunch binding. They are not
 # tests of our code: when one fails, Ruby changed or we misunderstood it. Run with
-# `just test-vendor`; needs a C compiler.
+# `just real`; needs a C compiler.
 #
 # What depends on them: without_gvl in ext/outpunch/src/gvl.rs (retry when the function did not
 # run, cancel through the unblocking function, then rb_thread_check_ints) and the model of it in
 # spec/RubyGvl.tla (assumptions A1-A3).
-RSpec.describe "Ruby", :vendor do
+RSpec.describe "Ruby", :real do
   before(:all) do
     @probe_dir = Dir.mktmpdir("gvl_probe")
     FileUtils.cp(File.expand_path("support/gvl_probe.c", __dir__), @probe_dir)

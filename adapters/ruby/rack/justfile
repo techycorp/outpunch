@@ -10,9 +10,9 @@ dev:
 test:
     {{ruby}} bundle exec rspec
 
-# facts about real third-party systems (Puma), excluded from `test`
-test-vendor:
-    {{ruby}} bundle exec rspec --tag vendor
+# The real tier: facts about real third-party systems (Puma), excluded from `test`
+real:
+    {{ruby}} bundle exec rspec --tag real
 
 test-verbose:
     {{ruby}} bundle exec rspec --format documentation

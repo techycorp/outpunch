@@ -3,6 +3,6 @@
 require "outpunch"
 
 RSpec.configure do |config|
-  # Vendor specs check facts about Ruby itself: `just test-vendor`.
-  config.filter_run_excluding :vendor unless config.inclusion_filter[:vendor]
+  # Real-tier specs check facts about Ruby itself, excluded from the fast suite: `just real`.
+  config.filter_run_excluding :real unless config.inclusion_filter[:real]
 end

@@ -45,9 +45,12 @@ test-vendor:
 	cargo test -p outpunch-client --test vendor_heroku -- --ignored
 	cargo test -p outpunch --test vendor_tokio -- --ignored
 	cargo test -p outpunch-axum --test vendor_axum -- --ignored
-	cd bindings/ruby && mise exec -- bundle exec rake compile && mise exec -- bundle exec rspec --tag vendor
-	cd adapters/ruby/rack && mise exec -- bundle exec rspec --tag vendor
 	cd bindings/node && npx vitest run --config vitest.vendor.config.ts
+
+# The real tier: each claim against its real subject (local only, never in CI)
+real:
+	cd bindings/ruby && mise exec -- bundle exec rake compile && mise exec -- bundle exec rspec --tag real
+	cd adapters/ruby/rack && mise exec -- bundle exec rspec --tag real
 
 fmt:
 	cargo fmt

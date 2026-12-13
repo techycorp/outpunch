@@ -4,11 +4,11 @@ require "spec_helper"
 require "websocket/driver"
 
 # Facts about websocket-driver, observed on the installed gem. They are not tests of our code.
-# Run with `just test-vendor`.
+# Run with `just real`.
 #
 # What depends on them: Outpunch::Rack::Connection counts a client ping as a sign of life (R30 in
 # spec/REQUIREMENTS.md) through the driver's :ping event, and relies on the driver to answer it.
-RSpec.describe "websocket-driver", :vendor do
+RSpec.describe "websocket-driver", :real do
   # A driver in server mode over an in-memory "socket" that records what the driver writes.
   class RecordingSocket
     attr_reader :written
