@@ -3,7 +3,7 @@
 //! vendor-claims.toml.
 //!
 //! Run with: OUTPUNCH_HEROKU_WS_URL=wss://<app>.herokuapp.com/ws \
-//!   cargo test -p outpunch-client --test vendor_heroku -- --ignored
+//!   cargo test -p outpunch-client --test claims claim_heroku -- --ignored
 //! Needs only the URL of an outpunch server on Heroku; no secret (the ping is sent before auth).
 
 use std::sync::Arc;
@@ -33,7 +33,7 @@ fn connector() -> tokio_tungstenite::Connector {
 // Control:  the payload is chosen by this test, so the pong answers this ping
 // Not shown: whether the dyno or the router produced the pong (see vendor-claims.toml)
 #[tokio::test]
-#[ignore = "vendor test"]
+#[ignore = "real tier: needs OUTPUNCH_HEROKU_WS_URL"]
 async fn heroku_must_answer_a_websocket_ping_with_its_pong() {
     let Ok(url) = std::env::var("OUTPUNCH_HEROKU_WS_URL") else {
         eprintln!("skipped: OUTPUNCH_HEROKU_WS_URL is not set");
@@ -43,7 +43,7 @@ async fn heroku_must_answer_a_websocket_ping_with_its_pong() {
         tokio_tungstenite::connect_async_tls_with_config(url, None, false, Some(connector()))
             .await
             .unwrap();
-    let payload = format!("outpunch-vendor-{}", std::process::id());
+    let payload = format!("outpunch-ping-{}", std::process::id());
     ws.send(Message::Ping(payload.clone().into_bytes().into()))
         .await
         .unwrap();

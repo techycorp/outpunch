@@ -20,11 +20,6 @@ test-client:
 check: vendor-claims ratchet
 	cargo check
 
-# Each language's assumption ratchet: the count of assumptions must equal its nmax-assumptions file
-ratchet:
-	cd bindings/ruby && mise exec -- bundle exec rake compile && mise exec -- bundle exec nmax-ratchet
-	cd adapters/ruby/rack && mise exec -- bundle exec nmax-ratchet
-
 vendor-claims:
 	@command -v vending-machine >/dev/null || { echo "vending-machine not installed: clone techycorp/vending-machine and run just install" >&2; exit 1; }
 	vending-machine check
@@ -46,14 +41,57 @@ clean:
 		bindings/node/dist bindings/node/*.node bindings/node/npm/*/*.node bindings/python/src/outpunch/*.so adapters/ruby/rails/tmp
 
 test-vendor:
-	cargo test -p outpunch-client --test vendor_rustls -- --ignored
-	cargo test -p outpunch-client --test vendor_heroku -- --ignored
-	cargo test -p outpunch --test vendor_tokio -- --ignored
-	cargo test -p outpunch-axum --test vendor_axum -- --ignored
 	cd bindings/node && npx vitest run --config vitest.vendor.config.ts
 
-# The real tier: each claim against its real subject (local only, never in CI)
-real:
+# The assumption ratchets (nmax): each language's assumption count must equal its nmax-assumptions
+ratchet: ratchet-rust ratchet-ruby
+
+# Rust: the nmax CLI pinned to Cargo.lock's nmax counts the workspace's ::nmax_assumption tests
+ratchet-rust:
+	cli="$({{just_executable()}} nmax-cli)" && "$cli" ratchet
+
+# Built into target/nmax-cli/<version> on first use.
+# Print the path of the nmax CLI (crates.io nullius-maximus) at the version Cargo.lock pins for nmax
+[script("bash")]
+nmax-cli:
+	set -euo pipefail
+	version=$(cargo pkgid nmax | sed 's/.*[@#]//')
+	root="target/nmax-cli/$version"
+	if [ ! -x "$root/bin/nmax" ]; then
+		cargo install -q --locked nullius-maximus --version "=$version" --root "$root" --bin nmax >&2
+	fi
+	echo "$PWD/$root/bin/nmax"
+
+# The real tier: every claim run against the real subject. Local only, never in CI or `just check`
+real: real-rust real-ruby
+
+# The network ones need badssl.com, and Heroku's OUTPUNCH_HEROKU_WS_URL.
+# Rust: each crate's nmax claims behind the empty-run guard (nmax product.md §5), then the old-format ones
+[script("bash")]
+real-rust:
+	set -euo pipefail
+	for crate in outpunch outpunch-axum; do
+		args=(-p "$crate" --features "$crate/real" --test claims)
+		listing=$(cargo test "${args[@]}" -- --list ::nmax_real)
+		n=$(grep -c '::nmax_real: test$' <<<"$listing" || true)
+		[ "$n" -ge 1 ] || { echo "real: $crate lists no real-tier tests" >&2; exit 1; }
+		cargo test "${args[@]}" -- ::nmax_real
+	done
+	cargo test -p outpunch-client --test claims -- --ignored --skip claim_heroku
+	# The legacy Heroku test reports a pass when its URL is unset, so it runs only when the URL is set.
+	if [ -n "${OUTPUNCH_HEROKU_WS_URL:-}" ]; then
+		cargo test -p outpunch-client --test claims -- --ignored claim_heroku
+	else
+		echo "real: claim_heroku NOT RUN: OUTPUNCH_HEROKU_WS_URL is unset" >&2
+	fi
+
+# Ruby: each Gemfile dir's nmax-ratchet (rspec --dry-run; the binding's extension compiled first)
+ratchet-ruby:
+	cd bindings/ruby && mise exec -- bundle exec rake compile && mise exec -- bundle exec nmax-ratchet
+	cd adapters/ruby/rack && mise exec -- bundle exec nmax-ratchet
+
+# Ruby: each Gemfile dir's nmax claims behind nmax-real-guard, then the old-format ruby-builder spec (:real)
+real-ruby:
 	cd bindings/ruby && mise exec -- bundle exec rake compile && mise exec -- bundle exec nmax-real-guard -- spec/claims && mise exec -- bundle exec rspec --tag real
 	cd adapters/ruby/rack && mise exec -- bundle exec nmax-real-guard -- spec/claims
 
