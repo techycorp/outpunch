@@ -173,7 +173,7 @@ The models encode facts about third-party behavior. Verified (vendor tests, list
 the tokio facts in `crates/outpunch/tests/claims/claim_tokio.rs` (timeout poll order, cancelled `send` delivers
 nothing, abort runs destructors, a `Notify` permit survives for a later waiter, runtime shutdown drops
 unfinished tasks, a panicking task runs its destructors and leaves the runtime running); run with
-`just test-vendor`. Assumed, not tested, because the tests there don't reach the case the models rely on
+`just real`. Assumed, not tested, because the tests there don't reach the case the models rely on
 (`docs/research/2026-12-06-claim-audit.md`): a dropped oneshot sender fails a receiver that is already
 waiting, and a cancelled `Mutex::lock` does not block later lockers. When each gets its rewrite:
 [docs/research/2026-12-06-claim-audit.md](../docs/research/2026-12-06-claim-audit.md#what-happens-next).

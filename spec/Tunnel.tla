@@ -261,6 +261,7 @@ Cleanup(c) ==
 \* The run() future is dropped while it awaits (auth or the relay loop): nothing
 \* after the await runs. Once registered, run() holds a guard whose destructor runs
 \* cleanup_connection, which takes the lock, so Cleanup is a separate step (F3 fix).
+\* Claim: crates/outpunch/tests/claims/claim_tokio.rs::tokio_runtime_shutdown_must_run_destructors_of_unfinished_tasks.
 RunDropped(c) ==
     /\ RunDrops
     /\ conn[c].phase \in {"auth", "relay"}
@@ -325,6 +326,8 @@ Receive(r) ==
 
 \* The request timer fires during send or wait (R15, R16). tokio's Timeout polls
 \* the inner future first, so a resolved oneshot always wins over the timer.
+\* Claims: crates/outpunch/tests/claims/claim_tokio.rs::tokio_timeout_must_prefer_a_ready_inner_future_over_an_elapsed_deadline,
+\* crates/outpunch/tests/claims/claim_tokio.rs::tokio_mpsc_send_must_not_deliver_when_cancelled_while_waiting_for_capacity.
 Timeout(r) ==
     /\ caller[r].st \in {"sending", "waiting"}
     /\ ~(caller[r].st = "waiting" /\ oneshot[r].st /= "empty")
@@ -344,6 +347,7 @@ Remove(r) ==
 \* The dispatch future is dropped while it awaits. Code after the current
 \* .await never runs; PendingGuard's destructor then takes the lock (other
 \* steps may run first) and removes the entry (R19; fix for F1).
+\* Claim: crates/outpunch/tests/claims/claim_tokio.rs::tokio_abort_must_run_destructors_of_the_tasks_locals (a binding aborts the task).
 Cancel(r) ==
     /\ caller[r].st \in {"sending", "waiting"}
     /\ caller' = [caller EXCEPT ![r].st = "dropping"]
