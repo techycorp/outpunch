@@ -40,12 +40,8 @@ clean:
 		bindings/ruby/lib/outpunch/*.bundle bindings/ruby/lib/outpunch/*.so \
 		bindings/node/dist bindings/node/*.node bindings/node/npm/*/*.node bindings/python/src/outpunch/*.so adapters/ruby/rails/tmp
 
-test-vendor:
-	cd bindings/ruby && mise exec -- bundle exec rake compile && mise exec -- bundle exec rspec --tag vendor
-	cd adapters/ruby/rack && mise exec -- bundle exec rspec --tag vendor
-
 # The assumption ratchets (nmax): each language's assumption count must equal its nmax-assumptions
-ratchet: ratchet-rust ratchet-python ratchet-ts
+ratchet: ratchet-rust ratchet-python ratchet-ts ratchet-ruby
 
 # Python: nmax-ratchet counts bindings/python's ::nmax_assumption tests against its nmax-assumptions
 ratchet-python:
@@ -72,7 +68,7 @@ nmax-cli:
 	echo "$PWD/$root/bin/nmax"
 
 # The real tier: every claim run against the real subject. Local only, never in CI or `just check`
-real: real-rust real-python real-ts
+real: real-rust real-python real-ts real-ruby
 
 # Python: bindings/python's claims behind nmax-real-guard
 real-python:
@@ -101,6 +97,16 @@ real-rust:
 # TypeScript: bindings/node's claims behind nmax-real-guard (Node 24 or later; the source claim fetches one nodejs.org page)
 real-ts:
 	cd bindings/node && npx nmax-real-guard -- --project real
+
+# Ruby: each Gemfile dir's nmax-ratchet (rspec --dry-run; the binding's extension compiled first)
+ratchet-ruby:
+	cd bindings/ruby && mise exec -- bundle exec rake compile && mise exec -- bundle exec nmax-ratchet
+	cd adapters/ruby/rack && mise exec -- bundle exec nmax-ratchet
+
+# Ruby: each Gemfile dir's nmax claims behind nmax-real-guard, then the old-format ruby-builder spec (:real)
+real-ruby:
+	cd bindings/ruby && mise exec -- bundle exec rake compile && mise exec -- bundle exec nmax-real-guard -- spec/claims && mise exec -- bundle exec rspec --tag real
+	cd adapters/ruby/rack && mise exec -- bundle exec nmax-real-guard -- spec/claims
 
 fmt:
 	cargo fmt

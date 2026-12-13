@@ -101,7 +101,7 @@ Before the fix, both failed with `assertion failed: server.state.lock().await.pe
 
 Status: **fixed.** Found by TLC (`spec/RubyGvl.tla`, `spec/RubyGvlRecv.cfg`, `ExceptionStopsCall`);
 confirmed by reading `bindings/ruby/ext/outpunch/src/server.rs` (`next_outgoing`); reproduced by a
-`pending` example in `bindings/ruby/spec/interrupt_spec.rb` ("stops the one waiting for the receiver when
+`pending` example in `bindings/ruby/spec/integration/interrupt_spec.rb` ("stops the one waiting for the receiver when
 it is interrupted with an exception"): the raised `RuntimeError` never reaches the second waiter, which is
 still blocked a second later. With the fix the example passes (no longer pending).
 
@@ -164,7 +164,7 @@ Found by TLC (`spec/AxumBridge.tla`: `AxumLate.cfg` violated `NoLateWrite`); rep
 Before the fix it failed with all 200 requests reaching the client after every caller got 504 (4 of 4
 runs); it allows up to a quarter, since requests already in the socket buffers may still arrive. With the
 fix it passes (4 of 4 runs), and fails again with 200 of 200 when the check is disabled. Ruby:
-`bindings/ruby/spec/server_spec.rb`, "does not hand out a request whose caller already timed out", passes
+`bindings/ruby/spec/integration/server_spec.rb`, "does not hand out a request whose caller already timed out", passes
 with the fix and fails without it. Node: `bindings/node/tests/integration/server.test.ts`, "timed-out requests must not
 be delivered to a client that reads again later", the same scenario as axum: fails with 200 of 200 on the
 old adapter, passes with the fix (3 of 3 runs).
@@ -285,8 +285,8 @@ default) closes the connection, so the service is unregistered, its queue is fre
 fast with 502 until the client reconnects. A client that cannot take one message within a caller's whole
 time budget is not serving anyone.
 - axum: `tokio::time::timeout` around `ws_sink.send`.
-- Rack/Rails: `Connection#write` uses `write_nonblock` and `wait_writable` with a deadline (vendor specs
-  in `adapters/ruby/rack/spec/vendor/ruby_io_spec.rb`; `IO#timeout=` needs Ruby 3.2, the gems support 3.1).
+- Rack/Rails: `Connection#write` uses `write_nonblock` and `wait_writable` with a deadline (claim specs
+  in `adapters/ruby/rack/spec/claims/ruby_io_claim_spec.rb`; `IO#timeout=` needs Ruby 3.2, the gems support 3.1).
 - Node: a timer per frame, cleared by `ws.send`'s callback; on expiry the connection is closed and the
   socket terminated.
 - Native Ruby gem (`Outpunch::Connection`, for code that writes the socket itself): it does not own the
@@ -294,7 +294,7 @@ time budget is not serving anyone.
   longer than the request timeout for `next_outgoing`, the connection is closed. Checked at enqueue, which
   is when a stalled consumer would make memory grow; an idle connection with nothing queued is never
   closed. Uses the new `Connection::downgrade` in the core so the callback does not keep its own
-  connection alive. Spec: `bindings/ruby/spec/server_spec.rb`, "closes the connection when a message
+  connection alive. Spec: `bindings/ruby/spec/integration/server_spec.rb`, "closes the connection when a message
   waits for next_outgoing longer than the request timeout" (fails without the check), plus a control
   that a consumer taking each message in time is kept.
 

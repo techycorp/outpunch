@@ -215,7 +215,7 @@ RSpec.describe "The Ruby client (Outpunch.run_connection, Outpunch.run)" do
 
   it "ends Outpunch.run (the reconnecting client) promptly when its thread is killed" do
     server = tunnel_server(auth: true, hold: 5)
-    lib = File.expand_path("../lib", __dir__)
+    lib = File.expand_path("../../lib", __dir__)
     host = IO.popen([RbConfig.ruby, "-I", lib, "-e", RUN_HOST, "ws://127.0.0.1:#{server.port}/ws"], "r+")
     server.wait_until_authenticated
 
