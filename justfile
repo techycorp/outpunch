@@ -72,7 +72,7 @@ real: real-rust
 [script("bash")]
 real-rust:
 	set -euo pipefail
-	for crate in outpunch; do
+	for crate in outpunch outpunch-axum; do
 		args=(-p "$crate" --features "$crate/real" --test claims)
 		listing=$(cargo test "${args[@]}" -- --list ::nmax_real)
 		n=$(grep -c '::nmax_real: test$' <<<"$listing" || true)

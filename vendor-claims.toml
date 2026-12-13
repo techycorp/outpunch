@@ -120,22 +120,6 @@ behaviour = "a server-side websocket-driver emits :ping for a client ping and wr
 verified_by = "adapters/ruby/rack/spec/vendor/websocket_driver_spec.rb::emits :ping for a client ping and answers it with a pong"
 
 # Not a fake: production code that relies on a vendor behaviour (the heartbeat, R30 and R31).
-[[fake]]
-path = "crates/outpunch-axum/src/lib.rs"
-vendor = "axum"
-
-[[fake.claim]]
-behaviour = "axum delivers a client's WebSocket ping frame to the handler as Message::Ping"
-verified_by = "crates/outpunch-axum/tests/claims/claim_axum.rs::axum_must_deliver_client_ping_frames_to_the_handler"
-
-[[fake]]
-path = "crates/outpunch-client/src/lib.rs"
-vendor = "tokio-tungstenite"
-
-[[fake.claim]]
-behaviour = "while an axum handler is reading, a client ping is answered with a pong that the tokio-tungstenite client yields as Message::Pong"
-verified_by = "crates/outpunch-axum/tests/claims/claim_axum.rs::axum_must_answer_a_client_ping_with_a_pong_the_client_sees"
-
 # Not a fake: the client's idle check (R31), which counts a pong as hearing from the server.
 [[fake]]
 path = "crates/outpunch-client/src/lib.rs"
