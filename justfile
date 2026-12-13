@@ -79,7 +79,13 @@ real-rust:
 		[ "$n" -ge 1 ] || { echo "real: $crate lists no real-tier tests" >&2; exit 1; }
 		cargo test "${args[@]}" -- ::nmax_real
 	done
-	cargo test -p outpunch-client --test claims -- --ignored
+	cargo test -p outpunch-client --test claims -- --ignored --skip claim_heroku
+	# The legacy Heroku test reports a pass when its URL is unset, so it runs only when the URL is set.
+	if [ -n "${OUTPUNCH_HEROKU_WS_URL:-}" ]; then
+		cargo test -p outpunch-client --test claims -- --ignored claim_heroku
+	else
+		echo "real: claim_heroku NOT RUN: OUTPUNCH_HEROKU_WS_URL is unset" >&2
+	fi
 
 fmt:
 	cargo fmt

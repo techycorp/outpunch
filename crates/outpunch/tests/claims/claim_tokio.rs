@@ -57,6 +57,22 @@ impl Drop for SetOnDrop {
     }
 }
 
+// Assumptions the tokio claims below depend on ------------------------------------------------
+
+nmax::assumption!(
+    same_on_a_multi_thread_runtime,
+    about = "cargo:tokio",
+    statement = "tokio's timeout, mpsc send, oneshot, Mutex lock and task abort and panic handling behave on a multi_thread runtime, with the parties on different worker threads, as the claims observe on a current_thread runtime",
+    context = "the claims' real runs use a current_thread runtime (C16 aside); production runs multi_thread ones (the client binary's #[tokio::main], the Ruby server binding's new_multi_thread runtime, axum servers, pyo3's runtime). Read, not run, 2026-12-13, tokio 1.50.0: the code the claims exercise is shared by both schedulers and synchronises through atomics (sync/oneshot.rs Sender::drop at 871 and complete at 1298; sync/batch_semaphore.rs Acquire::drop at 686; runtime/task/harness.rs cancel_task at 500 and poll_future at 521, each in catch_unwind; remote_abort at 118)"
+);
+
+nmax::assumption!(
+    ruby_extension_tokio_1_51_behaves_as_1_50,
+    about = "cargo:tokio",
+    statement = "the tokio 1.51.0 the Ruby extension's own lock pins behaves as 1.50.0 does in the tokio claims of claim_tokio.rs",
+    context = "bindings/ruby's Cargo.lock pins tokio 1.51.0 (the core and the binding are built with it); the claims run 1.50.0, this workspace's lock. Diffed the two releases' sources from the cargo registry, 2026-12-13: time/timeout.rs, sync/oneshot.rs, sync/mpsc/bounded.rs, sync/batch_semaphore.rs, sync/mutex.rs and runtime/task/{harness,abort,state,raw,core}.rs are identical; sync/notify.rs adds a check for notify_waiters calls in Notified's poll (the binding calls only notify_one); sync/mpsc/chan.rs turns two asserts into debug_asserts; the schedulers (runtime/scheduler/*) and the runtime builder differ and were not reviewed"
+);
+
 // C12 -----------------------------------------------------------------------------------------
 
 /// `tokio::time::error::Elapsed`, which only tokio can construct.
@@ -82,6 +98,13 @@ nmax::interface! {
     unreachable = || Tokio::Unreachable,
 }
 
+nmax::assumption!(
+    timeout_polls_its_inner_future_first_in_real_time,
+    about = "cargo:tokio",
+    statement = "with real time, as with paused time, tokio's timeout polls its inner future before its deadline, so an inner future ready at the deadline wins",
+    context = "C12's real run uses paused time, where both timers fire at one instant; production's request timeout runs on real time. Read, not run, 2026-12-13, tokio 1.50.0 src/time/timeout.rs, Timeout::poll (lines 196-206): \"First, try polling the future\", then poll_delay; nothing there reads the clock's mode"
+);
+
 /// A timeout that checks its deadline before polling the inner future.
 #[stand_in(TIMEOUT)]
 fn deadline_wins() -> Tokio<Result<&'static str, Elapsed>> {
@@ -101,6 +124,7 @@ fn deadline_wins() -> Tokio<Result<&'static str, Elapsed>> {
     statement = "when the inner future and the deadline become ready at the same instant, timeout returns the inner future's output",
     scope = "tokio 1.50.0 (this workspace's lock), a current_thread runtime with paused time, so both timers fire at one instant; production uses real time",
     version = ">=1.50, <2",
+    depends_on = [timeout_polls_its_inner_future_first_in_real_time, same_on_a_multi_thread_runtime, ruby_extension_tokio_1_51_behaves_as_1_50],
     control = none,
     fails_if = [deadline_wins])]
 fn tokio_timeout_must_prefer_a_ready_inner_future_over_an_elapsed_deadline(
@@ -187,6 +211,7 @@ fn delivers_after_cancel() -> Tokio<CancelledSend> {
     statement = "an mpsc Sender::send cancelled while waiting for capacity does not deliver its message",
     scope = "tokio 1.50.0 (this workspace's lock), a full channel of capacity 1, the send cancelled by a timeout on a current_thread runtime with paused time",
     version = ">=1.50, <2",
+    depends_on = [same_on_a_multi_thread_runtime, ruby_extension_tokio_1_51_behaves_as_1_50],
     control = none,
     fails_if = [delivers_after_cancel])]
 fn tokio_mpsc_send_must_not_deliver_when_cancelled_while_waiting_for_capacity(
@@ -279,6 +304,7 @@ fn leaks_the_future() -> Tokio<Aborted> {
     statement = "aborting a task runs the destructors of the values its future holds",
     scope = "tokio 1.50.0 (this workspace's lock; the Ruby extension's lock has 1.51.0), a current_thread runtime with paused time",
     version = ">=1.50, <2",
+    depends_on = [same_on_a_multi_thread_runtime, ruby_extension_tokio_1_51_behaves_as_1_50],
     control = none,
     fails_if = [leaks_the_future])]
 fn tokio_abort_must_run_destructors_of_the_tasks_locals(tokio: &Tokio<Aborted>) {
@@ -356,6 +382,7 @@ fn leaks_unfinished_tasks() -> Tokio<ShutDown> {
     statement = "shutting down a runtime drops the futures of its unfinished tasks, running their destructors",
     scope = "tokio 1.50.0 (this workspace's lock), a multi_thread runtime with one worker, shut down by dropping it",
     version = ">=1.50, <2",
+    depends_on = [ruby_extension_tokio_1_51_behaves_as_1_50],
     control = none,
     fails_if = [leaks_unfinished_tasks])]
 fn tokio_runtime_shutdown_must_run_destructors_of_unfinished_tasks(tokio: &Tokio<ShutDown>) {
@@ -468,6 +495,7 @@ fn parked_receiver_never_woken() -> Tokio<DroppedSender> {
     statement = "dropping a oneshot Sender makes its receiver, already parked in a task's await, resolve to an error",
     scope = "tokio 1.50.0 (this workspace's lock), a current_thread runtime with paused time; the sender is dropped from the runtime's main task, where server.rs drops it from another task",
     version = ">=1.50, <2",
+    depends_on = [same_on_a_multi_thread_runtime, ruby_extension_tokio_1_51_behaves_as_1_50],
     control = none,
     fails_if = [parked_receiver_never_woken])]
 fn tokio_oneshot_receiver_must_fail_when_its_sender_is_dropped(tokio: &Tokio<DroppedSender>) {
@@ -518,6 +546,13 @@ nmax::interface! {
     unreachable = || Tokio::Unreachable,
 }
 
+nmax::assumption!(
+    notify_one_from_a_thread_outside_the_runtime,
+    about = "cargo:tokio",
+    statement = "notify_one called from a thread outside the runtime, with no task waiting, stores the permit as it does when called on the runtime's thread",
+    context = "C20's real run calls notify_one on the runtime's own thread; the Ruby binding's ubf (gvl.rs, unblock) calls it from the Ruby thread that interrupts, outside the runtime. Read, not run, 2026-12-13, tokio 1.50.0 src/sync/notify.rs: Notify is Sync and notify_one (line 660) updates its state with atomic compare-exchange, taking the waiters lock only when a task waits"
+);
+
 /// A notify_one with no task waiting that is lost.
 #[stand_in(NOTIFY)]
 fn drops_the_unawaited_wakeup() -> Tokio<Notified> {
@@ -553,6 +588,7 @@ fn keeps_the_permit() -> Tokio<Notified> {
                ONCE = "and taking it consumes it: the notified() after that waits"],
     scope = "tokio 1.50.0 (this workspace's lock), a current_thread runtime with paused time, one thread; the binding's ubf calls notify_one from a Ruby thread",
     version = ">=1.50, <2",
+    depends_on = [notify_one_from_a_thread_outside_the_runtime, ruby_extension_tokio_1_51_behaves_as_1_50],
     control = none,
     fails_if = [STORES: [drops_the_unawaited_wakeup], ONCE: [keeps_the_permit]])]
 fn tokio_notify_must_keep_a_permit_for_a_later_waiter(tokio: &Tokio<Notified>) {
@@ -681,6 +717,7 @@ fn reports_a_cancellation() -> Tokio<Panicked> {
                REPORTS = "and its JoinHandle reports the panic"],
     scope = "tokio 1.50.0 (this workspace's lock), a current_thread runtime with paused time and the default unhandled-panic behaviour; the core's callers run multi_thread runtimes",
     version = ">=1.50, <2",
+    depends_on = [same_on_a_multi_thread_runtime, ruby_extension_tokio_1_51_behaves_as_1_50],
     control = none,
     fails_if = [ONLY_TASK: [runtime_goes_down], DROPS: [leaks_the_locals],
                 REPORTS: [reports_a_return, reports_a_cancellation]])]
@@ -797,6 +834,7 @@ fn assigned_lock_lost() -> Tokio<CancelledLock> {
     clauses = [NOT_BLOCKING = "dropping a tokio Mutex lock() future that is still waiting doesn't block later lockers, whether the lock is still held at the drop or the release has already handed it to the waiter"],
     scope = "tokio 1.50.0 (this workspace's lock; the Ruby extension's lock has 1.51.0), a current_thread runtime with paused time, one task; the waiter is dropped by a timeout or directly, where the binding's select! drops it",
     version = ">=1.50, <2",
+    depends_on = [same_on_a_multi_thread_runtime, ruby_extension_tokio_1_51_behaves_as_1_50],
     control = none,
     fails_if = [NOT_BLOCKING: [dropped_waiter_keeps_its_place, assigned_lock_lost]])]
 fn tokio_mutex_lock_cancelled_while_waiting_must_not_block_later_lockers(

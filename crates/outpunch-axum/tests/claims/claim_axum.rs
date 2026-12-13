@@ -222,6 +222,13 @@ nmax::interface! {
     unreachable = || Ws::Unreachable,
 }
 
+nmax::assumption!(
+    tungstenite_sends_a_pending_pong_before_it_reads_on,
+    about = "cargo:tungstenite",
+    statement = "after reading a ping, axum's tungstenite writes the pong before it reads the next frame, so the pong goes out before the handler can answer a text sent after the ping",
+    context = "C35's run and its wrong world pong_never_surfaces rely on this order: real, a pong arriving after the handler's answer would fail the claim, and the stand-in models a missing pong as the answer arriving first. Read, not run, 2026-12-13, tungstenite 0.28.0 (axum 0.8.8's) src/protocol/mod.rs: read (line 449) flushes additional_send, where a ping's pong waits, before read_message_frame; set_additional (line 773)"
+);
+
 /// A client that consumes pongs internally, or a server that never answers: the client's next
 /// message is the handler's text.
 #[stand_in(CLIENT_PONG)]
@@ -245,6 +252,7 @@ fn pong_never_surfaces() -> Ws {
     statement = "while an axum handler is reading, a client ping is answered with a pong that the tokio-tungstenite client yields as Message::Pong, before the handler's next message",
     scope = "tokio-tungstenite 0.29.0 (this workspace's lock) against axum 0.8.8 on 127.0.0.1, the handler reading in a loop as the adapter's read task does; the pong's payload isn't relied on",
     version = ">=0.29, <0.30",
+    depends_on = [tungstenite_sends_a_pending_pong_before_it_reads_on],
     control = none,
     fails_if = [pong_never_surfaces])]
 fn axum_must_answer_a_client_ping_with_a_pong_the_client_sees(client: &Ws) {
