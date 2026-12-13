@@ -13,9 +13,11 @@
 
 Each fix was checked the same way: the model's expected failure became a pass, a mutation in
 `spec/mutations.txt` that undoes the fix is caught, and the reproduction fails without the fix and passes
-with it. Library behavior each fix relies on has a vendor test (`vendor-claims.toml`), except where it is an
-assumption since the 2026-12-07 claim triage: F2 (C21, C25), F3 (C14), F7 (C10) and F8 (C36). C14,
-C21 and C36 wait for the Rust phase of the claim cleanup; C10 and C25 have no rewrite scheduled ([docs/research/2026-12-06-claim-audit.md](../docs/research/2026-12-06-claim-audit.md#what-happens-next)).
+with it. Library behavior each fix relies on has a claim test, except F8's (C36), an assumption in
+`vendor-claims.toml` since the 2026-12-07 claim triage. The claims the triage had also made assumptions,
+F2 (C21, C25), F3 (C14) and F7 (C10), were fixed and moved to nmax on 2026-12-13 (C14 and C21 in
+[#12](https://github.com/techycorp/outpunch/pull/12), C10 and C25 in
+[#13](https://github.com/techycorp/outpunch/pull/13); [the claim audit's status](../docs/research/2026-12-06-claim-audit.md#status-2026-12-13)).
 
 ## F1: a cancelled request leaves its pending entry until the connection ends
 
