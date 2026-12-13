@@ -177,10 +177,11 @@ panicking task runs its destructors and leaves the runtime running, a cancelled 
 block later lockers, also when the release has already handed it the lock). Their fast tier runs in
 `cargo test`; their real tier with `just real`. Each model names the claims it assumes in a comment.
 
-The adapter fixes rely on two more: `ws.send`'s callback fires only once the frame is written
-(`bindings/node/tests/vendor/ws.test.ts`, verified the same way), and Ruby's `write_nonblock` reports a
-full socket and `wait_writable` returns nil, not early, when its timeout passes (nmax claims in
-`adapters/ruby/rack/spec/claims/ruby_io_claim_spec.rb`).
+The adapter fixes rely on two more: `ws.send`'s callback fires only once the socket's write of the frame
+completes (an nmax claim, `bindings/node/tests/claims/ws-send-callback.claim.test.ts`, which also holds the
+source claim that a `net.Socket` write calls back once written out and the assumption that the kernel holds
+writes to a peer that stops reading), and Ruby's `write_nonblock` reports a full socket and `wait_writable` returns nil, not early, when its
+timeout passes (nmax claims in `adapters/ruby/rack/spec/claims/ruby_io_claim_spec.rb`).
 
 The Ruby C API semantics in `RubyGvl.tla`'s header (A1-A3) are nmax claims in
 `bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb`, observed on the running Ruby through a small C probe that

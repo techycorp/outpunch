@@ -43,19 +43,6 @@ vendor = "public-tls-endpoints"
 behaviour = "a self-signed certificate fails the handshake as an invalid peer certificate"
 unverified = "assumption, relied on by connect-check.rb's refusal check and by the client's TLS policy (src/tls.rs). Formed from: connect-check.rb itself, which in CI (run 47670069478, 67f291d, 2026-12-06: the source gem on ubuntu x64, ubuntu arm64 and macOS, the platform gem in heroku-24) sees the installed gem refuse a self-signed leaf for 127.0.0.1 as 'invalid peer certificate' (category only; on macOS with no TLS positive control); and rustls_must_reject_a_self_signed_certificate (hand-run on macOS, rustls 0.23.37, rustls-platform-verifier 0.6.2, run date not recorded, test last changed e3e992b 2026-12-04, the Rust crate, a DNS-named badssl.com leaf). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
-# Not a fake: production code that relies on a vendor behaviour (no model covers the Node adapter).
-[[fake]]
-path = "bindings/node/js/server.ts"
-vendor = "ws"
-
-[[fake.claim]]
-behaviour = "ws.send calls its callback only once the frame has been written to the socket, so it is held back while the peer is not reading"
-verified_by = "bindings/node/tests/vendor/ws.test.ts::ws send callback must wait while the peer is not reading"
-
-[[fake.claim]]
-behaviour = "a ws server emits 'ping' for each client ping and answers it with a pong carrying the same payload"
-verified_by = "bindings/node/tests/vendor/ws.test.ts::ws server must emit ping events and answer pings with pongs"
-
 # Not a fake: the client's idle check (R31), which counts a pong as hearing from the server.
 [[fake]]
 path = "crates/outpunch-client/src/lib.rs"

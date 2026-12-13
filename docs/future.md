@@ -214,7 +214,7 @@ Close": adapters cannot pass the core a reason when they close a connection.
   timing. A deterministic test needs a way to hold a stale request in the write queue.
 - `CHANGELOG.md` writes `## Unreleased` and has no link references, where Keep a Changelog writes
   `## [Unreleased]` with links at the bottom; `README.md`'s License section says only "MIT".
-- `docs/testing.md` doesn't mention the real-tier claim tests or `just test-vendor`.
+- `docs/testing.md` doesn't mention the real-tier claim tests or `just real`.
 - `docs/glossary.md` uses `##` headings with no `Short:` lines (the global glossary format) and has no
   entries for claim, real tier or nmax.
 - Open questions also live outside `docs/open-questions.md`: `docs/future.md` (Multiple Clients Per

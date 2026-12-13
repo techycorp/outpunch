@@ -6,11 +6,13 @@ The project ships a standalone server binary, a standalone client binary, and th
 
 ## Commands
 
-- `just check`: `cargo check`, the legacy claims check and `just ratchet` (the nmax assumption ratchets; the Rust one builds the pinned `nmax` CLI into `target/nmax-cli/` on first use). CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
+- `just check`: `cargo check`, the legacy claims check (`vending-machine check`) and `just ratchet` (the nmax assumption ratchets, Rust, Python, TypeScript and Ruby; the Rust one builds the pinned `nmax` CLI into `target/nmax-cli/` on first use; the TypeScript one needs Node 24 or later). CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
 - `just test` (Rust); `just test-all` (Rust, Python, Node).
+- Python's nmax dev dependency installs only where nmax 0.6.0 has wheels (macOS arm64, manylinux x86_64 and aarch64; no sdist), so `uv sync --group dev` in `bindings/python` fails on Intel macOS and musl Linux (Windows leaves it out by marker).
 - Ruby, using the Ruby pinned in `mise.toml`: `just test` in `bindings/ruby` (compiles the extension first), `adapters/ruby/rack` and `adapters/ruby/rails`.
-- `just real`: the real tier, every claim run against the real subject (local only, never in CI; the TLS and Heroku ones need network). `just real-rust` or `just real-ruby` for one language (the Ruby real tier compiles a C probe, so it needs a C compiler).
-- `just test-vendor`: the Node claim tests not yet on nmax (local only; `just check` needs `vending-machine` installed).
+- Node: `npx vitest run --project fast` in `bindings/node` (the claim files are left out below Node 24 and on Windows); `--project real` is the real tier, run through `just real`.
+- `just ratchet`: nmax's assumption ratchet per language; each `nmax-assumptions` count file must match the assumptions declared (the Cargo workspace root, `bindings/python`, `bindings/node`, `bindings/ruby`, `adapters/ruby/rack`). `just ratchet-rust`, `just ratchet-python`, `just ratchet-ts`, `just ratchet-ruby` for one language.
+- `just real`: the real tier, every claim run against the real subject (local only, never in CI; the TLS and Heroku ones need network, and TypeScript's source claim fetches one nodejs.org page). `just real-rust`, `just real-python`, `just real-ts`, `just real-ruby` for one language.
 - `just license-check`: builds or packs every published package and checks it ships the root `LICENSE` (CI's `license-shipped` job).
 - `just clean`: wipes all build output (Rust targets, TLC runs, built extensions, gems, JS output); keeps `.venv` and `node_modules`.
 - `just tla-all`, `just tla-mutants`, `just tla-traces`: the TLA+ checks ([spec/README.md](spec/README.md)).
@@ -61,7 +63,7 @@ CI fails if `openssl`, `openssl-sys` or `native-tls` appears in a lockfile.
 
 ### Claims
 
-Facts the code relies on about outside systems (tokio, rustls, Puma, Ruby's C API, Heroku, the build images) are claims, listed in `vendor-claims.toml` and checked with `just vendor-claims` (part of `just check`). Their real-tier tests run locally, on demand, with `just real` (Ruby and Node ones not yet on nmax: `just test-vendor`), never in CI. 16 claims are untested: the 14 the 2026-12-07 triage turned into assumptions, plus 2 recorded as `observed`. `vending-machine check` runs only locally (`just check`), not in CI, so manifest drift isn't caught there. nmax is the successor to `techycorp/vending-machine` (see its README, "Roadmap"); its clause milestone adds per-clause wrong worlds and async test bodies. Which claims get rewritten, and what each waits on (mostly that milestone), is in [docs/research/2026-12-06-claim-audit.md](docs/research/2026-12-06-claim-audit.md#what-happens-next).
+Facts the code relies on about outside systems (tokio, rustls, Puma, Ruby's C API, Heroku, the build images) are claims, listed in `vendor-claims.toml` and checked with `just vendor-claims` (part of `just check`). Their real-tier tests run locally, on demand, with `just real`, never in CI. 16 claims are untested: the 14 the 2026-12-07 triage turned into assumptions, plus 2 recorded as `observed`. `vending-machine check` runs only locally (`just check`), not in CI, so manifest drift isn't caught there. nmax is the successor to `techycorp/vending-machine` (see its README, "Roadmap"); its clause milestone adds per-clause wrong worlds and async test bodies. Which claims get rewritten, and what each waits on (mostly that milestone), is in [docs/research/2026-12-06-claim-audit.md](docs/research/2026-12-06-claim-audit.md#what-happens-next).
 
 ## Documentation
 

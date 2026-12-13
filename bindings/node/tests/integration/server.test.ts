@@ -1,7 +1,7 @@
 import { test, expect, afterEach } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import { WebSocket } from 'ws';
-import { createOutpunchMiddleware } from '../js/server.js';
+import { createOutpunchMiddleware } from '../../js/server.js';
 
 let httpServer: Server | null = null;
 
@@ -27,7 +27,7 @@ function startServer(options: Parameters<typeof createOutpunchMiddleware>[0]): P
       }
     });
 
-    httpServer.listen(0, () => {
+    httpServer.listen(0, '127.0.0.1', () => {
       const addr = httpServer!.address();
       resolve(typeof addr === 'object' ? addr!.port : 0);
     });
@@ -495,7 +495,7 @@ test('custom tunnel prefix', async () => {
     httpServer.on('upgrade', (req, socket, head) => {
       handleUpgrade(req, socket, head);
     });
-    httpServer.listen(0, () => {
+    httpServer.listen(0, '127.0.0.1', () => {
       resolve((httpServer!.address() as any).port);
     });
   });
@@ -533,7 +533,7 @@ test('custom ws path', async () => {
         socket.destroy();
       }
     });
-    httpServer.listen(0, () => {
+    httpServer.listen(0, '127.0.0.1', () => {
       resolve((httpServer!.address() as any).port);
     });
   });

@@ -40,15 +40,20 @@ clean:
 		bindings/ruby/lib/outpunch/*.bundle bindings/ruby/lib/outpunch/*.so \
 		bindings/node/dist bindings/node/*.node bindings/node/npm/*/*.node bindings/python/src/outpunch/*.so adapters/ruby/rails/tmp
 
-test-vendor:
-	cd bindings/node && npx vitest run --config vitest.vendor.config.ts
-
 # The assumption ratchets (nmax): each language's assumption count must equal its nmax-assumptions
-ratchet: ratchet-rust ratchet-ruby
+ratchet: ratchet-rust ratchet-python ratchet-ts ratchet-ruby
+
+# Python: nmax-ratchet counts bindings/python's ::nmax_assumption tests against its nmax-assumptions
+ratchet-python:
+	cd bindings/python && uv run nmax-ratchet
 
 # Rust: the nmax CLI pinned to Cargo.lock's nmax counts the workspace's ::nmax_assumption tests
 ratchet-rust:
 	cli="$({{just_executable()}} nmax-cli)" && "$cli" ratchet
+
+# TypeScript: nmax-ratchet counts bindings/node's nmax_assumption tests (Node 24 or later)
+ratchet-ts:
+	cd bindings/node && npx nmax-ratchet
 
 # Built into target/nmax-cli/<version> on first use.
 # Print the path of the nmax CLI (crates.io nullius-maximus) at the version Cargo.lock pins for nmax
@@ -63,7 +68,11 @@ nmax-cli:
 	echo "$PWD/$root/bin/nmax"
 
 # The real tier: every claim run against the real subject. Local only, never in CI or `just check`
-real: real-rust real-ruby
+real: real-rust real-python real-ts real-ruby
+
+# Python: bindings/python's claims behind nmax-real-guard
+real-python:
+	cd bindings/python && uv run nmax-real-guard
 
 # The network ones need badssl.com, and Heroku's OUTPUNCH_HEROKU_WS_URL.
 # Rust: each crate's nmax claims behind the empty-run guard (nmax product.md §5), then the old-format ones
@@ -84,6 +93,10 @@ real-rust:
 	else
 		echo "real: claim_heroku NOT RUN: OUTPUNCH_HEROKU_WS_URL is unset" >&2
 	fi
+
+# TypeScript: bindings/node's claims behind nmax-real-guard (Node 24 or later; the source claim fetches one nodejs.org page)
+real-ts:
+	cd bindings/node && npx nmax-real-guard -- --project real
 
 # Ruby: each Gemfile dir's nmax-ratchet (rspec --dry-run; the binding's extension compiled first)
 ratchet-ruby:

@@ -36,10 +36,11 @@
     "build": "napi build --release",
     "build-debug": "napi build",
     "build:js": "tsc",
-    "test": "vitest run"
+    "test": "vitest run --project fast"
   },
   "devDependencies": {
     "@napi-rs/cli": "^3.5.1",
+    "@techycorp/nmax": "^0.6.0",
     "@types/ws": "^8.18.1",
     "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^6.0.2",
