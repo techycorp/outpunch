@@ -105,6 +105,7 @@ Init ==
     /\ lastReg = [s \in Services |-> None]
 
 \* Dropping a pending entry drops its oneshot sender: an empty oneshot becomes closed.
+\* Claim: crates/outpunch/tests/claims/claim_tokio.rs::tokio_oneshot_receiver_must_fail_when_its_sender_is_dropped.
 DropSender(os, rs) ==
     [r \in Reqs |-> IF r \in rs /\ os[r].st = "empty"
                         THEN [st |-> "closed", from |-> None]
@@ -270,6 +271,7 @@ RunDropped(c) ==
 
 \* The drain task dies (the on_message callback panicked): sends to this
 \* connection's outgoing channel now fail.
+\* Claim: crates/outpunch/tests/claims/claim_tokio.rs::tokio_panicking_task_must_run_destructors_and_leave_the_runtime_running.
 DrainDeath(c) ==
     /\ DrainDies
     /\ conn[c].phase \notin {"idle", "done", "dropped"}

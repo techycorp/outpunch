@@ -53,6 +53,8 @@
 (*     Notify stores the ubf's wakeup if func is not waiting yet:          *)
 (*       "notify_one() sets the permit, waking a pending task if there is one." *)
 (*       (sync/struct.Notify.html)                                         *)
+(*       Claim: crates/outpunch/tests/claims/claim_tokio.rs::              *)
+(*       tokio_notify_must_keep_a_permit_for_a_later_waiter.               *)
 (*     A cancelled send sends nothing: "and another branch completes       *)
 (*       first, then it is guaranteed that the message was not sent."      *)
 (*       (sync/mpsc/struct.Sender.html)                                    *)
@@ -200,6 +202,8 @@ Lock(t) ==
 
 \* The select! completes on cancel.notified() while still waiting for the lock:
 \* the lock() future is dropped without acquiring the lock.
+\* Claim: crates/outpunch/tests/claims/claim_tokio.rs::tokio_mutex_lock_cancelled_while_waiting_must_not_block_later_lockers
+\* (also when the release has already handed the lock to the waiter).
 LockCancel(t) ==
     /\ pc[t] = "lock"
     /\ permit[t]

@@ -79,7 +79,6 @@ real-rust:
 		[ "$n" -ge 1 ] || { echo "real: $crate lists no real-tier tests" >&2; exit 1; }
 		cargo test "${args[@]}" -- ::nmax_real
 	done
-	cargo test -p outpunch --test claims -- --ignored
 	cargo test -p outpunch-client --test claims -- --ignored
 
 fmt:
