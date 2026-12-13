@@ -39,6 +39,11 @@
 
 ### Fixed
 
+- **Python: Ctrl-C stops `outpunch.run()`.** It used to block through SIGINT, so Ctrl-C did nothing.
+  Called on the main thread, `run()` now checks for signals every 100 ms; on Ctrl-C it closes the
+  tunnel's connection, aborts in-flight forwarded requests, and raises `KeyboardInterrupt` (or
+  whatever a custom handler raises). On another thread it makes no checks and runs on as before,
+  since Python handles signals only on the main thread.
 - **Every package ships the MIT license text.** The crates, the npm packages (main and platform),
   the Python wheels and sdist, and the gems now include `LICENSE`; earlier releases carried none.
 - **Rails: an unexpected error no longer sends its message to the caller.** The catch-all returns a

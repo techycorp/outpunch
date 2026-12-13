@@ -2,6 +2,11 @@ use std::time::Duration;
 
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
+use tokio::task::JoinHandle;
+use tokio::time::MissedTickBehavior;
+
+/// How often run() lets Python handle pending signals (Ctrl-C's SIGINT) while it blocks.
+const SIGNAL_CHECK_INTERVAL: Duration = Duration::from_millis(100);
 
 #[pyclass(from_py_object)]
 #[derive(Clone)]
@@ -84,14 +89,74 @@ impl ClientConfig {
 }
 
 /// Run the tunnel client forever, reconnecting on failure.
-/// This is a blocking call that releases the GIL.
+/// This is a blocking call that releases the GIL. Called on the main thread, it raises
+/// whatever a signal handler raises (KeyboardInterrupt on Ctrl-C), once the tunnel's
+/// connection is closed; in-flight forwarded requests are aborted.
 #[pyfunction]
 fn run(py: Python<'_>, config: &ClientConfig) -> PyResult<()> {
     let rust_config = config.to_rust();
+    let interval = signal_check_interval(is_main_thread(py)?);
     py.detach(|| {
-        pyo3_async_runtimes::tokio::get_runtime().block_on(outpunch_client::run(&rust_config));
-    });
-    Ok(())
+        let runtime = pyo3_async_runtimes::tokio::get_runtime();
+        let Some(interval) = interval else {
+            runtime.block_on(outpunch_client::run(&rust_config));
+            return Ok(());
+        };
+        // The client runs on the runtime's worker threads (its runtime is multi-threaded), so a
+        // wait for the GIL in the check below only delays the check. The check runs on this
+        // thread, block_on's: Python handles signals only on the main thread.
+        let client = runtime.spawn(async move { outpunch_client::run(&rust_config).await });
+        runtime.block_on(until_signalled(client, interval, || {
+            Python::attach(|py| py.check_signals())
+        }))
+    })
+}
+
+/// How long run() waits between signal checks, or None where it makes none: off the main thread,
+/// where Python handles no signals and attaching panics once the interpreter is finalized (a
+/// daemon thread at exit).
+fn signal_check_interval(on_main_thread: bool) -> Option<Duration> {
+    on_main_thread.then_some(SIGNAL_CHECK_INTERVAL)
+}
+
+/// Whether this is the thread Python handles signals on (claims: main_thread_is_the_signal_thread,
+/// main_thread_before_3_13, in tests/claims/test_claim_signal_check.py).
+fn is_main_thread(py: Python<'_>) -> PyResult<bool> {
+    let threading = py.import("threading")?;
+    let main = threading.call_method0("main_thread")?;
+    Ok(main.is(&threading.call_method0("current_thread")?))
+}
+
+/// Waits for `task`, calling `check` every `interval` (the first call one interval in) on the
+/// calling thread. When `check` fails, aborts `task`, waits until its future has been dropped
+/// (for the client: its connection closed, its JoinSet of forwarders dropped, which aborts them
+/// without waiting), and returns the failure.
+async fn until_signalled<E>(
+    mut task: JoinHandle<()>,
+    interval: Duration,
+    mut check: impl FnMut() -> Result<(), E>,
+) -> Result<(), E> {
+    let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
+    ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            joined = &mut task => {
+                if let Err(e) = joined
+                    && e.is_panic()
+                {
+                    std::panic::resume_unwind(e.into_panic());
+                }
+                return Ok(());
+            }
+            _ = ticks.tick() => {
+                if let Err(e) = check() {
+                    task.abort();
+                    let _ = task.await;
+                    return Err(e);
+                }
+            }
+        }
+    }
 }
 
 /// Run a single connection attempt. Returns a Python awaitable.
