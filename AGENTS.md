@@ -6,7 +6,8 @@ The project ships a standalone server binary, a standalone client binary, and th
 
 ## Commands
 
-- `just check`: `cargo check`, the legacy claims check (`vending-machine check`) and `just ratchet` (the nmax assumption ratchets, Rust, Python, TypeScript and Ruby; the Rust one builds the pinned `nmax` CLI into `target/nmax-cli/` on first use; the TypeScript one needs Node 24 or later). CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
+- `just check`: `cargo check`, the legacy claims check (`vending-machine check`) and `just ratchet` (the nmax assumption ratchets, Rust, Python, TypeScript and Ruby; the Rust one builds the pinned `nmax` CLI into `target/nmax-cli/` on first use; the TypeScript one needs Node 24 or later, `npm ci` in `bindings/node`, and builds the addon first) and `just test-scripts` (the tests of `scripts/ci_paths.py`). CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
+- CI runs only the suites a change affects: `scripts/ci_paths.py` maps the changed paths to suite groups (its docstring lists them; docs, `spec/` and agent instructions run none; `crates/`, shared inputs and unmapped paths run all). `ci-ok` is the one check that sums up the run. A new path that needs its own suite gets a rule there, with a test in `scripts/ci_paths_tests.py`.
 - `just test` (Rust); `just test-all` (Rust, Python, Node).
 - Python's nmax dev dependency installs only where nmax 0.6.0 has wheels (macOS arm64, manylinux x86_64 and aarch64; no sdist), so `uv sync --group dev` in `bindings/python` fails on Intel macOS and musl Linux (Windows leaves it out by marker).
 - Ruby, using the Ruby pinned in `mise.toml`: `just test` in `bindings/ruby` (compiles the extension first), `adapters/ruby/rack` and `adapters/ruby/rails`.
