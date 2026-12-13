@@ -8,7 +8,11 @@
 #           and held for the run, not at port 1: a non-root bind of 127.0.0.1:1 is refused
 #           (EACCES), and a listen on 0.0.0.0:1 from an unlisted Python could raise the macOS
 #           firewall's prompt. That the error is a RuntimeError is the binding's own choice,
-#           outside the claim: the body checks it outside `t.asserting()`, as own code.
+#           outside the claim: the body checks it outside `t.asserting()`, as own code. The
+#           refusal is observed as the C library's "Connection refused" message, carried through
+#           Rust's io::Error, tokio-tungstenite's error and outpunch-client's "could not connect:
+#           {e}", so a dependency that stops passing the inner text on turns this red without
+#           the OS changing.
 # Relied on by: the binding's unreachable-server path: this claim replaces
 #           tests/integration/test_run.py's test_run_connection_fails_when_server_unreachable,
 #           which asserted only `pytest.raises(RuntimeError)`.
@@ -126,7 +130,11 @@ def listening_port() -> Iterator[str]:
         "Linux and macOS loopback (real tier recorded on macOS arm64), through the binding's "
         "run_connection awaited in a running event loop; the wrong world (a listener) runs at an "
         "ephemeral loopback port, not port 1, because a non-root bind of 127.0.0.1:1 is refused "
-        "and a listen on 0.0.0.0:1 from an unlisted Python could raise the macOS firewall's prompt"
+        "and a listen on 0.0.0.0:1 from an unlisted Python could raise the macOS firewall's prompt; "
+        "the refusal is observed as the C library's \"Connection refused\" message, carried "
+        "through Rust's io::Error, tokio-tungstenite's error and outpunch-client's \"could not "
+        "connect: {e}\", so a dependency that stops passing the inner text on turns this red "
+        "without the OS changing"
     ),
     version="any",
     control=None,
