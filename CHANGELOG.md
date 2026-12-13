@@ -58,6 +58,10 @@
   stop the client. They now release it while they run: other threads run alongside the client
   (outpunch's log thread included); an interrupt that raises ends the connection; one that raises
   nothing (`Thread#wakeup`, the VM timer) leaves it open.
+- **Python: `asyncio.run(run_connection(config))` works.** `run_connection` returned an asyncio
+  future that had to be created inside a running loop, so `asyncio.run` failed with
+  `RuntimeError: no running event loop` (the type stub said it returned a coroutine). It is now a
+  coroutine function; `await run_connection(config)` works as before.
 - **Ruby: the source gem builds on Ruby 3.2 compiled in C23 mode** (for example GCC 15's default, as on
   ubuntu-26.04), whose headers bindgen could not parse (`unknown type name 'bool'`).
 
