@@ -1,4 +1,4 @@
-// Rust-side tests are minimal — the real tests are in JS (tests/spike.test.ts).
+// Rust-side tests are minimal — the real tests are in JS (tests/integration/spike.test.ts).
 // These just verify the type conversions compile correctly.
 
 #[test]
