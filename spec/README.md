@@ -179,7 +179,7 @@ waiting, and a cancelled `Mutex::lock` does not block later lockers. When each g
 [docs/research/2026-12-06-claim-audit.md](../docs/research/2026-12-06-claim-audit.md#what-happens-next).
 
 The adapter fixes rely on two more, verified the same way: `ws.send`'s callback fires only once the frame
-is written (`bindings/node/tests/vendor/ws.test.ts`), and Ruby's `write_nonblock` / `wait_writable`
+is written (`bindings/node/tests/claims/ws.test.ts`), and Ruby's `write_nonblock` / `wait_writable`
 report a full socket and time out (`adapters/ruby/rack/spec/vendor/ruby_io_spec.rb`).
 
 Some of the Ruby C API semantics in `RubyGvl.tla`'s header are verified too, by

@@ -1,7 +1,7 @@
 import { test, expect, afterEach } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import { WebSocket } from 'ws';
-import { createOutpunchMiddleware } from '../js/server.js';
+import { createOutpunchMiddleware } from '../../js/server.js';
 
 let httpServer: Server | null = null;
 
