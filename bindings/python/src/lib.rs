@@ -90,25 +90,45 @@ impl ClientConfig {
 
 /// Run the tunnel client forever, reconnecting on failure.
 /// This is a blocking call that releases the GIL. Called on the main thread, it raises
-/// whatever a signal handler raises (KeyboardInterrupt on Ctrl-C), after closing the tunnel.
+/// whatever a signal handler raises (KeyboardInterrupt on Ctrl-C), once the tunnel's
+/// connection is closed; in-flight forwarded requests are aborted.
 #[pyfunction]
 fn run(py: Python<'_>, config: &ClientConfig) -> PyResult<()> {
     let rust_config = config.to_rust();
+    let interval = signal_check_interval(is_main_thread(py)?);
     py.detach(|| {
         let runtime = pyo3_async_runtimes::tokio::get_runtime();
-        // The client runs on the runtime's workers, so a wait for the GIL in the check below
-        // never stalls it. The check runs on this thread, block_on's: Python handles signals
-        // only on the main thread.
+        let Some(interval) = interval else {
+            runtime.block_on(outpunch_client::run(&rust_config));
+            return Ok(());
+        };
+        // The client runs on the runtime's worker threads (its runtime is multi-threaded), so a
+        // wait for the GIL in the check below only delays the check. The check runs on this
+        // thread, block_on's: Python handles signals only on the main thread.
         let client = runtime.spawn(async move { outpunch_client::run(&rust_config).await });
-        runtime.block_on(until_signalled(client, SIGNAL_CHECK_INTERVAL, || {
+        runtime.block_on(until_signalled(client, interval, || {
             Python::attach(|py| py.check_signals())
         }))
     })
 }
 
+/// How long run() waits between signal checks, or None where it makes none: off the main thread,
+/// where Python handles no signals and attaching panics once the interpreter is finalizing (a
+/// daemon thread at exit).
+fn signal_check_interval(on_main_thread: bool) -> Option<Duration> {
+    on_main_thread.then_some(SIGNAL_CHECK_INTERVAL)
+}
+
+fn is_main_thread(py: Python<'_>) -> PyResult<bool> {
+    let threading = py.import("threading")?;
+    let main = threading.call_method0("main_thread")?;
+    Ok(main.is(&threading.call_method0("current_thread")?))
+}
+
 /// Waits for `task`, calling `check` every `interval` (the first call one interval in) on the
-/// calling thread. When `check` fails, aborts `task`, waits until its future has been dropped,
-/// and returns the failure.
+/// calling thread. When `check` fails, aborts `task`, waits until its future has been dropped
+/// (for the client: its connection closed, its JoinSet of forwarders dropped, which aborts them
+/// without waiting), and returns the failure.
 async fn until_signalled<E>(
     mut task: JoinHandle<()>,
     interval: Duration,

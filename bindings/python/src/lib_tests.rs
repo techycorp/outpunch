@@ -130,3 +130,9 @@ async fn until_signalled_makes_its_first_check_one_interval_in() {
     assert_eq!(tokio::time::timeout(BOUND, waiting).await, Ok(Ok(())));
     assert_eq!(checks.load(std::sync::atomic::Ordering::SeqCst), 0);
 }
+
+#[test]
+fn signal_check_interval_must_check_on_the_main_thread_only() {
+    assert_eq!(signal_check_interval(true), Some(SIGNAL_CHECK_INTERVAL));
+    assert_eq!(signal_check_interval(false), None);
+}
