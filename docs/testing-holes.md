@@ -36,3 +36,13 @@ Only the first capture in a process can be hit; later captures install nothing.
 Closing the window fully needs an installer that runs before `main` (e.g. the `ctor` crate, a new
 dev dependency, not added). No deterministic test can force the pause, so this is recorded as
 unverified rather than tested.
+
+## Concurrent Copies of the Axum Slow-Reader Tests
+
+`crates/outpunch-axum/src/lib_tests.rs`
+
+The outpunch-axum slow-reader tests open about 700 loopback connections and push tens of MB per run.
+Several copies of the suite running at once on one macOS machine run out of local ports
+(EADDRNOTAVAIL, os error 49) or kernel buffer memory (ENOBUFS, 55), and the uploads fail (34/60 runs
+with six concurrent copies; 0/20 with one copy under heavy CPU load, 2026-12-13). Run one copy at a
+time; this is a machine limit, not a defect.

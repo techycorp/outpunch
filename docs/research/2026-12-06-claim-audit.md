@@ -279,3 +279,48 @@ nmax's pilot replays C06 on an outpunch branch that is never merged. That shows 
   - `#[doc(hidden)]` needs neither: one attribute, and CI keeps compiling the tests.
 - Cost: the function can be called from outside the crate and returns a type from rustls. By convention, `#[doc(hidden)]` items are outside the semver promise. Its doc comment says it is for claim tests only.
 - Only claim tests that need to see inside the TLS handshake use it: C06's negotiated version, and C07/C08 if they check which side sends the alert. They build their own connection on it, for example with tokio-rustls. The other TLS claims keep going through `run_connection`, the production path.
+
+## Status (2026-12-13)
+
+Added after the record above, which stays as written. [ADR 0002](../decisions/0002-claims-on-nmax-and-the-test-layout.md)
+moved every claim that needs no network onto nmax 0.6.0, Ruby included (techycorp-nmax), so the
+schedule in "What happens next" no longer holds for those claims.
+
+**Moved to nmax**, each with a red run per wrong world (in the commit messages):
+- Rust ([#12](https://github.com/techycorp/outpunch/pull/12)): tokio C12, C13 (C19 merged into
+  it), C14, C15 (C18 and C22 merged into it), C16, C17, C20, C21, in
+  `crates/outpunch/tests/claims/claim_tokio.rs`; axum C34 and tokio-tungstenite C35, in
+  `crates/outpunch-axum/tests/claims/claim_axum.rs`.
+- TypeScript ([#11](https://github.com/techycorp/outpunch/pull/11)): ws C29 and C30, in
+  `bindings/node/tests/claims/`.
+- Ruby ([#13](https://github.com/techycorp/outpunch/pull/13)): Puma C10 and C11, socket IO C31
+  and C32, websocket-driver C33, in `adapters/ruby/rack/spec/claims/`; the GVL C API C23 to C26 and
+  fork C27 and C28, in `bindings/ruby/spec/claims/`, with `run_connection_claim_spec.rb`, the
+  loopback counterpart of PY12.
+- Python ([#10](https://github.com/techycorp/outpunch/pull/10)): PY12 (`127.0.0.1:1` refused), in
+  `bindings/python/tests/claims/test_claim_run_connection.py`. The binding's GIL, signal and
+  `future_into_py` claims are new since the audit
+  ([#14](https://github.com/techycorp/outpunch/pull/14),
+  [#16](https://github.com/techycorp/outpunch/pull/16)).
+
+**Flawed tests fixed:**
+- C14: the receiver is parked in a task's await before the sender drops (#12).
+- C21: both cases, the waiter dropped while the lock is held and the release/cancel race (#12).
+- C23: a case with an exception pending at entry (#13).
+- C25: the probe records that the call returned before `rb_thread_check_ints` raised (#13).
+- C10: READ and SOCKET clauses, so a socket that only takes writes fails (#13).
+- C11: the app keeps the socket open until `rack.response_finished`, so a Puma write would be seen
+  (#13).
+
+**Redesigned:**
+- C29 runs on a Duplex the test controls, through ws's `handleUpgrade`; its TCP half is a source
+  claim (Node's `net` docs) plus an assumption that the kernel stops taking writes from a peer that
+  doesn't read (#11).
+- C32 runs on a UNIX socket pair, where a refused write stays unwritable; its TCP use is an
+  assumption it depends on (#13).
+
+**What remains:** the network group, still in `vendor-claims.toml` under `vending-machine check`:
+rustls against badssl.com (C01, C03 to C09; C03, C04 and C05 tested, the rest assumptions),
+Heroku (C36 an assumption, C37 observed), ruby-builder (C38, C39, assumptions) and rb-sys-dock
+(C40, observed). Their rewrites in "What happens next" are still to do, now as part of moving the
+group onto nmax ([docs/future.md](../future.md#claim-cleanup)).
