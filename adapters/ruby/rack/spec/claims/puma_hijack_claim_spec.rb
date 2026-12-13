@@ -326,7 +326,7 @@ module PumaHijackClaims
   #           open until rack.response_finished, which Puma runs after it would have written a response
   # Relied on by: Outpunch::Rack::Middleware, which returns [200, {}, []] while Connection owns the
   #           socket; a byte from Puma would corrupt the WebSocket stream
-  # Fails if: NOTHING_EXTRA, the server writes its own response after the app returns
+  # Fails if: the server writes its own response after the app returns
   #           (writes_its_response: a status line and headers after the app's bytes)
   # Control:  none; before the clause, the app's own bytes must reach the client, so a setup where
   #           nothing reaches it can't pass; the unreachable stand-in refuses the connection

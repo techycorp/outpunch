@@ -67,7 +67,8 @@ module RubyIoClaims
 
     # A UNIX socket pair whose peer never reads: once a write refuses, nothing frees room until the
     # peer reads, so the socket stays unwritable (on loopback TCP, macOS moved data on to the peer
-    # and made the socket writable again after the first refusal in 284 of 300 runs, 2026-12-13).
+    # and made the socket writable again after the first refusal in 284 of 300 runs, 2026-12-13;
+    # seen on macOS loopback only, Linux not tried).
     def waited
       socket, peer = UNIXSocket.pair
       at_once = socket.wait_writable(LIMIT)
@@ -152,8 +153,8 @@ module RubyIoClaims
              "wait_writable_returns_nil_after_its_timeout runs on a UNIX socket pair, because on loopback TCP macOS " \
              "made the socket writable again after the first refusal in 284 of 300 runs (exploratory run, Ruby " \
              "3.3.5, macOS arm64, 2026-12-13), so 'stays unwritable' couldn't be set up deterministically. Formed " \
-             "from reading Ruby 3.3.5's thread.c: rb_thread_wait_for_single_fd polls the descriptor (ppoll) with " \
-             "no regard to its socket type, and re-polls after a timeout until its monotonic clock is past the end"
+             "from reading Ruby 3.3.5's source: the wait polls the descriptor with no regard to its socket type, " \
+             "and waits again after a timeout until its monotonic clock is past the end. https://github.com/ruby/ruby/blob/v3_3_5/thread.c: on Linux and FreeBSD (USE_POLL, :240-245) rb_thread_wait_for_single_fd (:4326) ppolls in a loop while wait_retryable (:4367); on macOS it is the select path (:4466, select_single :4419, rb_thread_fd_select, do_select :4228) looping while wait_retryable (:4260). wait_retryable (:4177) waits again after a timeout until hrtime_update_expire (:1278) sees the monotonic clock (getclockofday, :1238) past the end"
   )
 
   TIMED_OUT = Waited.new(writable_at_once: true, filled: true, returned: true, result: nil, elapsed: TIMEOUT + 0.001)
@@ -171,17 +172,23 @@ module RubyIoClaims
   # Claim:    wait_writable with a timeout, on a socket that stays unwritable, returns; it returns nil;
   #           and not before the timeout has passed
   # Scope:    the running Ruby on a UNIX socket pair (macOS in the real tier), timeout 0.3 s, measured
-  #           on the monotonic clock around the call; not TCP: on loopback TCP the socket doesn't stay
-  #           unwritable after the first refusal (see RealIO#waited). How long past the timeout it
-  #           returns is not claimed; that TCP behaves alike is the assumption TCP_WAITS_ALIKE.
+  #           on the monotonic clock around the call; not TCP: on macOS loopback TCP the socket didn't
+  #           stay unwritable after the first refusal (see RealIO#waited; Linux not tried). How long
+  #           past the timeout it returns is not claimed; that TCP behaves alike is the assumption
+  #           TCP_WAITS_ALIKE.
   # Relied on by: Connection#write_within, which closes the connection (stop_stalled) when
   #           wait_writable(remaining) is falsy, and so needs it to return, falsy, once the time runs out
   # Fails if: RETURNS, it never returns (never_returns: the call is still waiting after TIMEOUT +
   #           LIMIT s); NIL, it returns the IO at the timeout (returns_the_io); NOT_EARLY, it returns
   #           nil 40 ms early (returns_early)
-  # NOT_EARLY can't flake: Ruby 3.3.5's rb_thread_wait_for_single_fd (thread.c) polls again after a
-  #           timeout until its monotonic clock is past the call's end (wait_retryable,
-  #           hrtime_update_expire), and the spec's clock starts before that call's.
+  # NOT_EARLY can't flake: Ruby 3.3.5 waits again after a timeout until its monotonic clock is past
+  #           the call's end, and the spec's clock starts before that call's. Both paths do it
+  #           (https://github.com/ruby/ruby/blob/v3_3_5/thread.c): Linux and FreeBSD (USE_POLL,
+  #           :240-245) ppoll in rb_thread_wait_for_single_fd (:4326), looping while wait_retryable
+  #           (:4367); macOS selects, through rb_thread_wait_for_single_fd (:4466), select_single
+  #           (:4419), rb_thread_fd_select and do_select (:4228), looping while wait_retryable
+  #           (:4260). wait_retryable (:4177) waits again until hrtime_update_expire (:1278) sees
+  #           CLOCK_MONOTONIC (getclockofday, :1238) past the end.
   # Control:  none; before the clauses, wait_writable on the fresh socket must return it, and a write
   #           must have refused; the unreachable stand-in is a process allowed no sockets
   Nmax.claim(IO_, :wait_writable_returns_nil_after_its_timeout,
@@ -191,7 +198,8 @@ module RubyIoClaims
                NOT_EARLY: "and not before the timeout has passed"
              },
              scope: "the running Ruby on a UNIX socket pair (macOS in the real tier), timeout 0.3 s on the monotonic " \
-                    "clock; not TCP, where the socket doesn't stay unwritable after the first refusal; how long past " \
+                    "clock; not TCP, where on macOS loopback the socket didn't stay unwritable after the first refusal; " \
+                    "how long past " \
                     "the timeout it returns is not claimed",
              version: VERSION, needs: { NIL: [:RETURNS], NOT_EARLY: [:RETURNS] }, depends_on: [TCP_WAITS_ALIKE],
              control: :none,

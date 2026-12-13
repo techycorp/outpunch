@@ -9,7 +9,7 @@ The project ships a standalone server binary, a standalone client binary, and th
 - `just check`: `cargo check` plus the claims checks (`vending-machine check` on the legacy manifest, and `just ratchet`, each language's nmax assumption ratchet). CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
 - `just test` (Rust); `just test-all` (Rust, Python, Node).
 - Ruby, using the Ruby pinned in `mise.toml`: `just test` in `bindings/ruby` (compiles the extension first), `adapters/ruby/rack` and `adapters/ruby/rails`.
-- `just test-vendor`: the real-tier claim tests (local only; the TLS and Heroku ones need network, and `just check` needs `vending-machine` installed).
+- `just test-vendor`: the Rust and Node real-tier claim tests not yet on nmax (local only; the TLS and Heroku ones need network, and `just check` needs `vending-machine` installed). Ruby's run under `just real`.
 - `just real`: the real tier, each claim against its real subject (local only, never in CI). The Ruby claims run here; the Rust and Node ones still run under `just test-vendor`.
 - `just license-check`: builds or packs every published package and checks it ships the root `LICENSE` (CI's `license-shipped` job).
 - `just clean`: wipes all build output (Rust targets, TLC runs, built extensions, gems, JS output); keeps `.venv` and `node_modules`.

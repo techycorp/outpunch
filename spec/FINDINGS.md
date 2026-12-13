@@ -285,7 +285,7 @@ default) closes the connection, so the service is unregistered, its queue is fre
 fast with 502 until the client reconnects. A client that cannot take one message within a caller's whole
 time budget is not serving anyone.
 - axum: `tokio::time::timeout` around `ws_sink.send`.
-- Rack/Rails: `Connection#write` uses `write_nonblock` and `wait_writable` with a deadline (vendor specs
+- Rack/Rails: `Connection#write` uses `write_nonblock` and `wait_writable` with a deadline (claim specs
   in `adapters/ruby/rack/spec/claims/ruby_io_claim_spec.rb`; `IO#timeout=` needs Ruby 3.2, the gems support 3.1).
 - Node: a timer per frame, cleared by `ws.send`'s callback; on expiry the connection is closed and the
   socket terminated.
