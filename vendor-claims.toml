@@ -121,7 +121,7 @@ unverified = "assumption, relied on by gvl.rs and RubyGvl.tla (A1), which also n
 
 [[fake.claim]]
 behaviour = "a thread that holds the GVL while another thread waits for it gets an interrupt pending from the VM timer"
-verified_by = "bindings/ruby/spec/vendor/ruby_gvl_spec.rb::leaves a timer interrupt pending on a thread that holds the GVL while another waits"
+verified_by = "bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb::leaves a timer interrupt pending on a thread that holds the GVL while another waits"
 
 [[fake.claim]]
 behaviour = "Thread#raise on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function, lets the function return, and the exception is raised by rb_thread_check_ints"
@@ -129,7 +129,7 @@ unverified = "no rewrite scheduled (it needed nmax's Ruby wrapper, deferred inde
 
 [[fake.claim]]
 behaviour = "Thread#wakeup on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function, and rb_thread_check_ints then raises nothing"
-verified_by = "bindings/ruby/spec/vendor/ruby_gvl_spec.rb::calls the unblocking function on Thread#wakeup and raises nothing"
+verified_by = "bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb::calls the unblocking function on Thread#wakeup and raises nothing"
 
 # Not a fake: production code that relies on a vendor behaviour (the fork hook that gives a forked
 # child a fresh log queue and drain thread).
@@ -139,11 +139,11 @@ vendor = "ruby"
 
 [[fake.claim]]
 behaviour = "Kernel#fork calls Process._fork, which returns 0 in the child and the child's pid in the parent"
-verified_by = "bindings/ruby/spec/vendor/ruby_fork_spec.rb::calls Process._fork from Kernel#fork in both parent and child"
+verified_by = "bindings/ruby/spec/claims/ruby_fork_claim_spec.rb::calls Process._fork from Kernel#fork in both parent and child"
 
 [[fake.claim]]
 behaviour = "Process.fork calls Process._fork the same way"
-verified_by = "bindings/ruby/spec/vendor/ruby_fork_spec.rb::calls Process._fork from Process.fork in both parent and child"
+verified_by = "bindings/ruby/spec/claims/ruby_fork_claim_spec.rb::calls Process._fork from Process.fork in both parent and child"
 
 # Not a fake: production code that relies on a vendor behaviour (no model covers the Node adapter).
 [[fake]]
@@ -165,15 +165,15 @@ vendor = "ruby"
 
 [[fake.claim]]
 behaviour = "write_nonblock with exception: false returns :wait_writable once a socket's buffers are full because the peer is not reading"
-verified_by = "adapters/ruby/rack/spec/vendor/ruby_io_spec.rb::returns :wait_writable from write_nonblock when the peer stops reading"
+verified_by = "adapters/ruby/rack/spec/claims/ruby_io_claim_spec.rb::returns :wait_writable from write_nonblock when the peer stops reading"
 
 [[fake.claim]]
 behaviour = "wait_writable with a timeout returns nil after about that long when the socket stays unwritable"
-verified_by = "adapters/ruby/rack/spec/vendor/ruby_io_spec.rb::returns nil from wait_writable after its timeout when the socket stays full"
+verified_by = "adapters/ruby/rack/spec/claims/ruby_io_claim_spec.rb::returns nil from wait_writable after its timeout when the socket stays full"
 
 [[fake.claim]]
 behaviour = "a server-side websocket-driver emits :ping for a client ping and writes a pong frame with the same payload"
-verified_by = "adapters/ruby/rack/spec/vendor/websocket_driver_spec.rb::emits :ping for a client ping and answers it with a pong"
+verified_by = "adapters/ruby/rack/spec/claims/websocket_driver_claim_spec.rb::emits :ping for a client ping and answers it with a pong"
 
 # Not a fake: production code that relies on a vendor behaviour (the heartbeat, R30 and R31).
 [[fake]]

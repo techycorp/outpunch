@@ -1,4 +1,4 @@
-/* Probe for spec/vendor/ruby_gvl_spec.rb: calls Ruby's C API directly, so the vendor specs
+/* Probe for spec/claims/ruby_gvl_claim_spec.rb: calls Ruby's C API directly, so the vendor specs
  * observe Ruby itself, not the outpunch binding. Built into a temporary directory by the spec. */
 #include <ruby.h>
 #include <ruby/thread.h>

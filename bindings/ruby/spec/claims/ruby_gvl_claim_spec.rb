@@ -5,7 +5,7 @@ require "rbconfig"
 require "tmpdir"
 
 # Facts about Ruby's C API for calls made without the GVL, observed on the running Ruby through a
-# small C probe (spec/vendor/support/gvl_probe.c), not through the outpunch binding. They are not
+# small C probe (spec/claims/support/gvl_probe.c), not through the outpunch binding. They are not
 # tests of our code: when one fails, Ruby changed or we misunderstood it. Run with
 # `just test-vendor`; needs a C compiler.
 #

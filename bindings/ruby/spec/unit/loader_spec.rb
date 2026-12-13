@@ -6,8 +6,8 @@ require "rbconfig"
 require "tmpdir"
 
 RSpec.describe "lib/outpunch.rb" do
-  loader = File.expand_path("../lib/outpunch.rb", __dir__)
-  logging = File.expand_path("../lib/outpunch/logging.rb", __dir__)
+  loader = File.expand_path("../../lib/outpunch.rb", __dir__)
+  logging = File.expand_path("../../lib/outpunch/logging.rb", __dir__)
   ruby_minor = RUBY_VERSION[/\A\d+\.\d+/]
 
   def write(path, content)

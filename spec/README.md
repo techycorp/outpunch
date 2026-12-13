@@ -180,11 +180,11 @@ waiting, and a cancelled `Mutex::lock` does not block later lockers. When each g
 
 The adapter fixes rely on two more, verified the same way: `ws.send`'s callback fires only once the frame
 is written (`bindings/node/tests/vendor/ws.test.ts`), and Ruby's `write_nonblock` / `wait_writable`
-report a full socket and time out (`adapters/ruby/rack/spec/vendor/ruby_io_spec.rb`).
+report a full socket and time out (`adapters/ruby/rack/spec/claims/ruby_io_claim_spec.rb`).
 
 Some of the Ruby C API semantics in `RubyGvl.tla`'s header are verified too, by
-`bindings/ruby/spec/vendor/ruby_gvl_spec.rb` against the running Ruby, through a small C probe that calls
-the C API directly (`spec/vendor/support/gvl_probe.c`): the VM timer leaves an interrupt pending while
+`bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb` against the running Ruby, through a small C probe that calls
+the C API directly (`spec/claims/support/gvl_probe.c`): the VM timer leaves an interrupt pending while
 another thread waits for the GVL; `Thread#wakeup` calls the unblocking function, and `rb_thread_check_ints`
 then raises nothing. Assumed, not tested (`docs/research/2026-12-06-claim-audit.md`):
 that a pending interrupt makes `rb_thread_call_without_gvl2` skip its function and return rather than raise

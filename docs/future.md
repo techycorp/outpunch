@@ -114,7 +114,7 @@ they needed nmax's Ruby wrapper, which is deferred indefinitely (2026-12-08). Wh
 
 ## Vendor Spec for Thread#kill
 
-`bindings/ruby/spec/vendor/ruby_gvl_spec.rb` verifies how `Thread#wakeup` interacts with
+`bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb` verifies how `Thread#wakeup` interacts with
 `rb_thread_call_without_gvl2`, but not `Thread#kill`. `Thread#raise` is assumed (C25, no rewrite scheduled; see the
 [claim cleanup](#claim-cleanup)). `spec/RubyGvl.tla` assumes kill behaves like raise
 (the unblocking function is called and `rb_thread_check_ints` stops the call). The binding's own specs
@@ -127,7 +127,7 @@ binding failure rather than a named vendor fact. Add a probe case and a claim in
 `spec/RubyGvl.tla` models the server-side calls, which retry a cancelled operation. The client
 (`block_on_without_gvl` in `bindings/ruby/ext/outpunch/src/lib.rs`) instead resumes one long-lived
 future after an interrupt that raises nothing, and drops it on one that raises. Its specs
-(`bindings/ruby/spec/gvl_spec.rb`) check both, plus that other threads run; a model would add the
+(`bindings/ruby/spec/integration/gvl_spec.rb`) check both, plus that other threads run; a model would add the
 interleavings the specs can't reach.
 
 ## Formal Model Checks in CI
