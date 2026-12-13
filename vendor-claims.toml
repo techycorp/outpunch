@@ -118,14 +118,6 @@ path = "adapters/ruby/rack/lib/outpunch/rack/connection.rb"
 vendor = "ruby"
 
 [[fake.claim]]
-behaviour = "write_nonblock with exception: false returns :wait_writable once a socket's buffers are full because the peer is not reading"
-verified_by = "adapters/ruby/rack/spec/claims/ruby_io_claim_spec.rb::returns :wait_writable from write_nonblock when the peer stops reading"
-
-[[fake.claim]]
-behaviour = "wait_writable with a timeout returns nil after about that long when the socket stays unwritable"
-verified_by = "adapters/ruby/rack/spec/claims/ruby_io_claim_spec.rb::returns nil from wait_writable after its timeout when the socket stays full"
-
-[[fake.claim]]
 behaviour = "a server-side websocket-driver emits :ping for a client ping and writes a pong frame with the same payload"
 verified_by = "adapters/ruby/rack/spec/claims/websocket_driver_claim_spec.rb::emits :ping for a client ping and answers it with a pong"
 
