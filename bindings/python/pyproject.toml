@@ -34,3 +34,5 @@ dev = [
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+# tests/support: the local WebSocket server, the blocking child and its driver.
+pythonpath = ["tests"]
