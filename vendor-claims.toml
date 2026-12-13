@@ -145,19 +145,6 @@ verified_by = "bindings/ruby/spec/vendor/ruby_fork_spec.rb::calls Process._fork 
 behaviour = "Process.fork calls Process._fork the same way"
 verified_by = "bindings/ruby/spec/vendor/ruby_fork_spec.rb::calls Process._fork from Process.fork in both parent and child"
 
-# Not a fake: production code that relies on a vendor behaviour (no model covers the Node adapter).
-[[fake]]
-path = "bindings/node/js/server.ts"
-vendor = "ws"
-
-[[fake.claim]]
-behaviour = "ws.send calls its callback only once the frame has been written to the socket, so it is held back while the peer is not reading"
-verified_by = "bindings/node/tests/claims/ws.test.ts::ws send callback must wait while the peer is not reading"
-
-[[fake.claim]]
-behaviour = "a ws server emits 'ping' for each client ping and answers it with a pong carrying the same payload"
-verified_by = "bindings/node/tests/claims/ws.test.ts::ws server must emit ping events and answer pings with pongs"
-
 # Not a fake: production code that relies on a vendor behaviour.
 [[fake]]
 path = "adapters/ruby/rack/lib/outpunch/rack/connection.rb"

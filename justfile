@@ -17,8 +17,16 @@ test-axum:
 test-client:
 	cargo test -p outpunch-client
 
-check: vendor-claims
+check: vendor-claims ratchet
 	cargo check
+
+# The assumption ratchet, one line per language: each nmax-assumptions count file must match the assumptions declared
+ratchet:
+	cd bindings/node && npx nmax-ratchet
+
+# The real tier, one line per language: each claim run against its real subject (local only, never in CI)
+real:
+	cd bindings/node && npx nmax-real-guard -- --project real
 
 vendor-claims:
 	@command -v vending-machine >/dev/null || { echo "vending-machine not installed: clone techycorp/vending-machine and run just install" >&2; exit 1; }
@@ -47,7 +55,6 @@ test-vendor:
 	cargo test -p outpunch-axum --test vendor_axum -- --ignored
 	cd bindings/ruby && mise exec -- bundle exec rake compile && mise exec -- bundle exec rspec --tag vendor
 	cd adapters/ruby/rack && mise exec -- bundle exec rspec --tag vendor
-	cd bindings/node && npx vitest run --config vitest.vendor.config.ts
 
 fmt:
 	cargo fmt

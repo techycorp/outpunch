@@ -36,7 +36,7 @@
     "build": "napi build --release",
     "build-debug": "napi build",
     "build:js": "tsc",
-    "test": "vitest run"
+    "test": "vitest run --project fast"
   },
   "devDependencies": {
     "@napi-rs/cli": "^3.5.1",

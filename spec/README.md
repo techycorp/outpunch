@@ -178,9 +178,11 @@ unfinished tasks, a panicking task runs its destructors and leaves the runtime r
 waiting, and a cancelled `Mutex::lock` does not block later lockers. When each gets its rewrite:
 [docs/research/2026-12-06-claim-audit.md](../docs/research/2026-12-06-claim-audit.md#what-happens-next).
 
-The adapter fixes rely on two more, verified the same way: `ws.send`'s callback fires only once the frame
-is written (`bindings/node/tests/claims/ws.test.ts`), and Ruby's `write_nonblock` / `wait_writable`
-report a full socket and time out (`adapters/ruby/rack/spec/vendor/ruby_io_spec.rb`).
+The adapter fixes rely on two more: `ws.send`'s callback fires only once the socket's write of the frame
+completes (an nmax claim, `bindings/node/tests/claims/ws-send-callback.claim.test.ts`, which also holds the
+source claim that a `net.Socket` write calls back once written out and the assumption that the kernel holds
+writes to a peer that stops reading), and Ruby's `write_nonblock` / `wait_writable` report a full socket and
+time out (`adapters/ruby/rack/spec/vendor/ruby_io_spec.rb`).
 
 Some of the Ruby C API semantics in `RubyGvl.tla`'s header are verified too, by
 `bindings/ruby/spec/vendor/ruby_gvl_spec.rb` against the running Ruby, through a small C probe that calls

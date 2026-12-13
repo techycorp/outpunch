@@ -6,10 +6,13 @@ The project ships a standalone server binary, a standalone client binary, and th
 
 ## Commands
 
-- `just check`: `cargo check` plus the claims check. CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
+- `just check`: `cargo check`, the legacy claims check (`vending-machine check`) and `just ratchet`. CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
 - `just test` (Rust); `just test-all` (Rust, Python, Node).
 - Ruby, using the Ruby pinned in `mise.toml`: `just test` in `bindings/ruby` (compiles the extension first), `adapters/ruby/rack` and `adapters/ruby/rails`.
 - `just test-vendor`: the real-tier claim tests (local only; the TLS and Heroku ones need network, and `just check` needs `vending-machine` installed).
+- `just ratchet`: nmax's assumption ratchet per language; each `nmax-assumptions` count file must match the assumptions declared (TypeScript: `bindings/node`).
+- `just real`: nmax's real tier per language, each claim against its real subject under nmax's real-tier guard (local only, never in CI; TypeScript: `bindings/node/tests/claims`, needs Node 24 or later; its source claim fetches one nodejs.org page).
+- Node: `npx vitest run --project fast` in `bindings/node` (the claim files are left out below Node 24 and on Windows); `--project real` is the real tier, run through `just real`.
 - `just license-check`: builds or packs every published package and checks it ships the root `LICENSE` (CI's `license-shipped` job).
 - `just clean`: wipes all build output (Rust targets, TLC runs, built extensions, gems, JS output); keeps `.venv` and `node_modules`.
 - `just tla-all`, `just tla-mutants`, `just tla-traces`: the TLA+ checks ([spec/README.md](spec/README.md)).
