@@ -113,12 +113,14 @@ fn run(py: Python<'_>, config: &ClientConfig) -> PyResult<()> {
 }
 
 /// How long run() waits between signal checks, or None where it makes none: off the main thread,
-/// where Python handles no signals and attaching panics once the interpreter is finalizing (a
+/// where Python handles no signals and attaching panics once the interpreter is finalized (a
 /// daemon thread at exit).
 fn signal_check_interval(on_main_thread: bool) -> Option<Duration> {
     on_main_thread.then_some(SIGNAL_CHECK_INTERVAL)
 }
 
+/// Whether this is the thread Python handles signals on (claims: main_thread_is_the_signal_thread,
+/// main_thread_before_3_13, in tests/claims/test_claim_signal_check.py).
 fn is_main_thread(py: Python<'_>) -> PyResult<bool> {
     let threading = py.import("threading")?;
     let main = threading.call_method0("main_thread")?;
