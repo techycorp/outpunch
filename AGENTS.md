@@ -6,11 +6,13 @@ The project ships a standalone server binary, a standalone client binary, and th
 
 ## Commands
 
-- `just check`: `cargo check`, the legacy claims check and `just ratchet` (the nmax assumption ratchets; the Rust one builds the pinned `nmax` CLI into `target/nmax-cli/` on first use; the TypeScript one, `bindings/node`, needs Node 24 or later). CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
+- `just check`: `cargo check`, the legacy claims check (`vending-machine check`) and `just ratchet` (the nmax assumption ratchets, Rust, Python and TypeScript; the Rust one builds the pinned `nmax` CLI into `target/nmax-cli/` on first use; the TypeScript one needs Node 24 or later). CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
 - `just test` (Rust); `just test-all` (Rust, Python, Node).
+- Python's nmax dev dependency installs only where nmax 0.6.0 has wheels (macOS arm64, manylinux x86_64 and aarch64; no sdist), so `uv sync --group dev` in `bindings/python` fails on Intel macOS and musl Linux (Windows leaves it out by marker).
 - Ruby, using the Ruby pinned in `mise.toml`: `just test` in `bindings/ruby` (compiles the extension first), `adapters/ruby/rack` and `adapters/ruby/rails`.
 - Node: `npx vitest run --project fast` in `bindings/node` (the claim files are left out below Node 24 and on Windows); `--project real` is the real tier, run through `just real`.
-- `just real`: the real tier, every claim run against the real subject (local only, never in CI; the TLS and Heroku ones need network, and TypeScript's source claim fetches one nodejs.org page). `just real-rust` or `just real-ts` for one language.
+- `just ratchet`: nmax's assumption ratchet per language; each `nmax-assumptions` count file must match the assumptions declared (the Cargo workspace root, `bindings/python`, `bindings/node`). `just ratchet-rust`, `just ratchet-python`, `just ratchet-ts` for one language.
+- `just real`: the real tier, every claim run against the real subject (local only, never in CI; the TLS and Heroku ones need network, and TypeScript's source claim fetches one nodejs.org page). `just real-rust`, `just real-python`, `just real-ts` for one language.
 - `just test-vendor`: the Ruby claim tests not yet on nmax (local only; `just check` needs `vending-machine` installed).
 - `just license-check`: builds or packs every published package and checks it ships the root `LICENSE` (CI's `license-shipped` job).
 - `just clean`: wipes all build output (Rust targets, TLC runs, built extensions, gems, JS output); keeps `.venv` and `node_modules`.

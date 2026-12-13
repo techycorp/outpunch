@@ -45,7 +45,11 @@ test-vendor:
 	cd adapters/ruby/rack && mise exec -- bundle exec rspec --tag vendor
 
 # The assumption ratchets (nmax): each language's assumption count must equal its nmax-assumptions
-ratchet: ratchet-rust ratchet-ts
+ratchet: ratchet-rust ratchet-python ratchet-ts
+
+# Python: nmax-ratchet counts bindings/python's ::nmax_assumption tests against its nmax-assumptions
+ratchet-python:
+	cd bindings/python && uv run nmax-ratchet
 
 # Rust: the nmax CLI pinned to Cargo.lock's nmax counts the workspace's ::nmax_assumption tests
 ratchet-rust:
@@ -68,7 +72,11 @@ nmax-cli:
 	echo "$PWD/$root/bin/nmax"
 
 # The real tier: every claim run against the real subject. Local only, never in CI or `just check`
-real: real-rust real-ts
+real: real-rust real-python real-ts
+
+# Python: bindings/python's claims behind nmax-real-guard
+real-python:
+	cd bindings/python && uv run nmax-real-guard
 
 # The network ones need badssl.com, and Heroku's OUTPUNCH_HEROKU_WS_URL.
 # Rust: each crate's nmax claims behind the empty-run guard (nmax product.md §5), then the old-format ones
