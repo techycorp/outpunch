@@ -105,7 +105,9 @@ Each package has one test directory, `tests/` (Ruby `spec/`), split the same way
 - `claims/`: the package's [claims](glossary.md#claim) about outside systems.
 
 Cargo finds only `tests/*.rs`, so each Rust crate pulls its directories in through one entry file
-each, `tests/integration.rs` and `tests/claims.rs`.
+each, `tests/integration.rs` and `tests/claims.rs`. `crates/outpunch-client` also has
+`tests/integration_env.rs`, a separate test binary for the integration test that sets process
+environment variables.
 
 | Package | Unit | Integration | System | Claims |
 |---|---|---|---|---|
