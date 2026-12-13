@@ -29,8 +29,8 @@ bindings/
         _core.pyi              # Type stubs for editors
         py.typed               # PEP 561 marker
     tests/
-      test_config.py           # Python unit tests
-      test_run.py              # Python integration tests
+      unit/test_config.py      # Python unit tests
+      integration/test_run.py  # Python integration tests
 
   node/                        # Node.js binding (planned)
     package.json

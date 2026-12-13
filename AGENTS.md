@@ -6,10 +6,12 @@ The project ships a standalone server binary, a standalone client binary, and th
 
 ## Commands
 
-- `just check`: `cargo check`, the legacy claims check and `just ratchet` (the nmax assumption ratchets; the Rust one builds the pinned `nmax` CLI into `target/nmax-cli/` on first use). CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
+- `just check`: `cargo check`, the legacy claims check (`vending-machine check`) and `just ratchet` (the nmax assumption ratchets, Rust and Python; the Rust one builds the pinned `nmax` CLI into `target/nmax-cli/` on first use). CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
 - `just test` (Rust); `just test-all` (Rust, Python, Node).
+- Python's nmax dev dependency installs only where nmax 0.6.0 has wheels (macOS arm64, manylinux x86_64 and aarch64; no sdist), so `uv sync --group dev` in `bindings/python` fails on Intel macOS and musl Linux (Windows leaves it out by marker).
 - Ruby, using the Ruby pinned in `mise.toml`: `just test` in `bindings/ruby` (compiles the extension first), `adapters/ruby/rack` and `adapters/ruby/rails`.
-- `just real`: the real tier, every claim run against the real subject (local only, never in CI; the TLS and Heroku ones need network). `just real-rust` for Rust alone.
+- `just ratchet`: nmax's assumption ratchet per language; each `nmax-assumptions` count file must match the assumptions declared (the Cargo workspace root, `bindings/python`). `just ratchet-rust`, `just ratchet-python` for one language.
+- `just real`: the real tier, every claim run against the real subject (local only, never in CI; the TLS and Heroku ones need network). `just real-rust`, `just real-python` for one language.
 - `just test-vendor`: the Ruby and Node claim tests not yet on nmax (local only; `just check` needs `vending-machine` installed).
 - `just license-check`: builds or packs every published package and checks it ships the root `LICENSE` (CI's `license-shipped` job).
 - `just clean`: wipes all build output (Rust targets, TLC runs, built extensions, gems, JS output); keeps `.venv` and `node_modules`.

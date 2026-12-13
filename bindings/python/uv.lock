@@ -42,11 +42,25 @@ wheels = [
 ]
 
 [[package]]
+name = "nmax"
+version = "0.6.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pytest" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f0/17/08a021a4587a159b62488173df877cca26d7295e85470d3cb0b18af83124/nmax-0.6.0-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:9fe5b6b27df28106ea3dd3dd10bfe4fb14286930ae7c79c71a4519fd2160e621", size = 1966343, upload-time = "2026-12-13T16:03:01.805Z" },
+    { url = "https://files.pythonhosted.org/packages/52/26/64f80b6f0cd86eaa7ca7fc2c3113f5d19ff4599dadd3430bd18b60bf9366/nmax-0.6.0-cp310-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:0587d1a157dca2a73fa910a04c12a2275b049943df7b150fa741028280e579c4", size = 2236517, upload-time = "2026-12-13T16:03:03.078Z" },
+    { url = "https://files.pythonhosted.org/packages/9b/db/16da56a6fd831fa0a9db511f70543187efbcd973c78921d5cc1288a0fa8b/nmax-0.6.0-cp310-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:2c8afa5787968839e2a18ddc729b26ada78e903235c3359e5999dfedba947487", size = 2197278, upload-time = "2026-12-13T16:03:04.414Z" },
+]
+
+[[package]]
 name = "outpunch"
 source = { editable = "." }
 
 [package.dev-dependencies]
 dev = [
+    { name = "nmax", marker = "sys_platform != 'win32'" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
 ]
@@ -55,6 +69,7 @@ dev = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "nmax", marker = "sys_platform != 'win32'", specifier = ">=0.6.0" },
     { name = "pytest", specifier = ">=9.0.2" },
     { name = "pytest-asyncio", specifier = ">=1.3.0" },
 ]
