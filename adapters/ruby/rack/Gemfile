@@ -9,3 +9,5 @@ gem "rack", "~> 3.0"
 gem "websocket-client-simple", "~> 0.6"
 
 gem "outpunch-ruby", path: "../../../bindings/ruby"
+
+gem "techycorp-nmax", "~> 0.6.0", groups: [:development, :test]

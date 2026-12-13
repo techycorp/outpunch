@@ -10,7 +10,7 @@ require "tmpdir"
 # ruby-builder or clang changed. What depends on them: BINDGEN_EXTRA_CLANG_ARGS="-include
 # stdbool.h" in ext/outpunch/extconf.rb, without which bindgen cannot parse that Ruby's headers
 # (CI's ruby-test 3.2 job on ubuntu-26.04). Each spec downloads about 36 MB per build it reads.
-RSpec.describe "ruby-builder's Ruby 3.2.11", :vendor do
+RSpec.describe "ruby-builder's Ruby 3.2.11", :real do
   releases = "https://github.com/ruby/ruby-builder/releases/download"
   unpacked = {}
 

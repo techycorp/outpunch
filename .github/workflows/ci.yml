@@ -177,8 +177,34 @@ jobs:
           npm ci
           npx napi build --platform
           npm run build:js
-          npx vitest run
+          npx vitest run --project fast
       - name: Installed package loads through require and import
         if: runner.os != 'Windows'
         working-directory: bindings/node
         run: bash scripts/package-smoke-test.sh
+
+  # The fast project with the nmax claim files, which need Node 24 or later and a Linux or macOS
+  # nmax build; node-test's Node 22 and Windows runs leave them out (vitest.config.ts).
+  node-claims:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+      # Pinned by SHA, the action can't read the toolchain from its ref, so it is named.
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable branch, 2026-11-15
+        with:
+          toolchain: stable
+      - name: Build and test, claims included
+        working-directory: bindings/node
+        run: |
+          npm ci
+          npx napi build --platform
+          npm run build:js
+          npx vitest run --project fast
+          npx vitest list --project fast --filesOnly | grep -q 'claim\.test\.ts' || { echo "::error::no claim file in the fast project"; exit 1; }
