@@ -167,16 +167,15 @@ When a change touches modeled behavior, in the same commit:
 - The model is kept in step with the code by hand; trace validation and the mutation list are the checks
   that it has not drifted.
 
-## Vendor assumptions
+## Claims the models assume
 
-The models encode facts about third-party behavior. Verified (vendor tests, listed in `vendor-claims.toml`):
-the tokio facts in `crates/outpunch/tests/vendor_tokio.rs` (timeout poll order, cancelled `send` delivers
-nothing, abort runs destructors, a `Notify` permit survives for a later waiter, runtime shutdown drops
-unfinished tasks, a panicking task runs its destructors and leaves the runtime running); run with
-`just test-vendor`. Assumed, not tested, because the tests there don't reach the case the models rely on
-(`docs/research/2026-12-06-claim-audit.md`): a dropped oneshot sender fails a receiver that is already
-waiting, and a cancelled `Mutex::lock` does not block later lockers. When each gets its rewrite:
-[docs/research/2026-12-06-claim-audit.md](../docs/research/2026-12-06-claim-audit.md#what-happens-next).
+The models encode facts about third-party behavior. The tokio ones are nmax claims, tested against real
+tokio in `crates/outpunch/tests/claims/claim_tokio.rs` (timeout poll order, a cancelled `send` delivers
+nothing, a dropped oneshot sender fails a receiver already parked in its await, abort runs destructors, a
+`Notify` permit survives for a later waiter and is used once, runtime shutdown drops unfinished tasks, a
+panicking task runs its destructors and leaves the runtime running, a cancelled `Mutex::lock` does not
+block later lockers, also when the release has already handed it the lock). Their fast tier runs in
+`cargo test`; their real tier with `just real`. Each model names the claims it assumes in a comment.
 
 The adapter fixes rely on two more: `ws.send`'s callback fires only once the socket's write of the frame
 completes (an nmax claim, `bindings/node/tests/claims/ws-send-callback.claim.test.ts`, which also holds the

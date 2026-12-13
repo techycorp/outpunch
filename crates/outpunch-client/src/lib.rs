@@ -169,6 +169,8 @@ pub async fn run_connection(
                     Some(Ok(m)) => m,
                     _ => break,
                 };
+                // Any message counts, a pong included. Claim: crates/outpunch-axum/tests/claims/
+                // claim_axum.rs::axum_must_answer_a_client_ping_with_a_pong_the_client_sees
                 last_heard = tokio::time::Instant::now();
                 let text = match msg {
                     WsMessage::Text(t) => t,

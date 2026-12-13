@@ -166,6 +166,7 @@ async fn handle_ws(server: Arc<OutpunchServer>, socket: WebSocket) {
                 }
                 WsMessage::Close(_) => break,
                 // A client ping (answered by the WebSocket library) counts as a sign of life.
+                // Claim: tests/claims/claim_axum.rs::axum_must_deliver_client_ping_frames_to_the_handler
                 WsMessage::Ping(_) | WsMessage::Pong(_) => conn_for_read.heartbeat(),
                 _ => {}
             }

@@ -356,7 +356,7 @@ Fix:
 - Trace validation: `silent_client_is_evicted_after_the_idle_timeout` is in the trace set.
 
 Heroku: a ping sent through the router to production mordor comes back as a pong with the same payload
-(`crates/outpunch-client/tests/vendor_heroku.rs`, 2026-11-09). That is an assumption, not a tested claim,
+(`crates/outpunch-client/tests/claims/claim_heroku.rs`, 2026-11-09). That is an assumption, not a tested claim,
 because the test reports a pass when its URL is unset (2026-12-07 claim triage). Whether the dyno or the router produced that pong is
 not shown by that test. "The ping reaches the dyno" is observed instead (`vendor-claims.toml`): on
 2026-11-09, with 0.6.0 on mordor-production and the StormSnap client, the tunnel stayed registered for

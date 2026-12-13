@@ -6,13 +6,12 @@ The project ships a standalone server binary, a standalone client binary, and th
 
 ## Commands
 
-- `just check`: `cargo check`, the legacy claims check (`vending-machine check`) and `just ratchet`. CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
+- `just check`: `cargo check`, the legacy claims check and `just ratchet` (the nmax assumption ratchets; the Rust one builds the pinned `nmax` CLI into `target/nmax-cli/` on first use; the TypeScript one, `bindings/node`, needs Node 24 or later). CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
 - `just test` (Rust); `just test-all` (Rust, Python, Node).
 - Ruby, using the Ruby pinned in `mise.toml`: `just test` in `bindings/ruby` (compiles the extension first), `adapters/ruby/rack` and `adapters/ruby/rails`.
-- `just test-vendor`: the real-tier claim tests (local only; the TLS and Heroku ones need network, and `just check` needs `vending-machine` installed).
-- `just ratchet`: nmax's assumption ratchet per language; each `nmax-assumptions` count file must match the assumptions declared (TypeScript: `bindings/node`).
-- `just real`: nmax's real tier per language, each claim against its real subject under nmax's real-tier guard (local only, never in CI; TypeScript: `bindings/node/tests/claims`, needs Node 24 or later; its source claim fetches one nodejs.org page).
 - Node: `npx vitest run --project fast` in `bindings/node` (the claim files are left out below Node 24 and on Windows); `--project real` is the real tier, run through `just real`.
+- `just real`: the real tier, every claim run against the real subject (local only, never in CI; the TLS and Heroku ones need network, and TypeScript's source claim fetches one nodejs.org page). `just real-rust` or `just real-ts` for one language.
+- `just test-vendor`: the Ruby claim tests not yet on nmax (local only; `just check` needs `vending-machine` installed).
 - `just license-check`: builds or packs every published package and checks it ships the root `LICENSE` (CI's `license-shipped` job).
 - `just clean`: wipes all build output (Rust targets, TLC runs, built extensions, gems, JS output); keeps `.venv` and `node_modules`.
 - `just tla-all`, `just tla-mutants`, `just tla-traces`: the TLA+ checks ([spec/README.md](spec/README.md)).
@@ -63,7 +62,7 @@ CI fails if `openssl`, `openssl-sys` or `native-tls` appears in a lockfile.
 
 ### Claims
 
-Facts the code relies on about outside systems (tokio, rustls, Puma, Ruby's C API, Heroku, the build images) are claims, listed in `vendor-claims.toml` and checked with `just vendor-claims` (part of `just check`). Their real-tier tests run locally, on demand, with `just test-vendor`, never in CI. 16 claims are untested: the 14 the 2026-12-07 triage turned into assumptions, plus 2 recorded as `observed`. `vending-machine check` runs only locally (`just check`), not in CI, so manifest drift isn't caught there. nmax is the successor to `techycorp/vending-machine` (see its README, "Roadmap"); its clause milestone adds per-clause wrong worlds and async test bodies. Which claims get rewritten, and what each waits on (mostly that milestone), is in [docs/research/2026-12-06-claim-audit.md](docs/research/2026-12-06-claim-audit.md#what-happens-next).
+Facts the code relies on about outside systems (tokio, rustls, Puma, Ruby's C API, Heroku, the build images) are claims, listed in `vendor-claims.toml` and checked with `just vendor-claims` (part of `just check`). Their real-tier tests run locally, on demand, with `just real` (Ruby and Node ones not yet on nmax: `just test-vendor`), never in CI. 16 claims are untested: the 14 the 2026-12-07 triage turned into assumptions, plus 2 recorded as `observed`. `vending-machine check` runs only locally (`just check`), not in CI, so manifest drift isn't caught there. nmax is the successor to `techycorp/vending-machine` (see its README, "Roadmap"); its clause milestone adds per-clause wrong worlds and async test bodies. Which claims get rewritten, and what each waits on (mostly that milestone), is in [docs/research/2026-12-06-claim-audit.md](docs/research/2026-12-06-claim-audit.md#what-happens-next).
 
 ## Documentation
 
