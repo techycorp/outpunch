@@ -19,3 +19,20 @@ These are defensive `break` statements in the WebSocket bridge loop that fire du
 `crates/outpunch-client/src/main.rs` — 0% coverage
 
 The client was refactored into a library (`lib.rs`, 92% coverage) + thin CLI wrapper (`main.rs`). The wrapper is just clap arg parsing → `ClientConfig` → `outpunch_client::run()`. Tarpaulin can't instrument the binary since it runs as a separate process, but the actual logic is tested through the library.
+
+## Log Capture Install Window (unverified)
+
+`crates/outpunch/src/test_capture.rs`
+
+The first `test_capture::start` in a test process installs the global capture subscriber. tracing
+registers the new dispatcher in `Dispatch::new` (tracing-core 0.1.36, `dispatcher.rs:472-479`,
+called from tracing 0.1.44 `subscriber.rs:42`) before `set_global_default` marks the global
+default set (`dispatcher.rs:299-327`); until then `get_global` (`dispatcher.rs:446-447`) still
+returns no subscriber. A thread that registers a new log call site in that gap caches it as
+"never" heard. The `rebuild_interest_cache` call in `start` repairs that, unless the thread stays
+paused between computing the interest and storing it for the whole span from install to rebuild.
+Only the first capture in a process can be hit; later captures install nothing.
+
+Closing the window fully needs an installer that runs before `main` (e.g. the `ctor` crate, a new
+dev dependency, not added). No deterministic test can force the pause, so this is recorded as
+unverified rather than tested.
