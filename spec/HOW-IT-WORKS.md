@@ -179,15 +179,15 @@ eviction (F8). To show the check has teeth, two wrong models were tried and reje
 that forbids pushing messages before `run()` starts (which the API allows, and three tests do), and one
 whose replacement step does not close the old connection.
 
-## Vendor tests: are the model's assumptions about tokio true?
+## Claim tests: are the model's assumptions about tokio true?
 
 The models take some tokio behavior as given: `timeout` prefers an inner future that is already ready, a
 cancelled channel send delivers nothing, dropping a oneshot sender fails its receiver, aborting a task
-runs destructors, a `Notify` permit survives for a later waiter. `crates/outpunch/tests/vendor_tokio.rs`
-observes most of them against real tokio (`just test-vendor`). The oneshot test doesn't reach the case
-the model relies on (a receiver that is already waiting), so that one is an assumption. So are the
-cancelled `Mutex::lock` fact and some of the Ruby C API facts `RubyGvl.tla` relies on (see
-[README.md](README.md), "Vendor assumptions"). Which get a rewrite, and when: [docs/research/2026-12-06-claim-audit.md](../docs/research/2026-12-06-claim-audit.md#what-happens-next).
+runs destructors, a `Notify` permit survives for a later waiter, a cancelled `Mutex::lock` does not block
+later lockers. `crates/outpunch/tests/claims/claim_tokio.rs` states each as an nmax claim and tests it
+against real tokio (`just real`), with a wrong world per clause that the test must fail. Some of the Ruby
+C API facts `RubyGvl.tla` relies on are still assumptions (see [README.md](README.md), "Claims the
+models assume").
 
 ## What a pass means, and what it does not
 
