@@ -12,7 +12,11 @@
 #           tests/integration/test_run.py); the claim is that it crosses into Python as built.
 # Relied on by: every async caller: `await run_connection(config)` in their loop (BOUND), the
 #           loop staying free for their other work while the tunnel runs (OFF_LOOP), and
-#           failures reaching them as the RuntimeError with the client's text (RAISES).
+#           failures reaching them as the RuntimeError with the client's text (RAISES); and
+#           outpunch.run_connection (bindings/python/src/outpunch/__init__.py), the async def
+#           wrapper that creates this future inside its coroutine on the running loop (BOUND),
+#           awaits it so the loop stays free (OFF_LOOP) and lets its error through unchanged
+#           (RAISES).
 # Fails if: BOUND: the future is bound to another loop (`other_loop`: run_connection called on
 #           a loop of its own in a thread, as pyo3-asyncio's global-loop design did): get_loop()
 #           isn't the caller's loop. OFF_LOOP: the Rust future runs on the caller's thread
@@ -31,7 +35,9 @@
 #           server reading EOF (or a reset) within 5 s of the cancel. The connection is checked
 #           open right before the cancel.
 # Relied on by: callers that stop a tunnel by cancelling the task that awaits it: without it
-#           the connection would stay up, forwarding requests, after the caller gave up on it.
+#           the connection would stay up, forwarding requests, after the caller gave up on it;
+#           and outpunch.run_connection (bindings/python/src/outpunch/__init__.py), whose task's
+#           cancel cancels the future it awaits.
 # Fails if: the cancel doesn't reach the Rust future (`detached`: the connection runs on a loop
 #           of its own and the caller's future is only fed its result, as pyo3-asyncio before
 #           0.15): the server reads no EOF and the assertion fails.
