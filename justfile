@@ -17,8 +17,12 @@ test-axum:
 test-client:
 	cargo test -p outpunch-client
 
-check: vendor-claims ratchet
+check: vendor-claims ratchet test-scripts
 	cargo check
+
+# Tests of the repo's own scripts (the CI path mapping)
+test-scripts:
+	python scripts/ci_paths_tests.py
 
 vendor-claims:
 	@command -v vending-machine >/dev/null || { echo "vending-machine not installed: clone techycorp/vending-machine and run just install" >&2; exit 1; }
@@ -51,9 +55,12 @@ ratchet-python:
 ratchet-rust:
 	cli="$({{just_executable()}} nmax-cli)" && "$cli" ratchet
 
+# The claim files import the native addon, so it is built first; without it vitest collects nothing.
 # TypeScript: nmax-ratchet counts bindings/node's nmax_assumption tests (Node 24 or later)
 ratchet-ts:
-	cd bindings/node && npx nmax-ratchet
+	@test -d bindings/node/node_modules || { echo "ratchet-ts: bindings/node has no node_modules: run 'npm ci' there first" >&2; exit 1; }
+	{{just_executable()}} -f bindings/node/justfile build-debug
+	cd bindings/node && npx --no nmax-ratchet
 
 # Built into target/nmax-cli/<version> on first use.
 # Print the path of the nmax CLI (crates.io nullius-maximus) at the version Cargo.lock pins for nmax
