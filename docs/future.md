@@ -106,21 +106,29 @@ variable for macOS development.
 
 ## Claim Cleanup
 
-The 2026-12-07 triage turned 14 claims into assumptions, and none has been rewritten yet. The rewrites
-are scheduled in one phase, the Rust phase, which waits for nmax's clause milestone; the Ruby specs that
-need only plain fixes are done then too. C10, C11 and C25 stay assumptions with no rewrite scheduled:
-they needed nmax's Ruby wrapper, which is deferred indefinitely (2026-12-08). Which claim waits on what:
-[the claim audit, "What happens next"](research/2026-12-06-claim-audit.md#what-happens-next).
+The [claims](glossary.md#claim) that need no network are on [nmax](glossary.md#nmax); what moved and
+which tests were fixed: [the claim audit, "Status (2026-12-13)"](research/2026-12-06-claim-audit.md#status-2026-12-13).
+Left:
+
+- **The network group onto nmax.** The [network group](glossary.md#network-group)'s 13 claims
+  (rustls against badssl.com, Heroku, ruby-builder, rb-sys-dock) move onto nmax, and
+  `vendor-claims.toml` and `vending-machine check` are retired
+  ([ADR 0002](decisions/0002-claims-on-nmax-and-the-test-layout.md)). Eight of them are
+  assumptions whose rewrites are in [the audit's "What happens next"](research/2026-12-06-claim-audit.md#what-happens-next)
+  (C01, C06 to C09, C36, C38, C39).
+- **`just real` passes when the Heroku claim doesn't run.** With `OUTPUNCH_HEROKU_WS_URL` unset,
+  `just real-rust` prints `real: claim_heroku NOT RUN` and exits 0. The claims rules say a
+  real-tier test that can't run fails. The recipe skips the test because the legacy test itself
+  passes when the URL is unset (C36).
 
 ## Vendor Spec for Thread#kill
 
-`bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb` verifies how `Thread#wakeup` interacts with
-`rb_thread_call_without_gvl2`, but not `Thread#kill`. `Thread#raise` is assumed (C25, no rewrite scheduled; see the
-[claim cleanup](#claim-cleanup)). `spec/RubyGvl.tla` assumes kill behaves like raise
+`bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb` verifies how `Thread#wakeup` (C26) and `Thread#raise` (C25)
+interact with `rb_thread_call_without_gvl2`, but not `Thread#kill`. `spec/RubyGvl.tla` assumes kill behaves like raise
 (the unblocking function is called and `rb_thread_check_ints` stops the call). The binding's own specs
 already exercise kill (`server_spec.rb`: "can kill a thread blocked in next_outgoing", "closes the
 connection when the thread running it is killed"), so a change in Ruby would still be caught, but as a
-binding failure rather than a named vendor fact. Add a probe case and a claim in `vendor-claims.toml`.
+binding failure rather than a named vendor fact. Add a probe case and an nmax claim beside C25.
 
 ## Model the Ruby Client's GVL Release
 
@@ -214,9 +222,17 @@ Close": adapters cannot pass the core a reason when they close a connection.
   timing. A deterministic test needs a way to hold a stale request in the write queue.
 - `CHANGELOG.md` writes `## Unreleased` and has no link references, where Keep a Changelog writes
   `## [Unreleased]` with links at the bottom; `README.md`'s License section says only "MIT".
-- `docs/testing.md` doesn't mention the real-tier claim tests or `just real`.
-- `docs/glossary.md` uses `##` headings with no `Short:` lines (the global glossary format) and has no
-  entries for claim, real tier or nmax.
+- [`ci-ok`](glossary.md#ci-ok) is not a required status check: `master` has no branch protection
+  and no rulesets. Recommended: require `ci-ok` on `master`.
+- The Python package's local uv build doesn't rebuild when `crates/` or the root `Cargo.lock`
+  change: its `cache-keys` (`bindings/python/pyproject.toml`) cover only the binding's own files. CI
+  forces a rebuild with `uv sync --reinstall-package outpunch`; locally, run the same after a core
+  change.
+- `just ratchet-ts` builds the Node addon before it counts, so `just check` is slower on a cold
+  checkout.
+- Optional: the outpunch-axum slow-reader tests could use fewer, larger uploads
+  (`slow_reading_client_does_not_lose_requests` alone posts 200 bodies of 256 KiB), cutting their
+  loopback connections about 20-fold ([testing holes](testing-holes.md#concurrent-copies-of-the-axum-slow-reader-tests)).
 - Open questions also live outside `docs/open-questions.md`: `docs/future.md` (Multiple Clients Per
   Service), `docs/product.md` and `spec/notes/multi-client.md`.
 - `wait_s` and `idle_s` log whole seconds, so a sub-second timeout (tests, short `just sim` runs) logs
