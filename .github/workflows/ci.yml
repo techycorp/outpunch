@@ -46,21 +46,16 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_AFTER: ${{ github.sha }}
+        # `shell: bash` runs with -eo pipefail; ci-ok also fails if these outputs are missing.
+        shell: bash
+        # A range git can't diff (a new branch, a force push) runs everything.
         run: |
           if [ "$EVENT" = pull_request ]; then
             range="$PR_BASE...$PR_HEAD"
           else
             range="$PUSH_BEFORE..$PUSH_AFTER"
           fi
-          # A range git can't diff (a new branch, a force push) leaves the list empty: everything runs.
-          if changed=$(git diff --name-only "$range"); then
-            echo "Changed paths ($range):"
-            printf '%s\n' "$changed"
-          else
-            echo "::warning::could not diff $range; running every suite"
-            changed=""
-          fi
-          printf '%s\n' "$changed" | python scripts/ci_paths.py | tee -a "$GITHUB_OUTPUT"
+          python scripts/ci_paths.py diff "$range" "$GITHUB_OUTPUT"
 
   scripts-test:
     needs: changes
@@ -350,8 +345,9 @@ jobs:
           npx vitest run --project fast
           npx vitest list --project fast --filesOnly | grep -q 'claim\.test\.ts' || { echo "::error::no claim file in the fast project"; exit 1; }
 
-  # The one check to require: fails if any job it needs failed or was cancelled, passes when each
-  # succeeded or was skipped because the change doesn't affect it.
+  # The one check to require. scripts/ci_paths.py verdict fails unless the changes job set every
+  # group to true or false and each job below succeeded, or was skipped with its group off; a
+  # failed or cancelled job fails it.
   ci-ok:
     if: always()
     needs:
@@ -369,15 +365,12 @@ jobs:
       - node-claims
     runs-on: ubuntu-latest
     steps:
-      - name: Every needed job succeeded or was skipped
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Every needed job succeeded, or was skipped with its group off
+        shell: bash
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: |
-          results=$(jq -r 'to_entries[] | "\(.key) \(.value.result)"' <<<"$NEEDS")
-          echo "$results"
-          [ -n "$results" ] || { echo "::error::no job results to check"; exit 1; }
-          bad=$(awk '$2 != "success" && $2 != "skipped"' <<<"$results")
-          if [ -n "$bad" ]; then
-            echo "::error::jobs not successful: $(tr '\n' ' ' <<<"$bad")"
-            exit 1
-          fi
+        run: python scripts/ci_paths.py verdict <<<"$NEEDS"

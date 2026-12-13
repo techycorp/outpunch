@@ -1,9 +1,13 @@
 """Pick the CI suite groups a change affects, from the paths it changes.
 
-    git diff --name-only BASE HEAD | python scripts/ci_paths.py
+    git diff --name-only --no-renames BASE HEAD | python scripts/ci_paths.py
+    python scripts/ci_paths.py diff RANGE "$GITHUB_OUTPUT"   CI's changes job
+    python scripts/ci_paths.py verdict <<<"$NEEDS"          CI's ci-ok job, NEEDS = toJSON(needs)
 
-Reads one changed path per line on stdin and prints one `group=true|false` line per group, the
-format of $GITHUB_OUTPUT. An empty list (the diff could not be taken) runs everything.
+Takes the changed paths (one per line on stdin, or `git diff` of RANGE) and prints, or appends to
+the output file, one `group=true|false` line per group, the format of $GITHUB_OUTPUT. An empty
+list, or a range git can't diff, runs everything. `verdict` exits 1 unless the changes job set
+every group to true or false and each suite job succeeded, or was skipped with its group off.
 Standard library only, like version.py and license.py.
 
 Groups and the CI jobs they gate (.github/workflows/ci.yml):
@@ -16,9 +20,11 @@ Groups and the CI jobs they gate (.github/workflows/ci.yml):
     scripts  scripts-test
 """
 
+import json
+import subprocess
 import sys
-from collections.abc import Iterable
-from pathlib import PurePosixPath
+from collections.abc import Iterable, Mapping
+from pathlib import Path, PurePosixPath
 
 GROUPS = ("rust", "python", "node", "ruby", "license", "release", "scripts")
 EVERYTHING = frozenset(GROUPS)
@@ -86,5 +92,76 @@ def render(groups: frozenset[str]) -> str:
     return "\n".join(f"{group}={str(group in groups).lower()}" for group in GROUPS)
 
 
+JOBS = {
+    "scripts-test": "scripts",
+    "rust-test": "rust",
+    "rust-lint": "rust",
+    "release-guard": "release",
+    "license-shipped": "license",
+    "python-test": "python",
+    "ruby-test": "ruby",
+    "ruby-platform-gem": "ruby",
+    "ruby-source-gem": "ruby",
+    "node-test": "node",
+    "node-claims": "node",
+}
+
+# ci-ok's input, toJSON(needs): {job: {"result": ..., "outputs": {...}}}
+Needs = Mapping[str, Mapping[str, object]]
+
+
+def diff_names(revision_range: str) -> list[str] | None:
+    # --no-renames lists a renamed file's old path too, so moving a file out of crates/ still counts.
+    cmd = ["git", "diff", "--name-only", "--no-renames", revision_range]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    return result.stdout.splitlines() if result.returncode == 0 else None
+
+
+def group_states(needs: Needs) -> dict[str, object]:
+    outputs = needs.get("changes", {}).get("outputs")
+    return dict(outputs) if isinstance(outputs, Mapping) else {}
+
+
+def verdict(needs: Needs) -> list[str]:
+    states = group_states(needs)
+    results = {job: str(need.get("result")) for job, need in needs.items()}
+    suites = {job: result for job, result in results.items() if job in JOBS}
+    return [
+        *([] if results.get("changes") == "success" else [f"changes: {results.get('changes')}"]),
+        *(f"changes: output {g}={states.get(g)!r}, not true or false" for g in GROUPS if states.get(g) not in ("true", "false")),
+        *(f"{job}: no group in JOBS (scripts/ci_paths.py)" for job in results if job != "changes" and job not in JOBS),
+        *(f"{job}: missing from ci-ok's needs" for job in JOBS if job not in results),
+        *(f"{job}: {result}" for job, result in suites.items() if result not in ("success", "skipped")),
+        *(f"{job}: skipped while {JOBS[job]} is on" for job, r in suites.items() if r == "skipped" and states.get(JOBS[job]) == "true"),
+    ]
+
+
+def write_groups(revision_range: str, output: Path) -> None:
+    names = diff_names(revision_range)
+    if names is None:
+        print(f"::warning::could not diff {revision_range}; running every suite")
+    print("\n".join([f"Changed paths ({revision_range}):", *(names or [])]))
+    groups = render(groups_for(names or []))
+    with output.open("a") as f:
+        _ = f.write(groups + "\n")
+    print(groups)
+
+
+def check_needs(raw: str) -> int:
+    needs: Needs = json.loads(raw)
+    print("\n".join(f"{job} {need.get('result')}" for job, need in needs.items()))
+    errors = verdict(needs)
+    print("\n".join(f"::error::{e}" for e in errors))
+    return 1 if errors else 0
+
+
 if __name__ == "__main__":
-    print(render(groups_for(sys.stdin.read().splitlines())))
+    match sys.argv[1:]:
+        case []:
+            print(render(groups_for(sys.stdin.read().splitlines())))
+        case ["diff", revision_range, output]:
+            write_groups(revision_range, Path(output))
+        case ["verdict"]:
+            sys.exit(check_needs(sys.stdin.read()))
+        case _:
+            sys.exit(__doc__)
