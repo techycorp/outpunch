@@ -1,5 +1,5 @@
 # Files matching these globs are fakes and must be listed below.
-fake_globs = ["crates/*/tests/fakes/*.rs", "crates/*/tests/*/fakes/*.rs", "adapters/ruby/*/spec/support/fakes/*.rb"]
+fake_globs = ["crates/*/tests/fakes/*.rs", "crates/*/tests/*/fakes/*.rs"]
 
 [[fake]]
 path = "crates/outpunch-client/tests/integration/fakes/tls_server.rs"
@@ -43,70 +43,6 @@ vendor = "public-tls-endpoints"
 behaviour = "a self-signed certificate fails the handshake as an invalid peer certificate"
 unverified = "assumption, relied on by connect-check.rb's refusal check and by the client's TLS policy (src/tls.rs). Formed from: connect-check.rb itself, which in CI (run 47670069478, 67f291d, 2026-12-06: the source gem on ubuntu x64, ubuntu arm64 and macOS, the platform gem in heroku-24) sees the installed gem refuse a self-signed leaf for 127.0.0.1 as 'invalid peer certificate' (category only; on macOS with no TLS positive control); and rustls_must_reject_a_self_signed_certificate (hand-run on macOS, rustls 0.23.37, rustls-platform-verifier 0.6.2, run date not recorded, test last changed e3e992b 2026-12-04, the Rust crate, a DNS-named badssl.com leaf). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
-[[fake]]
-path = "adapters/ruby/rack/spec/support/fakes/rack_hijack.rb"
-vendor = "puma"
-
-[[fake.claim]]
-behaviour = "a full hijack returns the client's socket"
-unverified = "no rewrite scheduled (it needed nmax's Ruby wrapper, deferred indefinitely 2026-12-08): connection.rb also reads from the hijacked IO (readpartial) and calls write_nonblock/wait_writable on it; the spec shows only that writes reach the client, so a write-only IO passes. Assumption, formed from that spec (Puma 8.0.2, Ruby 3.3.5, macOS, run date not recorded, spec last changed 6a2f659 2026-11-03). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
-
-[[fake.claim]]
-behaviour = "after a full hijack the server writes nothing of its own, whatever the app returns"
-unverified = "no rewrite scheduled (it needed nmax's Ruby wrapper, deferred indefinitely 2026-12-08): the spec's app closes the socket before returning, so a Puma that wrote its response would still pass. Assumption, formed from reading Puma 8.0.2 lib/puma/response.rb ('return :async if client.hijacked'), read 2026-12-06 in the claim audit. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
-
-[[fake]]
-path = "spec/RubyGvl.tla"
-vendor = "ruby"
-
-[[fake.claim]]
-behaviour = "rb_thread_call_without_gvl2 returns without calling its function when the thread has an interrupt pending"
-unverified = "assumption, relied on by gvl.rs and RubyGvl.tla (A1), which also need the call to return, not raise, when an exception is pending. Formed from: that spec (Ruby 3.3.5, macOS, run date not recorded, spec last changed 0a153bc 2026-11-08), whose only pending interrupt is rb_thread_wakeup. Fix is a plain spec edit, not done in triage. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
-
-[[fake.claim]]
-behaviour = "a thread that holds the GVL while another thread waits for it gets an interrupt pending from the VM timer"
-verified_by = "bindings/ruby/spec/vendor/ruby_gvl_spec.rb::leaves a timer interrupt pending on a thread that holds the GVL while another waits"
-
-[[fake.claim]]
-behaviour = "Thread#raise on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function, lets the function return, and the exception is raised by rb_thread_check_ints"
-unverified = "no rewrite scheduled (it needed nmax's Ruby wrapper, deferred indefinitely 2026-12-08): the probe records nothing between rb_thread_call_without_gvl2 returning and rb_thread_check_ints, so the same result appears if the call raised itself; gvl.rs relies on a normal return. Assumption, formed from that spec (Ruby 3.3.5, macOS, run date not recorded, spec last changed 0a153bc 2026-11-08). Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
-
-[[fake.claim]]
-behaviour = "Thread#wakeup on a thread blocked in rb_thread_call_without_gvl2 calls its unblocking function, and rb_thread_check_ints then raises nothing"
-verified_by = "bindings/ruby/spec/vendor/ruby_gvl_spec.rb::calls the unblocking function on Thread#wakeup and raises nothing"
-
-# Not a fake: production code that relies on a vendor behaviour (the fork hook that gives a forked
-# child a fresh log queue and drain thread).
-[[fake]]
-path = "bindings/ruby/lib/outpunch/logging.rb"
-vendor = "ruby"
-
-[[fake.claim]]
-behaviour = "Kernel#fork calls Process._fork, which returns 0 in the child and the child's pid in the parent"
-verified_by = "bindings/ruby/spec/vendor/ruby_fork_spec.rb::calls Process._fork from Kernel#fork in both parent and child"
-
-[[fake.claim]]
-behaviour = "Process.fork calls Process._fork the same way"
-verified_by = "bindings/ruby/spec/vendor/ruby_fork_spec.rb::calls Process._fork from Process.fork in both parent and child"
-
-# Not a fake: production code that relies on a vendor behaviour.
-[[fake]]
-path = "adapters/ruby/rack/lib/outpunch/rack/connection.rb"
-vendor = "ruby"
-
-[[fake.claim]]
-behaviour = "write_nonblock with exception: false returns :wait_writable once a socket's buffers are full because the peer is not reading"
-verified_by = "adapters/ruby/rack/spec/vendor/ruby_io_spec.rb::returns :wait_writable from write_nonblock when the peer stops reading"
-
-[[fake.claim]]
-behaviour = "wait_writable with a timeout returns nil after about that long when the socket stays unwritable"
-verified_by = "adapters/ruby/rack/spec/vendor/ruby_io_spec.rb::returns nil from wait_writable after its timeout when the socket stays full"
-
-[[fake.claim]]
-behaviour = "a server-side websocket-driver emits :ping for a client ping and writes a pong frame with the same payload"
-verified_by = "adapters/ruby/rack/spec/vendor/websocket_driver_spec.rb::emits :ping for a client ping and answers it with a pong"
-
-# Not a fake: production code that relies on a vendor behaviour (the heartbeat, R30 and R31).
 # Not a fake: the client's idle check (R31), which counts a pong as hearing from the server.
 [[fake]]
 path = "crates/outpunch-client/src/lib.rs"
