@@ -167,7 +167,7 @@ When a change touches modeled behavior, in the same commit:
 - The model is kept in step with the code by hand; trace validation and the mutation list are the checks
   that it has not drifted.
 
-## Vendor assumptions
+## Claims the models assume
 
 The models encode facts about third-party behavior. The tokio ones are nmax claims, tested against real
 tokio in `crates/outpunch/tests/claims/claim_tokio.rs` (timeout poll order, a cancelled `send` delivers

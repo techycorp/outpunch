@@ -1,5 +1,5 @@
 # Files matching these globs are fakes and must be listed below.
-fake_globs = ["crates/*/tests/*/fakes/*.rs", "adapters/ruby/*/spec/support/fakes/*.rb"]
+fake_globs = ["crates/*/tests/fakes/*.rs", "crates/*/tests/*/fakes/*.rs", "adapters/ruby/*/spec/support/fakes/*.rb"]
 
 [[fake]]
 path = "crates/outpunch-client/tests/integration/fakes/tls_server.rs"
@@ -7,7 +7,7 @@ vendor = "public-tls-endpoints"
 
 [[fake.claim]]
 behaviour = "a certificate from an untrusted root fails the handshake as an invalid peer certificate"
-unverified = "assumption, relied on by the client's TLS policy (src/tls.rs). Formed from: rustls_must_reject_an_untrusted_root (hand-run on macOS, rustls 0.23.37, rustls-platform-verifier 0.6.2, run date not recorded, test last changed e3e992b 2026-12-04, badssl.com), which asserts only the error category, so it holds only if that host's sole defect is its root; and tests/tls.rs, which in CI (run 47670069478, 67f291d, 2026-12-06, ubuntu, macOS, windows) sees a leaf from a CA outside the trust store refused as 'invalid peer certificate', also category only. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
+unverified = "assumption, relied on by the client's TLS policy (src/tls.rs). Formed from: rustls_must_reject_an_untrusted_root (hand-run on macOS, rustls 0.23.37, rustls-platform-verifier 0.6.2, run date not recorded, test last changed e3e992b 2026-12-04, badssl.com), which asserts only the error category, so it holds only if that host's sole defect is its root; and tests/integration/tls.rs, which in CI (run 47670069478, 67f291d, 2026-12-06, ubuntu, macOS, windows) sees a leaf from a CA outside the trust store refused as 'invalid peer certificate', also category only. Not evidence; see docs/research/2026-12-06-claim-audit.md, triage 2026-12-07"
 
 [[fake.claim]]
 behaviour = "an expired certificate fails the handshake as an invalid peer certificate"

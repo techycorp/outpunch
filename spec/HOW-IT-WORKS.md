@@ -186,8 +186,8 @@ cancelled channel send delivers nothing, dropping a oneshot sender fails its rec
 runs destructors, a `Notify` permit survives for a later waiter, a cancelled `Mutex::lock` does not block
 later lockers. `crates/outpunch/tests/claims/claim_tokio.rs` states each as an nmax claim and tests it
 against real tokio (`just real`), with a wrong world per clause that the test must fail. Some of the Ruby
-C API facts `RubyGvl.tla` relies on are still assumptions (see [README.md](README.md), "Vendor
-assumptions").
+C API facts `RubyGvl.tla` relies on are still assumptions (see [README.md](README.md), "Claims the
+models assume").
 
 ## What a pass means, and what it does not
 

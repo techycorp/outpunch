@@ -114,8 +114,8 @@ fn deadline_wins() -> Tokio<Result<&'static str, Elapsed>> {
 /// Tunnel.tla's Timeout relies on this: a resolved response always beats the request timer.
 // Claim:    when the inner future and the deadline become ready at the same instant, timeout returns the inner future's output
 // Scope:    tokio 1.50.0 (this workspace's lock), a current_thread runtime with paused time, so both
-//           timers fire at one instant; production uses real time, where the same poll order
-//           applies (timeout.rs polls the inner future first)
+//           timers fire at one instant; production uses real time, an assumption
+//           (timeout_polls_its_inner_future_first_in_real_time)
 // Relied on by: spec/Tunnel.tla (Timeout), server.rs's request timeout
 // Fails if: timeout checked its deadline first; at the shared instant it would return Err(Elapsed)
 //           (deadline_wins)
@@ -201,8 +201,8 @@ fn delivers_after_cancel() -> Tokio<CancelledSend> {
 // Claim:    an mpsc Sender::send cancelled while waiting for capacity does not deliver its message
 // Scope:    tokio 1.50.0 (this workspace's lock), a full channel of capacity 1, the send cancelled
 //           by a timeout on a current_thread runtime with paused time
-// Relied on by: spec/Tunnel.tla and spec/AxumBridge.tla (Timeout), server.rs's timeout around
-//           outgoing_tx.send
+// Relied on by: spec/Tunnel.tla and spec/AxumBridge.tla (Timeout), spec/RubyGvl.tla (A4),
+//           server.rs's timeout around outgoing_tx.send
 // Fails if: the cancelled send still enqueued its message; the receive after the senders are
 //           dropped would return it (delivers_after_cancel)
 // Control:  in the body, outside the clause: the send was still waiting when its timer fired, and
@@ -574,7 +574,7 @@ fn keeps_the_permit() -> Tokio<Notified> {
 /// RubyGvl.tla relies on this: the binding's unblocking function calls notify_one before the
 /// waiting select! may be listening; the permit must survive until it is (finding F2), and wake
 /// that one wait only.
-// Claim:    notify_one with no task waiting stores a permit that the next notified() consumes at once
+// Claim:    notify_one with no task waiting stores a permit that the next notified() takes at once, and taking it consumes it: the notified() after that waits
 // Scope:    tokio 1.50.0 (this workspace's lock), a current_thread runtime with paused time, one
 //           thread; the binding's ubf calls notify_one from a Ruby thread
 // Relied on by: spec/RubyGvl.tla (A4: the Notify permit), the Ruby binding's gvl.rs (ubf)
@@ -702,7 +702,7 @@ fn reports_a_cancellation() -> Tokio<Panicked> {
 
 /// The F4 fix (the drain task closes its connection when it ends) relies on this when the
 /// on_message callback panics.
-// Claim:    a panic in a spawned task ends only that task, runs the destructors of its locals, and its JoinHandle reports the panic
+// Claim:    a panic in a spawned task ends only that task: a task spawned after it still runs, it runs the destructors of the task's locals, and its JoinHandle reports the panic
 // Scope:    tokio 1.50.0 (this workspace's lock), a current_thread runtime with paused time and
 //           the default unhandled-panic behaviour; the core's callers run multi_thread runtimes
 // Relied on by: CloseOnDrop (server.rs), spec/Tunnel.tla (DrainDeath, DrainClose)
@@ -817,7 +817,7 @@ fn assigned_lock_lost() -> Tokio<CancelledLock> {
 /// The F2 fix (the Ruby binding waits for the receiver lock inside its cancellable select!) relies
 /// on this, including the release/cancel race RubyGvl.tla's LockCancel allows: the release hands
 /// the lock to the waiter just before the select! drops it.
-// Claim:    dropping a tokio Mutex lock() future that is still waiting doesn't block later lockers, also when the release handed it the lock before the drop
+// Claim:    dropping a tokio Mutex lock() future that is still waiting doesn't block later lockers, whether the lock is still held at the drop or the release has already handed it to the waiter
 // Scope:    tokio 1.50.0 (this workspace's lock; the Ruby extension's own lock has 1.51.0), a
 //           current_thread runtime with paused time, one task; the waiter is dropped by a timeout
 //           (held case) or directly (released case), where the binding's select! drops it
@@ -826,7 +826,9 @@ fn assigned_lock_lost() -> Tokio<CancelledLock> {
 // Fails if: a dropped waiter kept its queue place, so the release went to it
 //           (dropped_waiter_keeps_its_place: the held case's fresh lock() waits out its bound); or
 //           a waiter handed the lock kept it when dropped (assigned_lock_lost: the released case's
-//           fresh lock() waits out its bound)
+//           fresh lock() waits out its bound). Considered, not modelled: a release that skips a
+//           dropped waiter for the next one; with one waiter it looks the same as the claim, so no
+//           stand-in can tell it apart
 // Control:  in the body, outside the clause: the held case's waiter was still waiting when its
 //           timer fired; the released case's waiter queued, and try_lock() failed after the
 //           release, so the lock had been handed to it before the drop
