@@ -24,18 +24,18 @@ const ECHO: &str = "echo";
 
 /// A WebSocket subject: the real libraries running one experiment, a canned observation, or
 /// unreachable.
-pub enum Ws {
+pub enum Ws<O> {
     /// Runs the experiment against real axum and tokio-tungstenite on loopback.
-    Real(fn() -> Vec<Seen>),
+    Real(fn() -> O),
     /// What a library for which the claim is false would show.
-    Canned(Vec<Seen>),
+    Canned(O),
     /// Nothing to connect to: every observation fails.
     Unreachable,
 }
 
-impl Ws {
+impl<O: Clone> Ws<O> {
     /// The probe: runs the experiment, or answers the canned observation.
-    fn observe(&self) -> Vec<Seen> {
+    fn observe(&self) -> O {
         match self {
             Ws::Real(experiment) => experiment(),
             Ws::Canned(seen) => seen.clone(),
@@ -123,20 +123,25 @@ async fn reading_server() -> (String, mpsc::UnboundedReceiver<AxumMessage>) {
     (format!("ws://{addr}/ws"), seen_rx)
 }
 
-/// Connects the client, sends a ping with payload `p` and then the text `AFTER`.
-async fn ping_then_text(
-    url: &str,
-) -> tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>> {
+type Client =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+/// Connects the client and sends a ping with payload `p`.
+async fn connect_and_ping(url: &str) -> Client {
     let (mut ws, _) = tokio_tungstenite::connect_async(url)
         .await
         .expect("the client connects");
     ws.send(ClientMessage::Ping(b"p".to_vec().into()))
         .await
         .expect("the ping is sent");
+    ws
+}
+
+/// Sends the text `AFTER`.
+async fn send_after(ws: &mut Client) {
     ws.send(ClientMessage::text(AFTER))
         .await
         .expect("the text is sent");
-    ws
 }
 
 /// Collects what `messages` yields until the text `last` (included), or until nothing more comes.
@@ -158,14 +163,15 @@ async fn until(mut messages: impl Stream<Item = Seen> + Unpin, last: &str) -> Ve
 fn handler_sees_a_ping_then_a_text() -> Vec<Seen> {
     runtime().block_on(async {
         let (url, mut handler) = reading_server().await;
-        let _ws = ping_then_text(&url).await;
+        let mut ws = connect_and_ping(&url).await;
+        send_after(&mut ws).await;
         let messages = futures_util::stream::poll_fn(|cx| handler.poll_recv(cx)).map(Seen::from);
         until(messages, AFTER).await
     })
 }
 
 nmax::interface! {
-    AXUM_PING: Ws,
+    AXUM_PING: Ws<Vec<Seen>>,
     about = "cargo:axum",
     real = || Ok(Ws::Real(handler_sees_a_ping_then_a_text)),
     unreachable = || Ws::Unreachable,
@@ -173,14 +179,15 @@ nmax::interface! {
 
 /// An axum that answers pings itself without surfacing them: the handler sees only the text.
 #[stand_in(AXUM_PING)]
-fn ping_swallowed() -> Ws {
+fn ping_swallowed() -> Ws<Vec<Seen>> {
     Ws::Canned(vec![Seen::Text(AFTER.into())])
 }
 
 /// The axum adapter's read task relies on this to count a client ping as a sign of life.
 // Claim:    axum delivers a client's WebSocket ping frame to the handler as Message::Ping
 // Scope:    axum 0.8.8 (this workspace's lock) serving on 127.0.0.1, its handler reading in a loop
-//           as the adapter's read task does; the tokio-tungstenite 0.29.0 client
+//           as the adapter's read task does (tungstenite 0.28.0 underneath, not checked by this
+//           version); the tokio-tungstenite 0.29.0 client; the ping's payload isn't relied on
 // Relied on by: the adapter's read task (crates/outpunch-axum/src/lib.rs: Ping counts as a
 //           heartbeat)
 // Fails if: axum answered pings internally without surfacing them; the handler would see only
@@ -189,78 +196,101 @@ fn ping_swallowed() -> Ws {
 //           handler, so it was reading
 #[nmax::claim(AXUM_PING,
     statement = "axum delivers a client's WebSocket ping frame to the handler as Message::Ping",
-    scope = "axum 0.8.8 (this workspace's lock) serving on 127.0.0.1, its handler reading in a loop as the adapter's read task does; the tokio-tungstenite 0.29.0 client",
+    scope = "axum 0.8.8 (this workspace's lock, tungstenite 0.28.0 underneath, not checked by this version) serving on 127.0.0.1, its handler reading in a loop as the adapter's read task does; the tokio-tungstenite 0.29.0 client; the ping's payload isn't relied on",
     version = ">=0.8.8, <0.9",
     control = none,
     fails_if = [ping_swallowed])]
-fn axum_must_deliver_client_ping_frames_to_the_handler(axum: &Ws) {
+fn axum_must_deliver_client_ping_frames_to_the_handler(axum: &Ws<Vec<Seen>>) {
     let seen = axum.observe();
     assert_eq!(
         seen.last(),
         Some(&Seen::Text(AFTER.into())),
         "the handler never read the text sent after the ping: {seen:?}"
     );
-    asserting(|| assert_eq!(seen.first(), Some(&Seen::Ping(b"p".to_vec())), "{seen:?}"));
+    asserting(|| assert!(matches!(seen.first(), Some(Seen::Ping(_))), "{seen:?}"));
 }
 
 // C35 -----------------------------------------------------------------------------------------
 
-/// What the client saw after its ping, up to the handler's answer to the text it sent next.
-fn client_pings_a_reading_handler() -> Vec<Seen> {
+#[derive(Clone, Debug)]
+pub struct QuietHandler {
+    /// The client's first message after its ping, while the handler sends nothing and nothing
+    /// else is sent.
+    first: Seen,
+    /// What the client saw after it then sent a text, up to the handler's answer.
+    after_text: Vec<Seen>,
+}
+
+fn client_pings_a_quiet_handler() -> QuietHandler {
     runtime().block_on(async {
         let (url, _handler) = reading_server().await;
-        let ws = ping_then_text(&url).await;
-        let messages = ws.map(|msg| msg.map_or(Seen::Nothing, Seen::from));
-        until(messages, ECHO).await
+        let mut ws = connect_and_ping(&url).await;
+        let first = guarded(async {
+            ws.next()
+                .await
+                .map(|msg| msg.map_or(Seen::Nothing, Seen::from))
+        })
+        .await
+        .unwrap_or(Seen::Nothing);
+        send_after(&mut ws).await;
+        let after_text = until(ws.map(|msg| msg.map_or(Seen::Nothing, Seen::from)), ECHO).await;
+        QuietHandler { first, after_text }
     })
 }
 
 nmax::interface! {
-    CLIENT_PONG: Ws,
+    CLIENT_PONG: Ws<QuietHandler>,
     about = "cargo:tokio-tungstenite",
-    real = || Ok(Ws::Real(client_pings_a_reading_handler)),
+    real = || Ok(Ws::Real(client_pings_a_quiet_handler)),
     unreachable = || Ws::Unreachable,
 }
 
-nmax::assumption!(
-    tungstenite_sends_a_pending_pong_before_it_reads_on,
-    about = "cargo:tungstenite",
-    statement = "after reading a ping, axum's tungstenite writes the pong before it reads the next frame, so the pong goes out before the handler can answer a text sent after the ping",
-    context = "C35's run and its wrong world pong_never_surfaces rely on this order: real, a pong arriving after the handler's answer would fail the claim, and the stand-in models a missing pong as the answer arriving first. Read, not run, 2026-12-13, tungstenite 0.28.0 (axum 0.8.8's) src/protocol/mod.rs: read (line 449) flushes additional_send, where a ping's pong waits, before read_message_frame; set_additional (line 773)"
-);
-
-/// A client that consumes pongs internally, or a server that never answers: the client's next
-/// message is the handler's text.
+/// A client that consumes pongs internally, or a server that never answers: the client sees
+/// nothing until the handler's answer to its text.
 #[stand_in(CLIENT_PONG)]
-fn pong_never_surfaces() -> Ws {
-    Ws::Canned(vec![Seen::Text(ECHO.into())])
+fn pong_never_surfaces() -> Ws<QuietHandler> {
+    Ws::Canned(QuietHandler {
+        first: Seen::Nothing,
+        after_text: vec![Seen::Text(ECHO.into())],
+    })
 }
 
-/// The client's idle check relies on this: the pong is what proves a quiet server is alive.
-// Claim:    while an axum handler is reading, a client ping is answered with a pong that the tokio-tungstenite client yields as Message::Pong, before the handler's next message
+/// A server that holds the pong back until later traffic flushes it: while the handler sends
+/// nothing, the client sees nothing.
+#[stand_in(CLIENT_PONG)]
+fn pong_held_until_later_traffic() -> Ws<QuietHandler> {
+    Ws::Canned(QuietHandler {
+        first: Seen::Nothing,
+        after_text: vec![Seen::Pong(b"p".to_vec()), Seen::Text(ECHO.into())],
+    })
+}
+
+/// The client's idle check relies on this: against a quiet server, the pong is what proves it is
+/// alive.
+// Claim:    while an axum handler is reading and sends nothing, a client ping is answered with a pong that the tokio-tungstenite client yields as Message::Pong
 // Scope:    tokio-tungstenite 0.29.0 (this workspace's lock) against axum 0.8.8 on 127.0.0.1, the
-//           handler reading in a loop as the adapter's read task does; the client counts any
-//           message as hearing from the server, so the pong's payload isn't relied on
+//           handler reading in a loop as the adapter's read task does; the pong is written by
+//           axum's tungstenite 0.28.0, whose version isn't recorded by the claim's `version`
+//           (tokio-tungstenite's); the pong's payload isn't relied on
 // Relied on by: the client's idle check (crates/outpunch-client/src/lib.rs: last_heard)
-// Fails if: no pong came back, or the client consumed it internally; the client's first message
-//           would be the handler's text (pong_never_surfaces). The order is not a race:
-//           tungstenite flushes a pending pong at the start of its next read, before the handler
-//           can read the text it answers
-// Control:  in the body, outside the claim's assertion: the handler's answer to the text sent
-//           after the ping arrives, so the connection carried both
+// Fails if: no pong came back, or the client consumed it internally (pong_never_surfaces); or the
+//           pong waited for later traffic (pong_held_until_later_traffic). In both the client's
+//           first message, read with nothing else sent, is not a pong (the hang guard ends that
+//           read)
+// Control:  in the body, outside the claim's assertion: after a text is sent, the handler's answer
+//           arrives, so the connection carried traffic both ways
 #[nmax::claim(CLIENT_PONG,
-    statement = "while an axum handler is reading, a client ping is answered with a pong that the tokio-tungstenite client yields as Message::Pong, before the handler's next message",
-    scope = "tokio-tungstenite 0.29.0 (this workspace's lock) against axum 0.8.8 on 127.0.0.1, the handler reading in a loop as the adapter's read task does; the pong's payload isn't relied on",
+    statement = "while an axum handler is reading and sends nothing, a client ping is answered with a pong that the tokio-tungstenite client yields as Message::Pong",
+    scope = "tokio-tungstenite 0.29.0 (this workspace's lock) against axum 0.8.8 on 127.0.0.1, the handler reading in a loop as the adapter's read task does; the pong is written by axum's tungstenite 0.28.0, not checked by this version; the pong's payload isn't relied on",
     version = ">=0.29, <0.30",
-    depends_on = [tungstenite_sends_a_pending_pong_before_it_reads_on],
     control = none,
-    fails_if = [pong_never_surfaces])]
-fn axum_must_answer_a_client_ping_with_a_pong_the_client_sees(client: &Ws) {
+    fails_if = [pong_never_surfaces, pong_held_until_later_traffic])]
+fn axum_must_answer_a_client_ping_with_a_pong_the_client_sees(client: &Ws<QuietHandler>) {
     let seen = client.observe();
     assert_eq!(
-        seen.last(),
+        seen.after_text.last(),
         Some(&Seen::Text(ECHO.into())),
         "the handler's answer never arrived: {seen:?}"
     );
-    asserting(|| assert!(matches!(seen.first(), Some(Seen::Pong(_))), "{seen:?}"));
+    asserting(|| assert!(matches!(seen.first, Seen::Pong(_)), "{seen:?}"));
 }
