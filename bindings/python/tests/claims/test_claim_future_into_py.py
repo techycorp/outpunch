@@ -1,8 +1,9 @@
-# Claim:    run_connection(), called in a running asyncio loop, returns an asyncio.Future bound
-#           to that loop (BOUND); the loop keeps running other callbacks while the connection is
-#           up (OFF_LOOP); awaiting the future raises the exception the Rust future returned,
-#           unchanged in type and message (RAISES).
-# Scope:    pyo3-async-runtimes' tokio future_into_py, through run_connection() against a local
+# Claim:    _core.run_connection(), called in a running asyncio loop, returns an asyncio.Future
+#           bound to that loop (BOUND); the loop keeps running other callbacks while the
+#           connection is up (OFF_LOOP); awaiting the future raises the exception the Rust
+#           future returned, unchanged in type and message (RAISES).
+# Scope:    pyo3-async-runtimes' tokio future_into_py, through outpunch._core.run_connection()
+#           (the extension's function itself, not any Python wrapper) against a local
 #           WebSocket server on 127.0.0.1 (a stand-in for our own server) that rejects the auth
 #           with a marker message; the loop is probed from the server thread once it has the
 #           auth message, answered within 5 s. What RAISES compares against is our own code's
@@ -23,7 +24,7 @@
 # Control:  none of its own: positive claims. The unreachable value (`refuse`: the call raises
 #           before any connect) errors.
 #
-# Claim:    cancelling the asyncio task that awaits run_connection()'s future drops the Rust
+# Claim:    cancelling the asyncio task that awaits _core.run_connection()'s future drops the Rust
 #           future: its connection closes.
 # Scope:    as above, with a server that holds the connection unanswered and a client whose
 #           ping and idle timeouts are an hour, so nothing else closes it; "closes" is the
@@ -37,7 +38,7 @@
 # Control:  none of its own: a positive claim (an effect, EOF, must be seen). The unreachable
 #           value errors; the preconditions (auth received, connection open before the cancel)
 #           error in a broken setup.
-"""The future_into_py claims: how run_connection()'s awaitable behaves in the caller's loop.
+"""The future_into_py claims: how _core.run_connection()'s awaitable behaves in the caller's loop.
 
 Worlds considered and not modelled: a future that never completes on failure (a hang), which the
 10 s `wait_for` turns into a TimeoutError, failing RAISES like `swallowed` does; a cancel that
@@ -56,7 +57,7 @@ import nmax
 from support.cargo_lock import locked_version
 from support.ws_server import HoldingServer, auth_error
 
-from outpunch import ClientConfig, run_connection
+from outpunch._core import ClientConfig, run_connection
 
 Start = Callable[[ClientConfig], Awaitable[None]]
 
@@ -253,14 +254,15 @@ async def rejected(start: Start) -> Rejected:
 @nmax.claim(
     FUTURE_INTO_PY,
     clauses={
-        "BOUND": "run_connection(), called in a running asyncio loop, returns an asyncio.Future "
-        "bound to that loop",
+        "BOUND": "_core.run_connection(), called in a running asyncio loop, returns an "
+        "asyncio.Future bound to that loop",
         "OFF_LOOP": "the loop keeps running other callbacks while the connection is up",
         "RAISES": "awaiting the future raises the exception the Rust future returned, unchanged "
         "in type and message",
     },
     scope=(
-        "tokio future_into_py through run_connection() against a local WebSocket server on "
+        "tokio future_into_py through outpunch._core.run_connection() against a local "
+        "WebSocket server on "
         "127.0.0.1 that rejects the auth with a marker; the loop is probed from the server "
         "thread once it has the auth message, answered within 5 s; the exception compared is "
         "our own code's RuntimeError('auth rejected: <marker>')"
@@ -317,11 +319,12 @@ async def cancelled(start: Start) -> Cancelled:
 @nmax.claim(
     FUTURE_INTO_PY,
     statement=(
-        "cancelling the asyncio task that awaits run_connection()'s future drops the Rust "
+        "cancelling the asyncio task that awaits _core.run_connection()'s future drops the Rust "
         "future: its connection closes"
     ),
     scope=(
-        "tokio future_into_py through run_connection() against a local WebSocket server on "
+        "tokio future_into_py through outpunch._core.run_connection() against a local "
+        "WebSocket server on "
         "127.0.0.1 that holds the connection unanswered, with hour-long ping and idle timeouts; "
         "closes means the server reads EOF or a reset within 5 s of the cancel; the connection "
         "is checked open right before it"
