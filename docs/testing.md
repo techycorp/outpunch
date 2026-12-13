@@ -93,17 +93,64 @@ service, replays a traffic file through the tunnel (with events: freeze, kill or
 restart the server), and keeps each part's log, interleaved and live in the terminal. For looking at
 behavior and logs, not a test suite: see [crates/outpunch-sim/README.md](../crates/outpunch-sim/README.md).
 
-## Structure
+## Layout
 
-```
-crates/
-  outpunch/
-    tests/              # core unit tests
-  outpunch-axum/
-    tests/              # axum-specific unit tests (if any)
+Each package has one test directory, `tests/` (Ruby `spec/`), split the same way
+([ADR 0002](decisions/0002-claims-on-nmax-and-the-test-layout.md)):
 
-tests/
-  conformance/          # adapter conformance suite (product requirements)
-  integration/          # full-stack integration tests
-  failure/              # edge cases and failure modes
-```
+- `unit/`: one function or module, no network. Rust unit tests stay beside the source, in
+  `src/*_tests.rs` (AGENTS.md, "Test files are separate from source files").
+- `integration/`: composed parts over real loopback sockets and HTTP.
+- `system/`: the built package end to end, where a package has one (today only `bindings/node`).
+- `claims/`: the package's [claims](glossary.md#claim) about outside systems.
+
+Cargo finds only `tests/*.rs`, so each Rust crate pulls its directories in through one entry file
+each, `tests/integration.rs` and `tests/claims.rs`. `crates/outpunch-client` also has
+`tests/integration_env.rs`, a separate test binary for the integration test that sets process
+environment variables.
+
+| Package | Unit | Integration | System | Claims |
+|---|---|---|---|---|
+| `crates/outpunch` | `src/*_tests.rs` | | | `tests/claims/` |
+| `crates/outpunch-axum` | `src/*_tests.rs` | `tests/integration/` | | `tests/claims/` |
+| `crates/outpunch-client` | `src/*_tests.rs` | `tests/integration/` | | `tests/claims/` ([network group](glossary.md#network-group)) |
+| `bindings/python` | `src/lib_tests.rs`, `tests/unit/` | `tests/integration/` | | `tests/claims/` |
+| `bindings/node` | `src/lib_tests.rs` | `tests/integration/` | `tests/system/` | `tests/claims/` |
+| `bindings/ruby` | `ext/outpunch/src/*_tests.rs`, `spec/unit/` | `spec/integration/` | | `spec/claims/` |
+| `adapters/ruby/rack` | `spec/unit/` | `spec/integration/` | | `spec/claims/` |
+| `adapters/ruby/rails` | `spec/unit/` | `spec/integration/` | | |
+
+## Claims and the Two Tiers
+
+A fact the code relies on about an outside system (tokio, axum, ws, Puma, Ruby's C API, CPython,
+PyO3) is a [claim](glossary.md#claim), declared in code with [nmax](glossary.md#nmax) 0.6.0 in the
+package's `claims/` directory. The [network group](glossary.md#network-group) is still listed in the
+[legacy manifest](glossary.md#legacy-manifest), `vendor-claims.toml`, until it moves to nmax.
+
+- **[Fast tier](glossary.md#fast-tier):** each claim's runs against its
+  [stand-ins](glossary.md#stand-in) are part of the package's ordinary suite, locally and in CI.
+  nmax is a Unix-only dev dependency, so claim files are left out on Windows (and, in Node, below
+  Node 24).
+- **[Real tier](glossary.md#real-tier):** `just real`, or `just real-rust`, `just real-python`,
+  `just real-ts`, `just real-ruby`, runs each claim against the real subject. Local and on demand,
+  never in CI or `just check`. The network group needs internet access, and its Heroku claim needs
+  `OUTPUNCH_HEROKU_WS_URL`.
+- **[Ratchet](glossary.md#ratchet):** `just ratchet`, part of `just check`, holds each package's
+  [assumption](glossary.md#assumption) count to its `nmax-assumptions` file. Local only, like
+  `vending-machine check`.
+
+## How CI Picks Suites
+
+CI runs only the suites a change affects. `scripts/ci_paths.py` turns the change's paths into
+[suite groups](glossary.md#suite-group), and each job runs only if its group is on; the script's
+docstring lists the groups and their jobs.
+
+- Docs, `spec/` and agent instructions (AGENTS.md, CLAUDE.md) turn on no suite.
+- A binding's or adapter's directory turns on its language and the packaging checks (plus Rust for
+  the Python and Node bindings' Rust files).
+- `crates/`, `Cargo.toml`, `Cargo.lock`, the justfile, `scripts/`, `.github/`, the mise and
+  toolchain pins, and any path the mapping doesn't name turn on everything.
+
+[`ci-ok`](glossary.md#ci-ok) sums up the run. The mapping's own tests are
+`scripts/ci_paths_tests.py` (`just test-scripts`, part of `just check`, and CI's `scripts-test`); a
+new path that needs its own suite gets a rule and a test there.
