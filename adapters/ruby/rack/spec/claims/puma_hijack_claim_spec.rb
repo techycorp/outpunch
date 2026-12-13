@@ -30,13 +30,24 @@ module PumaHijackClaims
   # returned, and everything the client received until the IO closed.
   Seen = Struct.new(:read, :nonblock, :received, keyword_init: true)
 
+  # A one-shot signal with a bounded wait (Queue#pop(timeout:) needs Ruby 3.2, and CI runs 3.1).
+  class Flag
+    def initialize
+      @reader, @writer = IO.pipe
+    end
+
+    def set = @writer.write("x")
+    def wait(limit) = !@reader.wait_readable(limit).nil?
+    def close = [@reader, @writer].each(&:close)
+  end
+
   def self.now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
   # C10's app side, the same in every world: says it has the IO the hijack returned, reads the
   # client's PING from it, writes PONG with write_nonblock once it's writable, then closes it.
   # Returns [what it read, what write_nonblock returned]; nil for what the IO can't do.
   def self.app_side(io, hijacked)
-    hijacked << true
+    hijacked.set
     read = begin
       io.readpartial(PING.bytesize) if io.respond_to?(:readpartial)
     rescue IOError
@@ -50,7 +61,7 @@ module PumaHijackClaims
 
   # C10's client side: once the app has the IO, sends PING, then reads until the IO closes.
   def self.client_side(client, hijacked)
-    raise "no hijack after #{LIMIT} s" unless hijacked.pop(timeout: LIMIT)
+    raise "no hijack after #{LIMIT} s" unless hijacked.wait(LIMIT)
 
     client.write(PING)
     read_all(client)
@@ -98,7 +109,7 @@ module PumaHijackClaims
 
     def exchange
       app_io, client = @pair.call
-      hijacked = Thread::Queue.new
+      hijacked = Flag.new
       env = websocket_upgrade_env(socket: app_io)
       app = Thread.new { PumaHijackClaims.app_side(env["rack.hijack"].call, hijacked) }
       received = PumaHijackClaims.client_side(client, hijacked)
@@ -108,6 +119,7 @@ module PumaHijackClaims
       Seen.new(read: read, nonblock: nonblock, received: received)
     ensure
       client&.close
+      hijacked&.close
     end
   end
 
@@ -180,7 +192,8 @@ module PumaHijackClaims
   # Real Puma on 127.0.0.1, booted through Puma::Launcher as `puma` and `rails server` boot it.
   class RealPuma
     def exchange
-      hijacked = Thread::Queue.new
+      hijacked = Flag.new
+      done = Flag.new
       results = Thread::Queue.new
       app = lambda do |env|
         results << begin
@@ -188,13 +201,16 @@ module PumaHijackClaims
         rescue StandardError => e
           e
         end
+        done.set
         RESPONSE
       end
       with_puma(app) do |port|
         client = TCPSocket.new("127.0.0.1", port)
         client.write(UPGRADE)
         received = PumaHijackClaims.client_side(client, hijacked)
-        result = results.pop(timeout: LIMIT) or raise "the app side ran #{LIMIT} s"
+        raise "the app side ran #{LIMIT} s" unless done.wait(LIMIT)
+
+        result = results.pop
         raise result if result.is_a?(Exception)
 
         read, nonblock = result
@@ -202,6 +218,9 @@ module PumaHijackClaims
       ensure
         client&.close
       end
+    ensure
+      hijacked&.close
+      done&.close
     end
 
     def finish_after_hijack(close:)
@@ -225,16 +244,17 @@ module PumaHijackClaims
         c.threads 1, 4
       end
       launcher = ::Puma::Launcher.new(config, log_writer: ::Puma::LogWriter.null)
-      booted = Thread::Queue.new
-      launcher.events.after_booted { booted << true }
+      booted = Flag.new
+      launcher.events.after_booted { booted.set }
       thread = Thread.new { launcher.run }
-      raise "Puma didn't boot within #{LIMIT} s" unless booted.pop(timeout: LIMIT)
+      raise "Puma didn't boot within #{LIMIT} s" unless booted.wait(LIMIT)
 
       port = launcher.connected_ports.first or raise "Puma booted with no port"
       yield port
     ensure
       launcher&.stop
       thread&.join(LIMIT)
+      booted&.close
     end
   end
 

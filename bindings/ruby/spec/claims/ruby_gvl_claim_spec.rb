@@ -56,6 +56,17 @@ module RubyGvlClaims
     end
   end
 
+  # A one-shot signal with a bounded wait (Queue#pop(timeout:) needs Ruby 3.2, and CI runs 3.1).
+  class Flag
+    def initialize
+      @reader, @writer = IO.pipe
+    end
+
+    def set = @writer.write("x")
+    def wait(limit) = !@reader.wait_readable(limit).nil?
+    def close = [@reader, @writer].each(&:close)
+  end
+
   # Waits up to LIMIT s for the probe's entry byte on `reader`.
   def self.wait_entered(reader)
     raise "the probe's function wasn't entered within #{LIMIT} s" unless reader.wait_readable(LIMIT)
@@ -100,18 +111,19 @@ module RubyGvlClaims
 
     def held
       alone = GvlProbe.call_after_holding_gvl(300)
-      started = Thread::Queue.new
+      started = Flag.new
       stop = false
       rival = Thread.new do
-        started << true
+        started.set
         nil until stop
       end
-      raise "the rival didn't start within #{LIMIT} s" unless started.pop(timeout: LIMIT)
+      raise "the rival didn't start within #{LIMIT} s" unless started.wait(LIMIT)
 
       Held.new(alone_ran: alone, with_rival_ran: GvlProbe.call_after_holding_gvl(300))
     ensure
       stop = true
       rival&.join(LIMIT)
+      started&.close
     end
 
     # Blocks a thread in the probe and, once it is in, interrupts it with `interrupt`.
