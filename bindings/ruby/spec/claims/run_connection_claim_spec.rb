@@ -9,10 +9,10 @@ require "socket"
 #           stand-in, which is port 1 too), through the Ruby binding's run_connection (its
 #           tokio-tungstenite connect) to a wss:// URL, on a thread joined for at most LIMIT s. The
 #           refusal's words are the OS's (libc's strerror for ECONNREFUSED, "Connection refused"),
-#           carried through Rust's io::Error, tokio-tungstenite's "IO error: …", outpunch-client's
-#           "could not connect: {e}" (crates/outpunch-client/src/lib.rs) and the binding's
-#           RuntimeError message. The
-#           wrong world (a listener) runs at an ephemeral loopback port bound and held for the run,
+#           carried through Rust's io::Error, tungstenite's error type (its "IO error: …" Display,
+#           re-exported by tokio-tungstenite), outpunch-client's "could not connect: {e}"
+#           (crates/outpunch-client/src/lib.rs) and the binding's RuntimeError message. The wrong
+#           world (a listener) runs at an ephemeral loopback port bound and held for the run,
 #           not port 1: a non-root bind of 127.0.0.1:1 is refused. That the error is a RuntimeError is
 #           the binding's own choice, checked outside the claim as own code.
 # Relied on by: the binding's check, in this spec's body, that run_connection raises RuntimeError
@@ -90,7 +90,8 @@ module RunConnectionClaims
              statement: "nothing listens on 127.0.0.1 port 1, so the OS refuses Outpunch.run_connection's " \
                         "connect there, and the error names the refusal (\"Connection refused\")",
              scope: "loopback on macOS and Linux, through the Ruby binding's run_connection to a wss:// URL; the " \
-                    "refusal's words are the OS's (libc strerror), through Rust's io::Error, tokio-tungstenite, " \
+                    "refusal's words are the OS's (libc strerror), through Rust's io::Error, tungstenite's error type " \
+                    "(\"IO error: …\", re-exported by tokio-tungstenite), " \
                     "outpunch-client's \"could not connect: {e}\" and the binding's RuntimeError; the " \
                     "wrong world (a listener) runs at an ephemeral loopback port, not port 1, because a non-root " \
                     "bind of 127.0.0.1:1 is refused",

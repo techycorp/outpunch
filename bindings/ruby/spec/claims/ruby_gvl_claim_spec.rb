@@ -303,7 +303,10 @@ module RubyGvlClaims
   Nmax.claim(C_API, :vm_timer_interrupts_a_gvl_holder_while_another_thread_waits,
              statement: "a thread that holds the GVL while another thread waits for it gets an interrupt pending " \
                         "from the VM timer",
-             scope: SCOPE, version: VERSION, control: :none, faithful: [TIMER_PENDING],
+             scope: "#{SCOPE}; the holder spins in C for 300 ms against one rival spinning in Ruby. Its only failure " \
+                    "mode is a false red: if Ruby's timer thread doesn't get the CPU within about 200 ms of the hold, " \
+                    "nothing is pending and the claim goes red",
+             version: VERSION, control: :none, faithful: [TIMER_PENDING],
              fails_if: [NONE_PENDING, NO_RIVAL, BLOCKED_RIVAL]) do |probe, t|
     seen = probe.held
     raise "with no rival the call after holding the GVL didn't run its function" unless seen.alone_ran
