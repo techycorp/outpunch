@@ -142,6 +142,20 @@ module RubyIoClaims
 
   # C32 ------------------------------------------------------------------------------------------
 
+  # The uncovered real use: Connection waits on a TCP socket, the claim on a UNIX socket pair.
+  TCP_WAITS_ALIKE = Nmax.assumption(
+    :wait_writable_times_out_on_tcp_as_on_a_unix_socket,
+    about: "ruby:io",
+    statement: "wait_writable with a timeout, on a TCP socket that stays unwritable, returns nil, not before the " \
+               "timeout, as on a UNIX socket pair",
+    context: "Connection#write_within waits on the hijacked TCP socket; the claim " \
+             "wait_writable_returns_nil_after_its_timeout runs on a UNIX socket pair, because on loopback TCP macOS " \
+             "made the socket writable again after the first refusal in 284 of 300 runs (exploratory run, Ruby " \
+             "3.3.5, macOS arm64, 2026-12-13), so 'stays unwritable' couldn't be set up deterministically. Formed " \
+             "from reading Ruby 3.3.5's thread.c: rb_thread_wait_for_single_fd polls the descriptor (ppoll) with " \
+             "no regard to its socket type, and re-polls after a timeout until its monotonic clock is past the end"
+  )
+
   TIMED_OUT = Waited.new(writable_at_once: true, filled: true, returned: true, result: nil, elapsed: TIMEOUT + 0.001)
   TIMES_OUT = Nmax.stand_in(IO_, :times_out) { Canned.new(waited: TIMED_OUT) }
   RETURNS_IO = Nmax.stand_in(IO_, :returns_the_io) do
@@ -159,7 +173,7 @@ module RubyIoClaims
   # Scope:    the running Ruby on a UNIX socket pair (macOS in the real tier), timeout 0.3 s, measured
   #           on the monotonic clock around the call; not TCP: on loopback TCP the socket doesn't stay
   #           unwritable after the first refusal (see RealIO#waited). How long past the timeout it
-  #           returns is not claimed.
+  #           returns is not claimed; that TCP behaves alike is the assumption TCP_WAITS_ALIKE.
   # Relied on by: Connection#write_within, which closes the connection (stop_stalled) when
   #           wait_writable(remaining) is falsy, and so needs it to return, falsy, once the time runs out
   # Fails if: RETURNS, it never returns (never_returns: the call is still waiting after TIMEOUT +
@@ -179,7 +193,8 @@ module RubyIoClaims
              scope: "the running Ruby on a UNIX socket pair (macOS in the real tier), timeout 0.3 s on the monotonic " \
                     "clock; not TCP, where the socket doesn't stay unwritable after the first refusal; how long past " \
                     "the timeout it returns is not claimed",
-             version: VERSION, needs: { NIL: [:RETURNS], NOT_EARLY: [:RETURNS] }, control: :none,
+             version: VERSION, needs: { NIL: [:RETURNS], NOT_EARLY: [:RETURNS] }, depends_on: [TCP_WAITS_ALIKE],
+             control: :none,
              faithful: [TIMES_OUT],
              fails_if: { RETURNS: [HANGS], NIL: [RETURNS_IO], NOT_EARLY: [EARLY] }) do |io, t|
     seen = io.waited
