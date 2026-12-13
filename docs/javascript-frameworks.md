@@ -91,6 +91,7 @@ bindings/node/
     express.ts            # Express middleware
     index.ts              # Public API
   tests/
-    server.test.ts        # Node.js adapter tests
-    vite.test.ts          # Vite plugin tests
+    integration/
+      server.test.ts      # Node.js adapter tests
+      vite.test.ts        # Vite plugin tests
 ```

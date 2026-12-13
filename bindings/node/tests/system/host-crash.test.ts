@@ -1,5 +1,5 @@
 // Bad input from a peer must not crash the host process. The adapter runs in a child process
-// (tests/support/host.ts) so a crash shows as that process exiting, not as an error in the runner.
+// (tests/system/support/host.ts) so a crash shows as that process exiting, not as an error in the runner.
 import { describe, it, expect, onTestFinished } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';

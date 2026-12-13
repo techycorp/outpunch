@@ -165,7 +165,7 @@ Before the fix it failed with all 200 requests reaching the client after every c
 runs); it allows up to a quarter, since requests already in the socket buffers may still arrive. With the
 fix it passes (4 of 4 runs), and fails again with 200 of 200 when the check is disabled. Ruby:
 `bindings/ruby/spec/server_spec.rb`, "does not hand out a request whose caller already timed out", passes
-with the fix and fails without it. Node: `bindings/node/tests/server.test.ts`, "timed-out requests must not
+with the fix and fails without it. Node: `bindings/node/tests/integration/server.test.ts`, "timed-out requests must not
 be delivered to a client that reads again later", the same scenario as axum: fails with 200 of 200 on the
 old adapter, passes with the fix (3 of 3 runs).
 
