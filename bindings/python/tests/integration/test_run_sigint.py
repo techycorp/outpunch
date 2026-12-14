@@ -1,6 +1,6 @@
 """Ctrl-C during the blocking run(): our own binding's behaviour.
 
-Each test runs a child Python (tests/support/blocking_child.py, mode `run`) whose main thread
+Each test runs a child Python (tests/support/blocking_child.py) whose main thread
 blocks in outpunch.run() against a local WebSocket server that holds the connection unanswered
 (a stand-in for our own server), then sends SIGINT to the child's pid, as Ctrl-C does. Python
 having recorded the signal (its wakeup fd got the byte, SIGNAL-RECORDED) is the precondition:
@@ -33,14 +33,14 @@ def interrupt_connected(server: HoldingServer, child: Child) -> None:
 
 
 def test_run_must_raise_keyboard_interrupt_on_sigint():
-    with HoldingServer() as server, Child("run", server.url) as child:
+    with HoldingServer() as server, Child(server.url) as child:
         interrupt_connected(server, child)
         ending = child.first_of(("INTERRUPTED", "RETURNED"), PROMPT_S)
     assert ending == "INTERRUPTED", f"run() raised no KeyboardInterrupt: {ending}"
 
 
 def test_run_must_close_its_connection_when_interrupted():
-    with HoldingServer() as server, Child("run", server.url) as child:
+    with HoldingServer() as server, Child(server.url) as child:
         interrupt_connected(server, child)
         closed = server.wait_closed(PROMPT_S)
         # The child stays alive after KeyboardInterrupt: a close caused by its exit isn't run()'s.

@@ -97,16 +97,19 @@ fn run(py: Python<'_>, config: &ClientConfig) -> PyResult<()> {
     let rust_config = config.to_rust();
     let interval = signal_check_interval(is_main_thread(py)?);
     py.detach(|| {
+        // Multi-threaded by default (TOKIO_BUILDER): https://github.com/PyO3/pyo3-async-runtimes/blob/6320af5dcb62e5b4d1556fdb5ed81fb06a4fadf0/src/tokio.rs
         let runtime = pyo3_async_runtimes::tokio::get_runtime();
         let Some(interval) = interval else {
             runtime.block_on(outpunch_client::run(&rust_config));
             return Ok(());
         };
-        // The client runs on the runtime's worker threads (its runtime is multi-threaded), so a
-        // wait for the GIL in the check below only delays the check. The check runs on this
-        // thread, block_on's: Python handles signals only on the main thread.
+        // The client runs on the runtime's worker threads, so a wait for the GIL in the check
+        // below only delays the check. The check runs on this thread, block_on's: Python handles
+        // signals only on the main thread.
         let client = runtime.spawn(async move { outpunch_client::run(&rust_config).await });
+        // block_on runs the future on the calling thread: https://docs.rs/tokio/1.50.0/tokio/runtime/struct.Runtime.html#method.block_on
         runtime.block_on(until_signalled(client, interval, || {
+            // Runs pending signal handlers, Err if one raises: https://docs.rs/pyo3/0.28.2/pyo3/marker/struct.Python.html#method.check_signals
             Python::attach(|py| py.check_signals())
         }))
     })
@@ -119,8 +122,8 @@ fn signal_check_interval(on_main_thread: bool) -> Option<Duration> {
     on_main_thread.then_some(SIGNAL_CHECK_INTERVAL)
 }
 
-/// Whether this is the thread Python handles signals on (claims: main_thread_is_the_signal_thread,
-/// main_thread_before_3_13, in tests/claims/test_claim_signal_check.py).
+/// Whether this is the thread Python handles signals on, the main thread:
+/// https://docs.python.org/3/library/signal.html#signals-and-threads
 fn is_main_thread(py: Python<'_>) -> PyResult<bool> {
     let threading = py.import("threading")?;
     let main = threading.call_method0("main_thread")?;
@@ -130,7 +133,8 @@ fn is_main_thread(py: Python<'_>) -> PyResult<bool> {
 /// Waits for `task`, calling `check` every `interval` (the first call one interval in) on the
 /// calling thread. When `check` fails, aborts `task`, waits until its future has been dropped
 /// (for the client: its connection closed, its JoinSet of forwarders dropped, which aborts them
-/// without waiting), and returns the failure.
+/// without waiting: https://docs.rs/tokio/1.50.0/tokio/task/struct.JoinSet.html), and returns the
+/// failure.
 async fn until_signalled<E>(
     mut task: JoinHandle<()>,
     interval: Duration,
@@ -151,6 +155,7 @@ async fn until_signalled<E>(
             _ = ticks.tick() => {
                 if let Err(e) = check() {
                     task.abort();
+                    // Returns once the aborted task's future is dropped: https://docs.rs/tokio/1.50.0/tokio/task/index.html#cancellation
                     let _ = task.await;
                     return Err(e);
                 }
