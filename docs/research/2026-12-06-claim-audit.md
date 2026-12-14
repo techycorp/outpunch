@@ -326,7 +326,7 @@ Heroku (C36 an assumption, C37 observed), ruby-builder (C38, C39, assumptions) a
 group onto nmax ([docs/future.md](../future.md#claim-cleanup)).
 
 **Later the same day:** per [ADR 0003](../decisions/0003-in-process-libraries-get-ordinary-tests.md),
-this PR turned the in-process claims into ordinary tests that run in CI, or deleted them where an
+[#22](https://github.com/techycorp/outpunch/pull/22) turned the in-process claims into ordinary tests that run in CI, or deleted them where an
 existing CI test covers the fact or nothing relies on it, and removed nmax from every package. The
 ordinary tests, each seen red against a mutant (in the commit messages):
 - Rust: C12 and C13 as `server_tests.rs`'s
