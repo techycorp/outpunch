@@ -116,10 +116,31 @@ Left:
   ([ADR 0002](decisions/0002-claims-on-nmax-and-the-test-layout.md)). Eight of them are
   assumptions whose rewrites are in [the audit's "What happens next"](research/2026-12-06-claim-audit.md#what-happens-next)
   (C01, C06 to C09, C36, C38, C39).
-- **`just real` passes when the Heroku claim doesn't run.** With `OUTPUNCH_HEROKU_WS_URL` unset,
-  `just real-rust` prints `real: claim_heroku NOT RUN` and exits 0. The claims rules say a
-  real-tier test that can't run fails. The recipe skips the test because the legacy test itself
-  passes when the URL is unset (C36).
+- **Heroku heartbeat claims: is this worth testing at all?** To investigate before doing any
+  work; the user's lean (2026-12-13) is that it probably isn't.
+  - The heartbeat (the F8 fix: the client gives up after 75 s idle, the server evicts after 90 s)
+    is our own code and is already tested locally. Testing it with outpunch deployed on Heroku
+    would mostly re-test what we already know works.
+  - Did we need to prove it works on Heroku for a reason? The reason was F8, the 2026-10-24
+    outage. But F8's cause was our missing pong check, not Heroku.
+  - How would we prove it works on Heroku specifically, without re-testing what we already
+    know? Only the router is Heroku-specific. Its facts: (1) it forwards ping frames to the
+    dyno, rather than answering or dropping them; (2) it passes the dyno's pong back; (3)
+    possibly missing from the claims today: Heroku's 55 s WebSocket idle timeout, and whether
+    ping frames count as activity, given our 30 s ping interval.
+  - Today: `claim_heroku` (C36) has no target, because `OUTPUNCH_HEROKU_WS_URL` is unset and
+    the only app it ran against is gone. Even a pass can't tell whether the router or the dyno
+    answered. (2) rests on one production observation (C37, 2026-11-09: 6 min registered on
+    pings alone, past the 90 s eviction). Both stay assumptions.
+  - Options, cheapest first: (a) leave them as assumptions (the user's lean); (b) source claims
+    from Heroku's own docs, if they cover ping frames and the idle timeout; (c) only if (b) is
+    silent and it matters, a throwaway probe app on Heroku that we control. The dyno logs pings
+    and answers with a distinguishable payload or not at all, and the client sends only pings
+    for more than 55 s. That isolates the router, and costs a Heroku app.
+  - Whatever is decided: with `OUTPUNCH_HEROKU_WS_URL` unset, `just real-rust` prints
+    `real: claim_heroku NOT RUN` and exits 0, because the legacy test itself passes when the
+    URL is unset. The claims rules say a real-tier test that can't run fails, and a skip is
+    never a pass. Fix that, or delete the test if (a) wins.
 
 ## Vendor Spec for Thread#kill
 
