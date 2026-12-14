@@ -183,8 +183,8 @@ lockers, also when the release has already handed it the lock (assumed; only two
 sources in a comment.
 
 The adapter fixes rely on two more: `ws.send`'s callback fires only once the socket's write of the frame
-completes (`bindings/node/tests/integration/ws-send-callback.test.ts`; over a real socket to a peer that
-stops reading, the F7 test in `bindings/node/tests/integration/server.test.ts`), and Ruby's `write_nonblock` reports a full socket (covered by the F7 spec in
+completes (covered over a real socket to a peer that stops reading by the F7 test in
+`bindings/node/tests/integration/server.test.ts`), and Ruby's `write_nonblock` reports a full socket (covered by the F7 spec in
 `adapters/ruby/rack/spec/integration/connection_spec.rb`, on real Puma over TCP). `write_within`
 rechecks its own deadline after each `wait_writable`, so the fix doesn't depend on what `wait_writable`
 returns at its timeout.
