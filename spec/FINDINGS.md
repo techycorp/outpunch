@@ -13,11 +13,14 @@
 
 Each fix was checked the same way: the model's expected failure became a pass, a mutation in
 `spec/mutations.txt` that undoes the fix is caught, and the reproduction fails without the fix and passes
-with it. Library behavior each fix relies on has a claim test, except F8's (C36), an assumption in
-`vendor-claims.toml` since the 2026-12-07 claim triage. The claims the triage had also made assumptions,
-F2 (C21, C25), F3 (C14) and F7 (C10), were fixed and moved to nmax on 2026-12-13 (C14 and C21 in
-[#12](https://github.com/techycorp/outpunch/pull/12), C10 and C25 in
-[#13](https://github.com/techycorp/outpunch/pull/13); [the claim audit's status](../docs/research/2026-12-06-claim-audit.md#status-2026-12-13)).
+with it. Library behavior each fix relies on is tested by an ordinary test that runs in CI
+([ADR 0003](../docs/decisions/0003-in-process-libraries-get-ordinary-tests.md)), except F8's (C36), the one
+assumption left, in `vendor-claims.toml` since the 2026-12-07 claim triage. The facts the triage had also
+made assumptions are tested as follows: F2's C21 in `crates/outpunch/tests/integration/tokio_sync.rs` and C25
+in `bindings/ruby/spec/integration/ruby_c_api_spec.rb`; F3's C14 by `server_tests.rs`'s
+`disconnect_mid_request_fails_fast_with_502`; F7's C10 by the Rack specs over a real socket on real Puma
+(`adapters/ruby/rack/spec/integration/integration_spec.rb` and `connection_spec.rb`). They were on nmax
+briefly ([the claim audit's status](../docs/research/2026-12-06-claim-audit.md#status-2026-12-13)).
 
 ## F1: a cancelled request leaves its pending entry until the connection ends
 
