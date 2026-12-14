@@ -11,7 +11,7 @@ The project ships a standalone server binary, a standalone client binary, and th
 - `just test` (Rust); `just test-all` (Rust, Python, Node).
 - Ruby, using the Ruby pinned in `mise.toml`: `just test` in `bindings/ruby` (compiles the extension first), `adapters/ruby/rack` and `adapters/ruby/rails`.
 - Node: `just test` in `bindings/node` (builds the addon, then `npx vitest run`); a fresh checkout needs `npm ci` there first.
-- `just real`: the [real tier](docs/glossary.md#real-tier), the [network group](docs/glossary.md#network-group)'s claims run against the real subject (local only, never in CI; needs the network). `just real-rust` (rustls against badssl.com, Heroku) and `just real-ruby` (ruby-builder) for one language. Without `OUTPUNCH_HEROKU_WS_URL`, `just real-rust` prints `claim_heroku NOT RUN` and still exits 0.
+- `just real` (or `just real-rust`): the [real tier](docs/glossary.md#real-tier), the [network group](docs/glossary.md#network-group)'s Heroku claim run against the real subject (local only, never in CI; needs the network). Without `OUTPUNCH_HEROKU_WS_URL`, it prints `claim_heroku NOT RUN` and still exits 0.
 - `just license-check`: builds or packs every published package and checks it ships the root `LICENSE` (CI's `license-shipped` job).
 - `just clean`: wipes all build output (Rust targets, TLC runs, built extensions, gems, JS output); keeps `.venv` and `node_modules`.
 - `just tla-all`, `just tla-mutants`, `just tla-traces`: the TLA+ checks ([spec/README.md](spec/README.md)).
@@ -62,10 +62,10 @@ CI fails if `openssl`, `openssl-sys` or `native-tls` appears in a lockfile.
 
 ### Claims
 
-A fact about an outside system is a [claim](docs/glossary.md#claim) only when our tests replace that system with a [stand-in](docs/glossary.md#stand-in), or our code reaches it across a process or network boundary ([ADR 0003](docs/decisions/0003-in-process-libraries-get-ordinary-tests.md)). In-process libraries (tokio, axum, ws, PyO3, the Ruby VM and C API, Puma) get ordinary tests that run in CI; a fact taken from a library's docs is a one-line comment citing the doc URL at the code that relies on it.
+Keep a test only if it proves real value to real product code, and then as an ordinary unit, integration or system test that runs in CI, with no third-party site; no new [claims](docs/glossary.md#claim), no nmax (the user, 2026-12-13). A fact that a simple system or integration test can settle is not a claim. In-process libraries (tokio, axum, ws, PyO3, the Ruby VM and C API, Puma) get ordinary tests ([ADR 0003](docs/decisions/0003-in-process-libraries-get-ordinary-tests.md)); a fact taken from a library's docs is a one-line comment citing the doc URL at the code that relies on it.
 
-- The only claims are the [network group](docs/glossary.md#network-group) (rustls against badssl.com, Heroku, ruby-builder, rb-sys-dock): 13 in the [legacy manifest](docs/glossary.md#legacy-manifest), `vendor-claims.toml`, checked by `vending-machine check` (`just vendor-claims`), pending Q4 to Q6 in [docs/open-questions.md](docs/open-questions.md). Their tests run in the real tier only. Layout and tiers: [docs/testing.md](docs/testing.md).
-- 10 facts are untested [assumptions](docs/glossary.md#assumption): the legacy manifest's 8 `unverified` and 2 `observed` entries.
+- The only claims left are the [network group](docs/glossary.md#network-group)'s two, about Heroku, in the [legacy manifest](docs/glossary.md#legacy-manifest), `vendor-claims.toml`, checked by `vending-machine check` (`just vendor-claims`); whether they stay is open ([docs/future.md](docs/future.md#claim-cleanup)). Their test runs in the real tier only. Layout and tiers: [docs/testing.md](docs/testing.md).
+- 2 facts are untested [assumptions](docs/glossary.md#assumption): the legacy manifest's 1 `unverified` and 1 `observed` entry.
 - What moved and what remains: [the claim audit's status](docs/research/2026-12-06-claim-audit.md#status-2026-12-13) and [docs/future.md](docs/future.md#claim-cleanup).
 
 ## Documentation
