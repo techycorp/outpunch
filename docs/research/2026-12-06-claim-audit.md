@@ -346,3 +346,18 @@ ordinary tests, each seen red against a mutant (in the commit messages):
 The library facts that were source claims are one-line comments citing the docs at the code that
 relies on them. The network group stays as above, pending Q4 to Q6 in
 [docs/open-questions.md](../open-questions.md).
+
+**Last pass:** the user's rule (2026-12-13, relayed by nmax-director) keeps only what proves real
+value to real product code, as an ordinary test that runs in CI, with no claims; it resolves Q4 to
+Q6. The network group's TLS, ruby-builder and rb-sys-dock entries and their tests are deleted:
+C01 is covered by `crates/outpunch-client/tests/integration/tls.rs`'s
+`rustls_rejects_a_certificate_outside_the_trust_store` (an accept-all verifier in `src/tls.rs`
+lets the connection complete and fails it); C06 is now `tls.rs`'s
+`client_agrees_on_tls_1_2_with_a_server_that_speaks_nothing_newer`, against a local
+TLS-1.2-only server (red with the client limited to TLS 1.3); C07 and C08 are a comment at
+`src/tls.rs` citing rustls's docs; C09's evidence is `connect-check.rb` in CI's gem smoke tests;
+C03, C04 and C05, rustls's and the platform verifier's own behaviour, are gone; C38 to C40's
+evidence is CI's builds, named in `extconf.rb`. Heroku's C36 and C37 moved to
+[spec/FINDINGS.md](../../spec/FINDINGS.md) as assumptions, under F8, and their test was deleted;
+`vendor-claims.toml`, `vending-machine check` and the real tier are gone
+([ADR 0004](../decisions/0004-no-claims-today.md)).

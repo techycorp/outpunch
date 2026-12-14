@@ -14,8 +14,8 @@
 Each fix was checked the same way: the model's expected failure became a pass, a mutation in
 `spec/mutations.txt` that undoes the fix is caught, and the reproduction fails without the fix and passes
 with it. Library behavior each fix relies on is tested by an ordinary test that runs in CI
-([ADR 0003](../docs/decisions/0003-in-process-libraries-get-ordinary-tests.md)), except F8's (C36), the one
-assumption left, in `vendor-claims.toml` since the 2026-12-07 claim triage. The facts the triage had also
+([ADR 0003](../docs/decisions/0003-in-process-libraries-get-ordinary-tests.md)), except F8's Heroku router
+facts, C36 and C37, which are assumptions (under F8 below). The facts the 2026-12-07 claim triage had also
 made assumptions are tested as follows: F2's C21 in `crates/outpunch/tests/integration/tokio_sync.rs` and C25
 in `bindings/ruby/spec/integration/ruby_c_api_spec.rb`; F3's C14 by `server_tests.rs`'s
 `disconnect_mid_request_fails_fast_with_502`; F7's C10 by the Rack specs over a real socket on real Puma
@@ -359,10 +359,16 @@ Fix:
   timing assumption, tested in Rust and in each adapter, not checked by TLC.
 - Trace validation: `silent_client_is_evicted_after_the_idle_timeout` is in the trace set.
 
-Heroku: a ping sent through the router to production mordor comes back as a pong with the same payload
-(`crates/outpunch-client/tests/claims/claim_heroku.rs`, 2026-11-09). That is an assumption, not a tested claim,
-because the test reports a pass when its URL is unset (2026-12-07 claim triage). Whether the dyno or the router produced that pong is
-not shown by that test. "The ping reaches the dyno" is observed instead (`vendor-claims.toml`): on
-2026-11-09, with 0.6.0 on mordor-production and the StormSnap client, the tunnel stayed registered for
-6 min with no traffic but pings. Had the router answered pings itself, the server would have evicted the
-client at 90 s.
+Assumptions about Heroku's router, which the fix relies on in production and no test checks (C numbers
+are the [2026-12-06 claim audit](../docs/research/2026-12-06-claim-audit.md)'s):
+- C36: a WebSocket ping sent through Heroku's router is answered with a pong carrying its payload. The
+  client's idle check (R31, `crates/outpunch-client/src/lib.rs`) counts that pong as hearing from the
+  server. Evidence: one run of a since-deleted test against production mordor on 2026-11-09 (commit
+  `1b72b17`); that test reported a pass when its URL was unset, and no passing run was seen in the
+  2026-12-07 claim triage. A pong would not show whether the dyno or the router answered.
+- C37: Heroku's router forwards a client's WebSocket ping to the dyno (`Tunnel.tla`'s heartbeat, R30).
+  Observed on 2026-11-09, mordor-production on Heroku (outpunch-ruby-rails 0.6.0, `client_idle_timeout`
+  90 s) with the StormSnap client on 0.6.0: the tunnel stayed registered for 6 min with no traffic but
+  the client's 30 s pings (18:02:58 to 18:09:13 UTC; `/health/stormsnap` 200 on 24 of 24 polls; one
+  connect, no reconnects, no evictions). Had the router answered pings itself, the dyno would have heard
+  nothing and evicted the client at 90 s.

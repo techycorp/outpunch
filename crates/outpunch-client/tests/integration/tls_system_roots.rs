@@ -2,7 +2,7 @@
 //! OS trust store. Alone in its binary because it changes the process environment.
 #![cfg(target_os = "linux")]
 
-#[path = "fakes/tls_server.rs"]
+#[path = "support/tls_server.rs"]
 mod tls_server;
 
 use outpunch_client::{ClientConfig, run_connection};

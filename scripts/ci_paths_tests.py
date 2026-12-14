@@ -119,7 +119,6 @@ class GroupsForPath(unittest.TestCase):
                 "justfile",
                 "mise.toml",
                 "rust-toolchain.toml",
-                "vendor-claims.toml",
                 ".gitattributes",
                 "scripts/version.py",
                 "scripts/ci_paths.py",
