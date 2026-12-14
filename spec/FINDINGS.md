@@ -124,7 +124,9 @@ gem.
 Fix: the lock is acquired inside the `select!`, next to `cancel.notified()`, so an interrupt also stops a
 thread still waiting for it. That dropping a waiting `lock()` neither takes the lock nor blocks later
 lockers, both while the lock is still held and in the release/cancel race `LockCancel` includes, where the
-release has already handed the lock to the waiter, is assumed of tokio's `Mutex`; like F2 itself, only two
+release has already handed the lock to the waiter, is assumed of tokio's `Mutex` (its docs say only that cancelling a `lock()` loses its place in the queue,
+[Cancel safety](https://docs.rs/tokio/1.51.0/tokio/sync/struct.Mutex.html#cancel-safety); the handoff race is
+not covered by them); like F2 itself, only two
 threads in `next_outgoing` on one connection reach it. Model: `LockCancel`
 in `RubyGvl.tla`; `RubyGvlRecv.cfg` passes.
 
