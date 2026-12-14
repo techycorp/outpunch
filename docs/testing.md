@@ -134,7 +134,8 @@ refused; TLS 1.2 is agreed) and, on Linux, `tls_system_roots.rs` (a CA in the sy
 trusted).
 
 Facts we can't or won't test are [assumptions](glossary.md#assumption) in
-[spec/FINDINGS.md](../spec/FINDINGS.md): today Heroku's router facts (C36, C37, under F8).
+[spec/FINDINGS.md](../spec/FINDINGS.md): today Heroku's router facts (C36, C37, under F8) and tokio's `Mutex`
+after a cancelled `lock()` (C21, under F2).
 
 ## How CI Picks Suites
 

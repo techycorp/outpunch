@@ -6,7 +6,7 @@ Short: a belief about an outside system that nothing checks.
 
 A fact our code relies on that no test or quoted source backs, written down so it stays visible and counted.
 
-An entry under "Assumptions" in [spec/FINDINGS.md](../spec/FINDINGS.md); today Heroku's router facts, C36 and C37, under F8.
+A fact [spec/FINDINGS.md](../spec/FINDINGS.md) records as assumed; today Heroku's router facts, C36 and C37, under F8, and tokio's `Mutex` after a cancelled `lock()`, C21, under F2.
 
 ### Caller
 

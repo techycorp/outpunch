@@ -133,15 +133,6 @@ Left:
     distinguishable payload or not at all, and the client sends only pings for more than 55 s.
     That isolates the router, and costs a Heroku app.
 
-## Probe Spec for Thread#kill
-
-`bindings/ruby/spec/integration/ruby_c_api_spec.rb` verifies how `Thread#wakeup` and `Thread#raise`
-interact with `rb_thread_call_without_gvl2`, but not `Thread#kill`. `spec/RubyGvl.tla` assumes kill behaves like raise
-(the unblocking function is called and `rb_thread_check_ints` stops the call). The binding's own specs
-already exercise kill (`server_spec.rb`: "can kill a thread blocked in next_outgoing", "closes the
-connection when the thread running it is killed"), so a change in Ruby would still be caught, but as a
-binding failure rather than a named Ruby fact. Add a probe case beside the `Thread#raise` one.
-
 ## Model the Ruby Client's GVL Release
 
 `spec/RubyGvl.tla` models the server-side calls, which retry a cancelled operation. The client
