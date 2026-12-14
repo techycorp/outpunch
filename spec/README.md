@@ -178,9 +178,8 @@ block later lockers, also when the release has already handed it the lock). Thei
 `cargo test`; their real tier with `just real`. Each model names the claims it assumes in a comment.
 
 The adapter fixes rely on two more: `ws.send`'s callback fires only once the socket's write of the frame
-completes (an nmax claim, `bindings/node/tests/claims/ws-send-callback.claim.test.ts`, which also holds the
-source claim that a `net.Socket` write calls back once written out and the assumption that the kernel holds
-writes to a peer that stops reading), and Ruby's `write_nonblock` reports a full socket and `wait_writable` returns nil, not early, when its
+completes (`bindings/node/tests/integration/ws-send-callback.test.ts`; over a real socket to a peer that
+stops reading, the F5 and F7 tests in `bindings/node/tests/integration/server.test.ts`), and Ruby's `write_nonblock` reports a full socket and `wait_writable` returns nil, not early, when its
 timeout passes (nmax claims in `adapters/ruby/rack/spec/claims/ruby_io_claim_spec.rb`).
 
 The Ruby C API semantics in `RubyGvl.tla`'s header (A1-A3) are nmax claims in
