@@ -18,17 +18,13 @@ in [docs/open-questions.md](../open-questions.md).
 
 | Verdict | Count |
 |---|---|
-| Good | 12 |
-| Weak | 16 |
+| Good | 13 |
+| Weak | 15 |
 | Bad | 10 |
-
-These are the totals as relayed. The lines below count 13 good and 15 weak: the Rust group's heading
-says 2 good and 6 weak, while its lines give 3 good (C21, C34, C35) and 5 weak. The verdicts are kept
-as relayed; the discrepancy is not resolved here.
 
 C numbers are the claim audit's.
 
-## Rust (2 good, 6 weak, 2 bad)
+## Rust (3 good, 5 weak, 2 bad)
 
 - C12 timeout tie: BAD. It changes only an invisible edge case and exists to keep a TLA+ invariant honest; the real-time case is an assumption anyway.
 - C13 mpsc cancelled send: WEAK. tokio documents it verbatim (cancel safety), and the adapters drop non-pending messages anyway.

@@ -27,7 +27,8 @@ on the evidence of the reassessment.
   [stand-in](../glossary.md#stand-in), or when our code reaches it across a process or network boundary.
 * In-process libraries get ordinary tests (unit, integration or system, by need) that run in CI:
   tokio, axum, tokio-tungstenite, ws, PyO3, pyo3-async-runtimes, CPython, the Ruby VM and C API,
-  Ruby IO and fork, Puma, websocket-driver.
+  Ruby IO and fork, Puma, websocket-driver, Node's runtime.
+* OS behaviour our ordinary CI tests already exercise (such as kernel TCP back-pressure) needs no claim.
 * A good source claim becomes a one-line comment at the code that relies on it, citing the doc URL.
 * The [network group](../glossary.md#network-group) (TLS against badssl, Heroku, ruby-builder,
   rb-sys-dock) stays in the [legacy manifest](../glossary.md#legacy-manifest), pending the open
