@@ -24,6 +24,8 @@ fn trampoline<F: FnOnce() -> R, R>(
     call::<F, R>
 }
 
+/// Ruby may call this before `func` waits on the `Notify`; notify_one then stores a permit for
+/// the next wait: https://docs.rs/tokio/1.51.0/tokio/sync/struct.Notify.html#method.notify_one
 unsafe extern "C" fn unblock(data: *mut c_void) {
     let cancel = unsafe { &*(data as *const Notify) };
     cancel.notify_one();

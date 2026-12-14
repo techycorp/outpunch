@@ -175,10 +175,12 @@ a dropped oneshot sender fails a receiver already parked in its await, aborting 
 `run()` task runs its destructors, and a panicking drain task closes its connection. Two are taken from
 tokio's documentation, with no test: a response that has already arrived beats a request timer that has
 fired (only the instant of a timeout changes if it doesn't), and a send cut off by the timer delivers
-nothing (each adapter's `is_pending` check drops such a request anyway, tested by the F5 tests). For the Ruby binding, in
-`crates/outpunch/tests/integration/tokio_sync.rs`: a `Notify` wakeup sent from another thread before anyone
-waits is kept for the next waiter, and a cancelled `Mutex::lock` does not block later lockers, also when the
-release has already handed it the lock. Each model names the tests in a comment.
+nothing (each adapter's `is_pending` check drops such a request anyway, tested by the F5 tests). For the
+Ruby binding: a `Notify` wakeup sent from another thread before anyone waits is kept for the next waiter
+(tokio's documentation, cited at `gvl.rs`'s `unblock`), and a cancelled `Mutex::lock` does not block later
+lockers, also when the release has already handed it the lock (assumed; only two threads calling
+`next_outgoing` on one connection reach it, which no adapter does, F2). Each model names its tests or
+sources in a comment.
 
 The adapter fixes rely on two more: `ws.send`'s callback fires only once the socket's write of the frame
 completes (`bindings/node/tests/integration/ws-send-callback.test.ts`; over a real socket to a peer that

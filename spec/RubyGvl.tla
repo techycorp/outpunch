@@ -62,10 +62,7 @@
 (* A4. tokio (https://docs.rs/tokio/latest/tokio/...):                     *)
 (*     Notify stores the ubf's wakeup if func is not waiting yet:          *)
 (*       "notify_one() sets the permit, waking a pending task if there is one." *)
-(*       (sync/struct.Notify.html)                                         *)
-(*       Tested: crates/outpunch/tests/integration/tokio_sync.rs::         *)
-(*       notify_one_from_another_thread_before_anyone_waits_wakes_the_     *)
-(*       next_waiter.                                                      *)
+(*       (sync/struct.Notify.html; cited at gvl.rs's unblock)              *)
 (*     A cancelled send sends nothing: "and another branch completes       *)
 (*       first, then it is guaranteed that the message was not sent."      *)
 (*       (sync/mpsc/struct.Sender.html)                                    *)
@@ -209,10 +206,9 @@ Lock(t) ==
                    cancelled, ints, ready, task, pending, msgs, produced>>
 
 \* The select! completes on cancel.notified() while still waiting for the lock:
-\* the lock() future is dropped without acquiring the lock.
-\* Tested: crates/outpunch/tests/integration/tokio_sync.rs::a_lock_waiter_dropped_while_the_lock_is_held_does_not_block_later_lockers,
-\* and ::a_lock_waiter_dropped_after_the_release_handed_it_the_lock_does_not_block_later_lockers
-\* (the release has already handed the lock to the waiter).
+\* the lock() future is dropped without acquiring the lock, and later lockers are not
+\* blocked, also when the release has already handed it the lock (assumed of tokio's Mutex;
+\* reachable only with two threads in next_outgoing on one connection, which no adapter does: F2).
 LockCancel(t) ==
     /\ pc[t] = "lock"
     /\ permit[t]
