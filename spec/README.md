@@ -169,11 +169,13 @@ When a change touches modeled behavior, in the same commit:
 
 ## Claims the models assume
 
-The models encode facts about third-party behavior. The tokio ones are checked on real tokio by ordinary
-tests in `cargo test`. Through the core, in `crates/outpunch/src/server_tests.rs`: a response that has
-already arrived beats a request timer that has fired, a send cut off by the timer delivers nothing, a
-dropped oneshot sender fails a receiver already parked in its await, aborting a request task or the `run()`
-task runs its destructors, and a panicking drain task closes its connection. For the Ruby binding, in
+The models encode facts about third-party behavior. Where real product behaviour depends on a tokio
+fact, an ordinary test in `cargo test` checks it through the core, in `crates/outpunch/src/server_tests.rs`:
+a dropped oneshot sender fails a receiver already parked in its await, aborting a request task or the
+`run()` task runs its destructors, and a panicking drain task closes its connection. Two are taken from
+tokio's documentation, with no test: a response that has already arrived beats a request timer that has
+fired (only the instant of a timeout changes if it doesn't), and a send cut off by the timer delivers
+nothing (each adapter's `is_pending` check drops such a request anyway, tested by the F5 tests). For the Ruby binding, in
 `crates/outpunch/tests/integration/tokio_sync.rs`: a `Notify` wakeup sent from another thread before anyone
 waits is kept for the next waiter, and a cancelled `Mutex::lock` does not block later lockers, also when the
 release has already handed it the lock. Each model names the tests in a comment.
