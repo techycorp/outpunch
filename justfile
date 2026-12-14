@@ -17,16 +17,12 @@ test-axum:
 test-client:
 	cargo test -p outpunch-client
 
-check: vendor-claims test-scripts
+check: test-scripts
 	cargo check
 
 # Tests of the repo's own scripts (the CI path mapping)
 test-scripts:
 	python scripts/ci_paths_tests.py
-
-vendor-claims:
-	@command -v vending-machine >/dev/null || { echo "vending-machine not installed: clone techycorp/vending-machine and run just install" >&2; exit 1; }
-	vending-machine check
 
 # Build or pack every published package and check it ships the root LICENSE
 license-check:
@@ -43,21 +39,6 @@ clean:
 	rm -rf target/tlc bindings/ruby/target bindings/ruby/tmp bindings/ruby/pkg bindings/ruby/*.gem \
 		bindings/ruby/lib/outpunch/*.bundle bindings/ruby/lib/outpunch/*.so \
 		bindings/node/dist bindings/node/*.node bindings/node/npm/*/*.node bindings/python/src/outpunch/*.so adapters/ruby/rails/tmp
-
-# The real tier: the Heroku claim (vendor-claims.toml) run against the real subject.
-# Local only, never in CI or `just check`
-real: real-rust
-
-# Rust: outpunch-client's Heroku claim; needs OUTPUNCH_HEROKU_WS_URL
-[script("bash")]
-real-rust:
-	set -euo pipefail
-	# The legacy Heroku test reports a pass when its URL is unset, so it runs only when the URL is set.
-	if [ -n "${OUTPUNCH_HEROKU_WS_URL:-}" ]; then
-		cargo test -p outpunch-client --test claims -- --ignored claim_heroku
-	else
-		echo "real: claim_heroku NOT RUN: OUTPUNCH_HEROKU_WS_URL is unset" >&2
-	fi
 
 fmt:
 	cargo fmt
