@@ -180,7 +180,7 @@ release has already handed it the lock. Each model names the tests in a comment.
 
 The adapter fixes rely on two more: `ws.send`'s callback fires only once the socket's write of the frame
 completes (`bindings/node/tests/integration/ws-send-callback.test.ts`; over a real socket to a peer that
-stops reading, the F5 and F7 tests in `bindings/node/tests/integration/server.test.ts`), and Ruby's `write_nonblock` reports a full socket and `wait_writable` returns nil when its
+stops reading, the F7 test in `bindings/node/tests/integration/server.test.ts`), and Ruby's `write_nonblock` reports a full socket and `wait_writable` returns nil when its
 timeout passes (covered by the F7 spec in `adapters/ruby/rack/spec/integration/connection_spec.rb`, on real Puma over TCP).
 
 The Ruby C API semantics in `RubyGvl.tla`'s header (A1-A3) are tested in
@@ -191,5 +191,5 @@ after `Thread#raise` the unblocking function is called, the call returns normall
 raises the exception. That an interrupt from `Thread#wakeup` raises nothing is covered through the binding by
 `bindings/ruby/spec/integration/gvl_spec.rb` and `interrupt_spec.rb`.
 
-Not covered by a vendor spec: `Thread#kill` (assumed to behave like `Thread#raise`).
+Not covered by `ruby_c_api_spec.rb`: `Thread#kill` (assumed to behave like `Thread#raise`).
 
