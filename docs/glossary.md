@@ -6,7 +6,7 @@ Short: a belief about an outside system that nothing checks.
 
 A fact our code relies on that no test or quoted source backs, written down so it stays visible and counted.
 
-On [nmax](#nmax), a skipped test named `nmax_assumption`, counted by the [ratchet](#ratchet); in the [legacy manifest](#legacy-manifest), an `unverified` or `observed` entry. nmax's [assumption](https://github.com/techycorp/nullius-maximus/blob/master/docs/glossary.md#assumption).
+An `unverified` or `observed` entry in the [legacy manifest](#legacy-manifest).
 
 ### Caller
 
@@ -28,7 +28,7 @@ Short: one fact about an outside system our code relies on.
 
 A sentence about a library, platform or service that outpunch depends on, tied to the evidence that backs it: a test, a quoted source, or none (an [assumption](#assumption)).
 
-Declared in code with [nmax](#nmax) in each package's `tests/claims/` (Ruby `spec/claims/`), or, for the [network group](#network-group), listed in the [legacy manifest](#legacy-manifest). nmax's [claim](https://github.com/techycorp/nullius-maximus/blob/master/docs/glossary.md#claim).
+Only facts about a system our tests replace with a [stand-in](#stand-in), or that our code reaches across a process or network boundary ([ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md)); today just the [network group](#network-group), listed in the [legacy manifest](#legacy-manifest). In-process libraries get ordinary tests instead.
 
 ### Core
 
@@ -42,14 +42,6 @@ Short: outpunch mounted inside the host app.
 
 The host app imports an adapter crate and mounts outpunch's routes into its own server. Single process, no extra port. Requires an adapter for the host app's framework.
 
-### Fast Tier
-
-Short: tests that run with the ordinary suite, offline.
-
-The quick checks that run every time the tests run, each claim's runs against its stand-ins included.
-
-A claim's runs against its faithful and wrong-world [stand-ins](#stand-in) (nmax's `nmax_fast` tests), run by `cargo test`, pytest, vitest's `fast` project and rspec, locally and in CI. nmax's [fast tier](https://github.com/techycorp/nullius-maximus/blob/master/docs/glossary.md#fast-tier).
-
 ### Incoming Request
 
 Short: what an adapter hands the core.
@@ -60,9 +52,9 @@ What the adapter passes to the core: service, method, path, query, headers, body
 
 Short: `vendor-claims.toml`, the old list of claims.
 
-The file that lists the claims not yet moved to nmax, checked by the older tool, vending-machine.
+The file that lists outpunch's remaining claims, checked by an older tool, vending-machine.
 
-`vendor-claims.toml`, checked by `vending-machine check` through `just vendor-claims` (part of `just check`, local only), which checks that each named test exists, not that it can fail. It holds only the [network group](#network-group) and is retired once that group moves to nmax ([ADR 0002](decisions/0002-claims-on-nmax-and-the-test-layout.md)).
+`vendor-claims.toml`, checked by `vending-machine check` through `just vendor-claims` (part of `just check`, local only), which checks that each named test exists, not that it can fail. It holds only the [network group](#network-group), whose future is open (Q4 to Q6 in [open-questions.md](open-questions.md)).
 
 ### Network Group
 
@@ -74,11 +66,11 @@ The [legacy manifest](#legacy-manifest)'s claims: rustls against badssl.com's TL
 
 ### nmax
 
-Short: the claims library and checker outpunch uses.
+Short: a claims library and checker, no longer used here.
 
-nullius-maximus, a tool that keeps each claim checked and shows that its test fails when the claim is wrong.
+nullius-maximus, a tool that keeps each claim checked and shows that its test fails when the claim is wrong; outpunch used it for a while and no package depends on it now.
 
-nmax 0.6.0, a Unix-only dev dependency in every language (crates.io and PyPI `nmax`, npm `@techycorp/nmax`, RubyGems `techycorp-nmax`); its own terms are in [its glossary](https://github.com/techycorp/nullius-maximus/blob/master/docs/glossary.md).
+Its own terms are in [its glossary](https://github.com/techycorp/nullius-maximus/blob/master/docs/glossary.md). [ADR 0002](decisions/0002-claims-on-nmax-and-the-test-layout.md) moved the claims that need no network onto it; [ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md) turned those into ordinary tests.
 
 ### Pending Request Map
 
@@ -86,21 +78,13 @@ Short: requests waiting for their response.
 
 The core's central coordination structure. Maps `request_id` to a waiting HTTP handler. When an HTTP request enters the tunnel, the core parks a handler in the map and sends the request over the WebSocket. When a response arrives, the core matches the `request_id` to the waiting handler and delivers the response. Handles timeouts, cleanup, and concurrent access. This is the primary reason the core exists as a shared Rust component.
 
-### Ratchet
-
-Short: the check that the assumption count matches.
-
-A check that fails unless each package's recorded number of assumptions equals the number it declares, so adding or removing one shows in review.
-
-`just ratchet` (part of `just check`, local only) runs nmax's ratchet per language against each `nmax-assumptions` count file. nmax's [ratchet](https://github.com/techycorp/nullius-maximus/blob/master/docs/glossary.md#ratchet).
-
 ### Real Tier
 
 Short: claim tests run against the real outside system.
 
-The checks that run each claim against the real library, platform or service, on demand on a developer's machine, never in CI.
+The checks that run each claim against the real service over the internet, on demand on a developer's machine, never in CI.
 
-`just real`, or `just real-rust`, `just real-python`, `just real-ts`, `just real-ruby`: nmax's `nmax_real` tests behind its empty-run guard, plus the [network group](#network-group)'s legacy tests. nmax's [real tier](https://github.com/techycorp/nullius-maximus/blob/master/docs/glossary.md#real-tier).
+`just real`, or `just real-rust` (outpunch-client's ignored rustls and Heroku tests) and `just real-ruby` (bindings/ruby's ruby-builder spec, tag `:real`): the [network group](#network-group)'s tests.
 
 ### Server Framework Adapter
 
@@ -122,7 +106,7 @@ Short: something that takes an outside system's place in a test.
 
 A fake, stub or canned answer used instead of the real system, so tests run fast and offline.
 
-On nmax, each claim names faithful stand-ins, which behave like the subject, and wrong-world stand-ins, which behave as if the claim were false. nmax's [stand-in](https://github.com/techycorp/nullius-maximus/blob/master/docs/glossary.md#stand-in).
+Our tests standing in for a system is what makes a fact about it a [claim](#claim) ([ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md)); the Rust fakes under `crates/*/tests/**/fakes/` are listed in the [legacy manifest](#legacy-manifest).
 
 ### Standalone Mode
 
