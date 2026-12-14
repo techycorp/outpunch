@@ -180,17 +180,16 @@ release has already handed it the lock. Each model names the tests in a comment.
 
 The adapter fixes rely on two more: `ws.send`'s callback fires only once the socket's write of the frame
 completes (`bindings/node/tests/integration/ws-send-callback.test.ts`; over a real socket to a peer that
-stops reading, the F5 and F7 tests in `bindings/node/tests/integration/server.test.ts`), and Ruby's `write_nonblock` reports a full socket and `wait_writable` returns nil, not early, when its
-timeout passes (nmax claims in `adapters/ruby/rack/spec/claims/ruby_io_claim_spec.rb`).
+stops reading, the F5 and F7 tests in `bindings/node/tests/integration/server.test.ts`), and Ruby's `write_nonblock` reports a full socket and `wait_writable` returns nil when its
+timeout passes (covered by the F7 spec in `adapters/ruby/rack/spec/integration/connection_spec.rb`, on real Puma over TCP).
 
-The Ruby C API semantics in `RubyGvl.tla`'s header (A1-A3) are nmax claims in
-`bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb`, observed on the running Ruby through a small C probe that
-calls the C API directly (`spec/claims/support/gvl_probe.c`): a pending interrupt, from `Thread#wakeup` or a
+The Ruby C API semantics in `RubyGvl.tla`'s header (A1-A3) are tested in
+`bindings/ruby/spec/integration/ruby_c_api_spec.rb`, on the running Ruby through a small C probe that
+calls the C API directly (`bindings/ruby/spec/support/gvl_probe.c`): a pending interrupt, from `Thread#wakeup` or a
 `Thread#raise` exception, makes `rb_thread_call_without_gvl2` skip its function and return rather than raise;
-the VM timer leaves an interrupt pending while another thread waits for the GVL; after `Thread#raise` the
-unblocking function is called, the call returns normally and `rb_thread_check_ints` raises the exception;
-after `Thread#wakeup` the unblocking function is called and `rb_thread_check_ints` raises nothing. Their real
-tier runs with `just real`.
+after `Thread#raise` the unblocking function is called, the call returns normally and `rb_thread_check_ints`
+raises the exception. That an interrupt from `Thread#wakeup` raises nothing is covered through the binding by
+`bindings/ruby/spec/integration/gvl_spec.rb` and `interrupt_spec.rb`.
 
 Not covered by a vendor spec: `Thread#kill` (assumed to behave like `Thread#raise`).
 

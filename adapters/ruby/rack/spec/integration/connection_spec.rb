@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "io/wait"
 require "logger"
+require "socket"
 require "stringio"
 
 RSpec.describe Outpunch::Rack::Connection do
@@ -61,6 +63,90 @@ RSpec.describe Outpunch::Rack::Connection do
   describe "#env" do
     it "returns empty hash before run is called" do
       expect(conn.env).to eq({})
+    end
+  end
+
+  # R30 in spec/REQUIREMENTS.md: a client's ping is a sign of life, and websocket-driver, built as
+  # #run builds it, answers it with a pong.
+  describe "a client ping" do
+    limit = 5
+
+    # The native connection's interface, as #run uses it: run and next_outgoing block until close.
+    let(:native_class) do
+      Class.new do
+        def initialize
+          @closed_r, @closed_w = IO.pipe
+          @beats_r, @beats_w = IO.pipe
+        end
+
+        def id = 1
+        def service = "svc"
+        def push_message(_data) = nil
+        def heartbeat = @beats_w.write(".")
+        def run = @closed_r.wait_readable
+
+        def next_outgoing
+          @closed_r.wait_readable
+          nil
+        end
+
+        def close
+          @closed_w.write("x")
+        rescue IOError
+          nil
+        end
+
+        def heartbeat_within?(seconds) = !@beats_r.wait_readable(seconds).nil?
+      end
+    end
+
+    # The next `length` bytes from `io`, or what arrived before `seconds` ran out.
+    def read_within(io, length, seconds)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
+      data = +""
+      while data.bytesize < length
+        remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        break unless remaining.positive? && io.wait_readable(remaining)
+
+        chunk = io.read_nonblock(length - data.bytesize, exception: false)
+        break if chunk.nil?
+
+        data << chunk unless chunk == :wait_readable
+      end
+      data
+    end
+
+    # The handshake response, up to its blank line, read within `seconds`.
+    def handshake_within(io, seconds)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
+      response = +""
+      until response.end_with?("\r\n\r\n")
+        remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        byte = remaining.positive? ? read_within(io, 1, remaining) : ""
+        break if byte.empty?
+
+        response << byte
+      end
+      response
+    end
+
+    it "counts as a heartbeat and is answered with a pong carrying its payload" do
+      native = native_class.new
+      app_io, client = UNIXSocket.pair
+      env = websocket_upgrade_env(socket: app_io).merge(
+        "HTTP_SEC_WEBSOCKET_KEY" => "dGhlIHNhbXBsZSBub25jZQ==", "HTTP_SEC_WEBSOCKET_VERSION" => "13"
+      )
+      runner = Thread.new { described_class.new(native, write_timeout: limit).run(env, app_io) }
+      expect(handshake_within(client, limit)).to start_with("HTTP/1.1 101")
+
+      client.write([0x89, 0x81, 1, 2, 3, 4, "p".ord ^ 1].pack("C*"))
+
+      expect(read_within(client, 3, limit).bytes).to eq([0x8A, 0x01, "p".ord])
+      expect(native.heartbeat_within?(limit)).to be(true)
+    ensure
+      native&.close
+      runner&.join(limit)
+      client&.close
     end
   end
 

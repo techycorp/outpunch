@@ -1,21 +1,15 @@
-/* Probe for spec/claims/ruby_gvl_claim_spec.rb: calls Ruby's C API directly, so the claim specs
- * observe Ruby itself, not the outpunch binding. Built into a temporary directory by the spec's
- * real value. Each blocking call signals that its function was entered by writing one byte to a
- * file descriptor the spec gives, so the spec interrupts only once the thread is blocked. */
+/* Probe for spec/integration/ruby_c_api_spec.rb: calls Ruby's C API directly, so the spec
+ * observes Ruby itself, not the outpunch binding. Built into a temporary directory by
+ * spec/support/gvl_probe.rb. Each blocking call signals that its function was entered by writing
+ * one byte to a file descriptor the spec gives, so the spec interrupts only once the thread is
+ * blocked. */
 #include <ruby.h>
 #include <ruby/thread.h>
 #include <poll.h>
-#include <time.h>
 #include <unistd.h>
 
 static void *mark_ran(void *flag) { *(int *)flag = 1; return NULL; }
 static void ignore_ubf(void *arg) { (void)arg; }
-
-static double now_ms(void) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return ts.tv_sec * 1e3 + ts.tv_nsec / 1e6;
-}
 
 static void signal_entered(int fd) {
     char c = 'e';
@@ -27,16 +21,6 @@ static void signal_entered(int fd) {
 static VALUE call_after_wakeup(VALUE self, VALUE pending) {
     int ran = 0;
     if (RTEST(pending)) rb_thread_wakeup(rb_thread_current());
-    rb_thread_call_without_gvl2(mark_ran, &ran, ignore_ubf, NULL);
-    return ran ? Qtrue : Qfalse;
-}
-
-/* Holds the GVL for ms milliseconds without checking interrupts, then calls. Returns whether
- * the function ran. */
-static VALUE call_after_holding_gvl(VALUE self, VALUE ms) {
-    int ran = 0;
-    double end = now_ms() + NUM2DBL(ms);
-    while (now_ms() < end) {}
     rb_thread_call_without_gvl2(mark_ran, &ran, ignore_ubf, NULL);
     return ran ? Qtrue : Qfalse;
 }
@@ -115,7 +99,6 @@ static VALUE last_block(VALUE self) {
 void Init_gvl_probe(void) {
     VALUE m = rb_define_module("GvlProbe");
     rb_define_module_function(m, "call_after_wakeup", call_after_wakeup, 1);
-    rb_define_module_function(m, "call_after_holding_gvl", call_after_holding_gvl, 1);
     rb_define_module_function(m, "call_with_raise_pending", call_with_raise_pending, 3);
     rb_define_module_function(m, "last_pending", last_pending, 0);
     rb_define_module_function(m, "block_then_check_ints", block_then_check_ints, 2);
