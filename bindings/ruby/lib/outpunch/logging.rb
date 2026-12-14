@@ -18,8 +18,9 @@ module Outpunch
   @log_drain = nil
   @log_lock = Mutex.new
 
-  # Relies on Kernel#fork and Process.fork calling Process._fork, 0 in the child: the claims in
-  # spec/claims/ruby_fork_claim_spec.rb.
+  # Relies on Kernel#fork and Process.fork calling Process._fork, 0 in the child
+  # (https://docs.ruby-lang.org/en/3.3/Process.html#method-c-_fork), as the fork specs in
+  # spec/integration/logging_spec.rb check.
   module ForkHook
     def _fork
       pid = super

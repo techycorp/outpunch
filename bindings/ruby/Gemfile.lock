@@ -29,9 +29,6 @@ GEM
       diff-lcs (>= 1.2.0, < 2.0)
       rspec-support (~> 3.13.0)
     rspec-support (3.13.7)
-    techycorp-nmax (0.6.0)
-    techycorp-nmax (0.6.0-arm64-darwin)
-    techycorp-nmax (0.6.0-x86_64-linux)
 
 PLATFORMS
   arm64-darwin
@@ -44,7 +41,6 @@ DEPENDENCIES
   rake-compiler (~> 1.2)
   rb_sys (~> 0.9)
   rspec (~> 3.12)
-  techycorp-nmax (~> 0.6.0)
 
 BUNDLED WITH
    2.6.9

@@ -13,7 +13,7 @@ Standard library only, like version.py and license.py.
 Groups and the CI jobs they gate (.github/workflows/ci.yml):
     rust     rust-test, rust-lint
     python   python-test
-    node     node-test, node-claims
+    node     node-test
     ruby     ruby-test, ruby-platform-gem, ruby-source-gem
     license  license-shipped
     release  release-guard
@@ -103,7 +103,6 @@ JOBS = {
     "ruby-platform-gem": "ruby",
     "ruby-source-gem": "ruby",
     "node-test": "node",
-    "node-claims": "node",
 }
 
 # ci-ok's input, toJSON(needs): {job: {"result": ..., "outputs": {...}}}

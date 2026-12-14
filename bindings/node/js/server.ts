@@ -100,8 +100,8 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
 
       // One message on the socket at a time: ws.send's callback fires once the frame has
       // been written, so the rest wait here, where a request whose caller has already been
-      // answered can still be dropped (F5 in spec/FINDINGS.md). Claim:
-      // tests/claims/ws-send-callback.claim.test.ts::ws_send_calls_its_callback_only_after_the_socket_write_completes
+      // answered can still be dropped (F5 in spec/FINDINGS.md). Test:
+      // tests/integration/ws-send-callback.test.ts
       const queue: string[] = [];
       let writing = false;
       const flush = () => {
@@ -131,8 +131,9 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
         connection.pushMessage(data.toString());
       });
 
-      // A client ping (ws answers it) counts as a sign of life (R30). Claim:
-      // tests/claims/ws-ping.claim.test.ts::ws_server_emits_ping_and_writes_a_same_payload_pong
+      // A client ping (ws answers it with a pong, R31) counts as a sign of life (R30). Tests in
+      // tests/integration/server.test.ts: "server must answer a client's ping with a pong",
+      // "client that only pings must stay registered".
       ws.on('ping', () => connection.heartbeat());
       ws.on('pong', () => connection.heartbeat());
 
