@@ -11,6 +11,9 @@ CONNECT_S = 10.0
 # How long something that happens at once in the right world may take.
 PROMPT_S = 5.0
 HOLD_S = 3600.0
+# When a test drops a held connection it still waits on; past CONNECT_S, so a right world never
+# reaches it.
+BOUND_S = 30.0
 
 
 def held(url: str) -> ClientConfig:
@@ -66,13 +69,23 @@ async def test_run_connection_must_leave_the_caller_loop_free_while_connected():
 
 async def test_cancelling_the_task_awaiting_run_connection_must_close_its_connection():
     with HoldingServer() as server:
-        task = asyncio.ensure_future(run_connection(held(server.url)))
-        if not await asyncio.to_thread(server.wait_handled, CONNECT_S):
-            raise RuntimeError(f"the client never sent its auth message: {server.error!r}")
-        if not server.is_open():
-            raise RuntimeError("the connection wasn't open before the cancel")
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await asyncio.wait_for(task, CONNECT_S)
-        closed = await asyncio.to_thread(server.wait_closed, PROMPT_S)
+        # The client waits for its auth reply without a timeout, so a run_connection that blocks
+        # this loop would hang the test; the drop ends the connection and gives the loop back.
+        bound = threading.Timer(BOUND_S, server.drop)
+        bound.start()
+        try:
+            task = asyncio.ensure_future(run_connection(held(server.url)))
+            authed = await asyncio.to_thread(server.wait_handled, CONNECT_S)
+            assert not server.dropped.is_set(), "run_connection blocked the caller's loop"
+            if not authed:
+                raise RuntimeError(f"the client never sent its auth message: {server.error!r}")
+            if not server.is_open():
+                raise RuntimeError("the connection wasn't open before the cancel")
+            task.cancel()
+            bound.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(task, CONNECT_S)
+            closed = await asyncio.to_thread(server.wait_closed, PROMPT_S)
+        finally:
+            bound.cancel()
     assert closed, "the server read no EOF (or reset) after the cancel"
