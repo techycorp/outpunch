@@ -636,13 +636,14 @@ test('client that stops reading must be disconnected after a write waits past th
   const ws = await connectAndAuth(port, 's', 'svc');
   ws.pause();
 
+  // Enough request bodies to fill the socket buffers of a client that does not read; each request
+  // ends in 504 or 502 whether or not the write timeout fires, so their statuses prove nothing.
   const body = 'x'.repeat(256 * 1024);
-  const statuses = await Promise.all(
+  await Promise.all(
     Array.from({ length: 200 }, () =>
-      fetch(`http://127.0.0.1:${port}/tunnel/svc/upload`, { method: 'POST', body }).then((r) => r.status),
+      fetch(`http://127.0.0.1:${port}/tunnel/svc/upload`, { method: 'POST', body }),
     ),
   );
-  expect(statuses.every((s) => s === 504 || s === 502)).toBe(true);
   // Without the write timeout the service stays registered and requests time out (504).
   const unregistered = await eventually(5000, async () =>
     (await fetch(`http://127.0.0.1:${port}/tunnel/svc/x`)).status === 502);
