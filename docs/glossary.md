@@ -54,15 +54,15 @@ Short: `vendor-claims.toml`, the old list of claims.
 
 The file that lists outpunch's remaining claims, checked by an older tool, vending-machine.
 
-`vendor-claims.toml`, checked by `vending-machine check` through `just vendor-claims` (part of `just check`, local only), which checks that each named test exists, not that it can fail. It holds only the [network group](#network-group), whose future is open (Q4 to Q6 in [open-questions.md](open-questions.md)).
+`vendor-claims.toml`, checked by `vending-machine check` through `just vendor-claims` (part of `just check`, local only), which checks that each named test exists, not that it can fail. It holds only the [network group](#network-group).
 
 ### Network Group
 
 Short: the claims that need the internet to test.
 
-The claims about public TLS test servers, Heroku and Ruby build images, still kept in the legacy manifest.
+The two claims about Heroku's router, still kept in the legacy manifest.
 
-The [legacy manifest](#legacy-manifest)'s claims: rustls against badssl.com's TLS endpoints, Heroku's router, ruby-builder's Ruby builds and the rb-sys-dock cross-build image.
+The [legacy manifest](#legacy-manifest)'s claims, C36 and C37 of the [2026-12-06 claim audit](research/2026-12-06-claim-audit.md); the TLS, ruby-builder and rb-sys-dock claims it also held were deleted on 2026-12-13 ([open-questions.md](open-questions.md), Q4 to Q6).
 
 ### nmax
 
@@ -84,7 +84,7 @@ Short: claim tests run against the real outside system.
 
 The checks that run each claim against the real service over the internet, on demand on a developer's machine, never in CI.
 
-`just real`, or `just real-rust` (outpunch-client's ignored rustls and Heroku tests) and `just real-ruby` (bindings/ruby's ruby-builder spec, tag `:real`): the [network group](#network-group)'s tests.
+`just real` (or `just real-rust`): outpunch-client's ignored Heroku test, the [network group](#network-group)'s.
 
 ### Server Framework Adapter
 
@@ -106,7 +106,7 @@ Short: something that takes an outside system's place in a test.
 
 A fake, stub or canned answer used instead of the real system, so tests run fast and offline.
 
-Our tests standing in for a system is what makes a fact about it a [claim](#claim) ([ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md)); the Rust fakes under `crates/*/tests/**/fakes/` are listed in the [legacy manifest](#legacy-manifest).
+Our tests standing in for a system is what makes a fact about it a [claim](#claim) ([ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md)); the [legacy manifest](#legacy-manifest) requires any Rust fake under `crates/*/tests/**/fakes/` to be listed, and none exists today.
 
 ### Standalone Mode
 

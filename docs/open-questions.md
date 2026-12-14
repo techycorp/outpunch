@@ -1,6 +1,6 @@
 # Open questions
 
-## The network group's claims (open with the user)
+## The network group's claims (all resolved)
 
 What becomes of the [network group](glossary.md#network-group), which
 [ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md) leaves in the
@@ -8,9 +8,9 @@ What becomes of the [network group](glossary.md#network-group), which
 [2026-12-13 claims reassessment](research/2026-12-13-claims-reassessment.md). C numbers are the
 [2026-12-06 claim audit](research/2026-12-06-claim-audit.md)'s.
 
-### Q4. The 8 TLS claims against badssl.com — open
+### Q4. The 8 TLS claims against badssl.com — resolved: none of a to c; deleted, one rewritten
 
-Raised by nmax-director as its Q131; open with the user.
+Raised by nmax-director as its Q131.
 
 Problem: `vendor-claims.toml` lists 8 claims under `public-tls-endpoints`: seven under the
 `tls_server.rs` fake (untrusted root C01, expired C03, wrong host C04, public CA chain through system
@@ -33,9 +33,19 @@ Recommendation: a. rustls's docs already state the version policy (its "does not
 support" list, quoted in the audit's triage), and a local self-signed test needs no outside host.
 Option a names no route for the untrusted-root claim (C01).
 
-### Q5. The 2 ruby-builder claims — open
+Decision (the user, 2026-12-13, relayed by nmax-director): keep only what proves real value to real
+product code, as an ordinary test that runs in CI; no claims. All 8 claims and their tests are
+deleted. C01 is covered by `crates/outpunch-client/tests/integration/tls.rs`'s
+`rustls_rejects_a_certificate_outside_the_trust_store`. C06 is now
+`client_agrees_on_tls_1_2_with_a_server_that_speaks_nothing_newer`, against a local TLS-1.2-only
+server. C07 and C08 are a comment at `src/tls.rs` citing rustls's docs. C09's evidence is
+`connect-check.rb` itself, run in CI by the gem smoke tests. C03, C04 and C05 are rustls's and the
+platform verifier's own behaviour; our part, choosing that verifier, is covered by `tls.rs` and, on
+Linux, `tls_system_roots.rs`.
 
-Raised by nmax-director as its Q132; open with the user.
+### Q5. The 2 ruby-builder claims — resolved: deleted
+
+Raised by nmax-director as its Q132.
 
 Problem: `vendor-claims.toml` lists 2 claims under `ruby-builder`, both assumptions and the reason for
 `extconf.rb`'s `BINDGEN_EXTRA_CLANG_ARGS` workaround: ruby-builder's Ruby 3.2.11 for ubuntu-26.04
@@ -50,9 +60,13 @@ job builds the extension with the workaround on ubuntu-26.04.
 
 Recommendation: a.
 
-### Q6. The rb-sys-dock claim — open
+Decision (the user, 2026-12-13, relayed by nmax-director): as Q4's rule. The spec and both manifest
+entries are deleted, with nothing recorded in their place: CI's ruby-test 3.2 job, which builds the
+extension, is the evidence, and `extconf.rb`'s comment names it.
 
-Raised by nmax-director as its Q133; open with the user.
+### Q6. The rb-sys-dock claim — resolved: deleted
+
+Raised by nmax-director as its Q133.
 
 Problem: `vendor-claims.toml` lists 1 claim under `rb-sys-dock` (C40): the platform gem's cross-build
 image sets the target-specific `BINDGEN_EXTRA_CLANG_ARGS_x86_64_unknown_linux_gnu`, which bindgen
@@ -65,6 +79,10 @@ it OK, but its raw output isn't in the repo.
 - b) a test that pulls the image
 
 Recommendation: a.
+
+Decision (the user, 2026-12-13, relayed by nmax-director): as Q4's rule. The manifest entry is
+deleted; `extconf.rb`'s comment states the fact, and CI's ruby-platform-gem job, which builds the
+platform gem in that image, is the evidence.
 
 ## Host logging, Ruby step (merged to master; all resolved)
 

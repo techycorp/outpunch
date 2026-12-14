@@ -102,8 +102,7 @@ Each package has one test directory, `tests/` (Ruby `spec/`), split the same way
   `src/*_tests.rs` (AGENTS.md, "Test files are separate from source files").
 - `integration/`: composed parts over real loopback sockets and HTTP.
 - `system/`: the built package end to end, where a package has one (today only `bindings/node`).
-- `claims/`: the [network group](glossary.md#network-group)'s tests, in the two packages that have
-  them.
+- `claims/`: the [network group](glossary.md#network-group)'s test, in `crates/outpunch-client`.
 
 Cargo finds only `tests/*.rs`, so each Rust crate pulls its directories in through one entry file
 each, `tests/integration.rs` (and `crates/outpunch-client`'s `tests/claims.rs`).
@@ -114,29 +113,34 @@ integration test that sets process environment variables.
 |---|---|---|---|---|
 | `crates/outpunch` | `src/*_tests.rs` | `tests/integration/` | | |
 | `crates/outpunch-axum` | `src/*_tests.rs` | `tests/integration/` | | |
-| `crates/outpunch-client` | `src/*_tests.rs` | `tests/integration/` | | `tests/claims/` (rustls against badssl.com, Heroku) |
+| `crates/outpunch-client` | `src/*_tests.rs` | `tests/integration/` | | `tests/claims/` (Heroku) |
 | `bindings/python` | `src/lib_tests.rs`, `tests/unit/` | `tests/integration/` | | |
 | `bindings/node` | `src/lib_tests.rs` | `tests/integration/` | `tests/system/` | |
-| `bindings/ruby` | `ext/outpunch/src/*_tests.rs`, `spec/unit/` | `spec/integration/` | | `spec/claims/` (ruby-builder) |
+| `bindings/ruby` | `ext/outpunch/src/*_tests.rs`, `spec/unit/` | `spec/integration/` | | |
 | `adapters/ruby/rack` | `spec/unit/` | `spec/integration/` | | |
 | `adapters/ruby/rails` | `spec/unit/` | `spec/integration/` | | |
 
 ## Claims and the Real Tier
 
-A fact about an outside system is a [claim](glossary.md#claim) only when our tests replace that
-system with a [stand-in](glossary.md#stand-in), or our code reaches it across a process or network
-boundary ([ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md)). In-process
+A test stays only if it proves real value to real product code, and then as an ordinary unit,
+integration or system test that runs in CI, with no third-party site (the user, 2026-12-13). In-process
 libraries (tokio, axum, ws, PyO3, CPython, the Ruby VM and C API, Puma) get ordinary tests in the
-package's suite, which run on the real library in CI.
+package's suite, which run on the real library in CI
+([ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md)). A fact taken from a
+library's docs is a comment citing the doc URL at the code that relies on it, such as rustls's
+TLS 1.0 and 1.1 refusal at `crates/outpunch-client/src/tls.rs`. The client's TLS policy is tested
+against a local rustls server: `tests/integration/tls.rs` (a certificate outside the trust store is
+refused; TLS 1.2 is agreed) and, on Linux, `tls_system_roots.rs` (a CA in the system store is
+trusted).
 
-The only claims left are the network group's 13, listed in the
+The only [claims](glossary.md#claim) left are the network group's two, about Heroku, listed in the
 [legacy manifest](glossary.md#legacy-manifest), `vendor-claims.toml`, and checked by
-`vending-machine check` (part of `just check`, local only), pending Q4 to Q6 in
-[open-questions.md](open-questions.md).
+`vending-machine check` (part of `just check`, local only); whether they stay is open
+([future.md](future.md#claim-cleanup)).
 
-- **[Real tier](glossary.md#real-tier):** `just real`, or `just real-rust` and `just real-ruby`,
-  runs the network group's tests against the real subject. Local and on demand, never in CI or
-  `just check`. It needs internet access, and the Heroku claim needs `OUTPUNCH_HEROKU_WS_URL`.
+- **[Real tier](glossary.md#real-tier):** `just real` (or `just real-rust`) runs the Heroku test
+  against the real subject. Local and on demand, never in CI or `just check`. It needs internet
+  access and `OUTPUNCH_HEROKU_WS_URL`.
 
 ## How CI Picks Suites
 

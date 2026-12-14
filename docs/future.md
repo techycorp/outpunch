@@ -111,11 +111,11 @@ The in-process [claims](glossary.md#claim) became ordinary tests or were deleted
 [the claim audit, "Status (2026-12-13)"](research/2026-12-06-claim-audit.md#status-2026-12-13).
 Left:
 
-- **The network group.** The [network group](glossary.md#network-group)'s 13 claims (rustls against
-  badssl.com, Heroku, ruby-builder, rb-sys-dock) stay in `vendor-claims.toml`, checked by
-  `vending-machine check`, pending Q4 to Q6 in [open-questions.md](open-questions.md). Eight of them
-  are assumptions whose rewrites are in [the audit's "What happens next"](research/2026-12-06-claim-audit.md#what-happens-next)
-  (C01, C06 to C09, C36, C38, C39).
+- **The legacy manifest.** Only the [network group](glossary.md#network-group)'s two Heroku claims
+  (below) are left in `vendor-claims.toml`, still checked by `vending-machine check` in
+  `just check`; the TLS, ruby-builder and rb-sys-dock claims were deleted (Q4 to Q6 in
+  [open-questions.md](open-questions.md)). What becomes of the manifest, its checker,
+  `just vendor-claims` and `just real` follows from the Heroku decision.
 - **Heroku heartbeat claims: is this worth testing at all?** To investigate before doing any
   work; the user's lean (2026-12-13) is that it probably isn't.
   - The heartbeat (the F8 fix: the client gives up after 75 s idle, the server evicts after 90 s)
