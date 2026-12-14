@@ -36,8 +36,7 @@ async fn a_lock_waiter_dropped_while_the_lock_is_held_does_not_block_later_locke
 // The release/cancel race RubyGvl.tla's LockCancel allows: the release hands the lock to the
 // waiter just before the select! drops it.
 #[tokio::test(start_paused = true)]
-async fn a_lock_waiter_dropped_after_the_release_handed_it_the_lock_does_not_block_later_lockers()
-{
+async fn a_lock_waiter_dropped_after_the_release_handed_it_the_lock_does_not_block_later_lockers() {
     let mutex = Mutex::new(());
     let held = mutex.lock().await;
     let mut waiter = Box::pin(mutex.lock());
