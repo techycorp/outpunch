@@ -65,7 +65,7 @@ Outpunch has no [claims](docs/glossary.md#claim) today, and no nmax ([ADR 0004](
 
 - A fact about an outside system earns a test only if it protects real product code, and then as an ordinary unit, integration or system test that runs in CI, with no third-party site. A fact a simple test can settle is not a claim. In-process libraries (tokio, axum, ws, PyO3, the Ruby VM and C API, Puma) get ordinary tests ([ADR 0003](docs/decisions/0003-in-process-libraries-get-ordinary-tests.md)).
 - A library fact worth recording is a one-line comment citing the doc URL at the code that relies on it.
-- Facts we can't or won't test are [assumptions](docs/glossary.md#assumption) in [spec/FINDINGS.md](spec/FINDINGS.md): 2 today, Heroku's router (C36, C37, under F8).
+- Facts we can't or won't test are [assumptions](docs/glossary.md#assumption) in [spec/FINDINGS.md](spec/FINDINGS.md): 3 today, Heroku's router (C36, C37, under F8) and tokio's `Mutex` after a cancelled `lock()` (C21, under F2).
 - Layout: [docs/testing.md](docs/testing.md). What happened to the old claims: [the claim audit's status](docs/research/2026-12-06-claim-audit.md#status-2026-12-13).
 
 ## Documentation
