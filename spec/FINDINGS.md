@@ -119,8 +119,8 @@ gem.
 
 Fix: the lock is acquired inside the `select!`, next to `cancel.notified()`, so an interrupt also stops a
 thread still waiting for it. Dropping a waiting `lock()` neither takes the lock nor blocks later lockers
-(assumed: `tokio_mutex_lock_cancelled_while_waiting_must_not_block_later_lockers` cancels the waiter while the
-lock is still held, so it doesn't reach the release/cancel race `LockCancel` includes). Model: `LockCancel`
+(tested in `crates/outpunch/tests/integration/tokio_sync.rs`, both while the lock is still held and in the
+release/cancel race `LockCancel` includes, where the release has already handed the lock to the waiter). Model: `LockCancel`
 in `RubyGvl.tla`; `RubyGvlRecv.cfg` passes.
 
 ## F3: a dropped `run()` future skips cleanup
@@ -138,9 +138,8 @@ In-repo exposure is low: the Ruby binding closes the connection and waits instea
 Node binding cannot cancel it, and axum drops it only at shutdown. A public-API hazard.
 
 Fix: once registered, `run()` holds a `CleanupGuard` whose `Drop` calls `cleanup_connection`, as F1's
-guard does for requests. Covers task abort and runtime shutdown (vendor tests
-`tokio_abort_must_run_destructors_of_the_tasks_locals`,
-`tokio_runtime_shutdown_must_run_destructors_of_unfinished_tasks`). Model: a dropped `run()` in the relay
+guard does for requests. Covers task abort and runtime shutdown (`dropped_run_unregisters_and_fails_pending`
+tests the abort; no binding drops a runtime under a connection). Model: a dropped `run()` in the relay
 loop goes to `Cleanup`; `RunDrop.cfg` and `RunDropLive.cfg` pass.
 
 ## F4: a dead drain task leaves the service registered
@@ -154,8 +153,8 @@ connected, and since the client's socket is still up it never reconnects. The in
 panic; this hits embedders.
 
 Fix: the drain task holds a `CloseOnDrop` guard, so however it ends, including a panic, the connection
-closes and `run()` cleans up. A panicking task runs its destructors and leaves the runtime running (vendor
-test `tokio_panicking_task_must_run_destructors_and_leave_the_runtime_running`). With `panic = "abort"`
+closes and `run()` cleans up. A panicking task runs its destructors and leaves the runtime running (tested
+by `dead_callback_unregisters_service`). With `panic = "abort"`
 the process ends instead, which needs no fix. Model: `DrainClose` after `DrainDeath`; `DrainDeath.cfg`
 passes.
 

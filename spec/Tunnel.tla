@@ -105,7 +105,8 @@ Init ==
     /\ lastReg = [s \in Services |-> None]
 
 \* Dropping a pending entry drops its oneshot sender: an empty oneshot becomes closed.
-\* Claim: crates/outpunch/tests/claims/claim_tokio.rs::tokio_oneshot_receiver_must_fail_when_its_sender_is_dropped.
+\* Tested: crates/outpunch/src/server_tests.rs::disconnect_mid_request_fails_fast_with_502 (the
+\* receiver is already parked in dispatch's resp_rx.await).
 DropSender(os, rs) ==
     [r \in Reqs |-> IF r \in rs /\ os[r].st = "empty"
                         THEN [st |-> "closed", from |-> None]
@@ -262,7 +263,8 @@ Cleanup(c) ==
 \* The run() future is dropped while it awaits (auth or the relay loop): nothing
 \* after the await runs. Once registered, run() holds a guard whose destructor runs
 \* cleanup_connection, which takes the lock, so Cleanup is a separate step (F3 fix).
-\* Claim: crates/outpunch/tests/claims/claim_tokio.rs::tokio_runtime_shutdown_must_run_destructors_of_unfinished_tasks.
+\* Tested: crates/outpunch/src/server_tests.rs::dropped_run_unregisters_and_fails_pending (the
+\* run() task aborted).
 RunDropped(c) ==
     /\ RunDrops
     /\ conn[c].phase \in {"auth", "relay"}
@@ -271,7 +273,7 @@ RunDropped(c) ==
 
 \* The drain task dies (the on_message callback panicked): sends to this
 \* connection's outgoing channel now fail.
-\* Claim: crates/outpunch/tests/claims/claim_tokio.rs::tokio_panicking_task_must_run_destructors_and_leave_the_runtime_running.
+\* Tested: crates/outpunch/src/server_tests.rs::dead_callback_unregisters_service.
 DrainDeath(c) ==
     /\ DrainDies
     /\ conn[c].phase \notin {"idle", "done", "dropped"}
@@ -328,8 +330,8 @@ Receive(r) ==
 
 \* The request timer fires during send or wait (R15, R16). tokio's Timeout polls
 \* the inner future first, so a resolved oneshot always wins over the timer.
-\* Claims: crates/outpunch/tests/claims/claim_tokio.rs::tokio_timeout_must_prefer_a_ready_inner_future_over_an_elapsed_deadline,
-\* crates/outpunch/tests/claims/claim_tokio.rs::tokio_mpsc_send_must_not_deliver_when_cancelled_while_waiting_for_capacity.
+\* Tested: crates/outpunch/src/server_tests.rs::a_response_that_arrived_before_the_request_is_polled_wins_over_a_fired_timer,
+\* ::a_request_whose_send_timed_out_is_not_delivered_when_the_client_catches_up.
 Timeout(r) ==
     /\ caller[r].st \in {"sending", "waiting"}
     /\ ~(caller[r].st = "waiting" /\ oneshot[r].st /= "empty")
@@ -349,7 +351,8 @@ Remove(r) ==
 \* The dispatch future is dropped while it awaits. Code after the current
 \* .await never runs; PendingGuard's destructor then takes the lock (other
 \* steps may run first) and removes the entry (R19; fix for F1).
-\* Claim: crates/outpunch/tests/claims/claim_tokio.rs::tokio_abort_must_run_destructors_of_the_tasks_locals (a binding aborts the task).
+\* Tested: crates/outpunch/src/server_tests.rs::cancelled_request_while_send_blocked_removes_pending,
+\* ::cancelled_request_awaiting_response_removes_pending (the task aborted, as a binding does).
 Cancel(r) ==
     /\ caller[r].st \in {"sending", "waiting"}
     /\ caller' = [caller EXCEPT ![r].st = "dropping"]

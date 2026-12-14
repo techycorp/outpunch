@@ -29,8 +29,3 @@ stderr-logging = ["dep:tracing-subscriber"]
 host-logging = ["dep:tracing-subscriber"]
 # outpunch::test_capture, for other crates' tests that assert log events. Not for production.
 test-capture = ["dep:tracing-subscriber"]
-# The real tier of the claims in tests/claims (nmax): `just real`. Test-only.
-real = []
-
-[target."cfg(unix)".dev-dependencies]
-nmax = "0.6.0"

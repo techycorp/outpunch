@@ -169,13 +169,14 @@ When a change touches modeled behavior, in the same commit:
 
 ## Claims the models assume
 
-The models encode facts about third-party behavior. The tokio ones are nmax claims, tested against real
-tokio in `crates/outpunch/tests/claims/claim_tokio.rs` (timeout poll order, a cancelled `send` delivers
-nothing, a dropped oneshot sender fails a receiver already parked in its await, abort runs destructors, a
-`Notify` permit survives for a later waiter and is used once, runtime shutdown drops unfinished tasks, a
-panicking task runs its destructors and leaves the runtime running, a cancelled `Mutex::lock` does not
-block later lockers, also when the release has already handed it the lock). Their fast tier runs in
-`cargo test`; their real tier with `just real`. Each model names the claims it assumes in a comment.
+The models encode facts about third-party behavior. The tokio ones are checked on real tokio by ordinary
+tests in `cargo test`. Through the core, in `crates/outpunch/src/server_tests.rs`: a response that has
+already arrived beats a request timer that has fired, a send cut off by the timer delivers nothing, a
+dropped oneshot sender fails a receiver already parked in its await, aborting a request task or the `run()`
+task runs its destructors, and a panicking drain task closes its connection. For the Ruby binding, in
+`crates/outpunch/tests/integration/tokio_sync.rs`: a `Notify` wakeup sent from another thread before anyone
+waits is kept for the next waiter, and a cancelled `Mutex::lock` does not block later lockers, also when the
+release has already handed it the lock. Each model names the tests in a comment.
 
 The adapter fixes rely on two more: `ws.send`'s callback fires only once the socket's write of the frame
 completes (an nmax claim, `bindings/node/tests/claims/ws-send-callback.claim.test.ts`, which also holds the
