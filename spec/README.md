@@ -180,8 +180,10 @@ release has already handed it the lock. Each model names the tests in a comment.
 
 The adapter fixes rely on two more: `ws.send`'s callback fires only once the socket's write of the frame
 completes (`bindings/node/tests/integration/ws-send-callback.test.ts`; over a real socket to a peer that
-stops reading, the F7 test in `bindings/node/tests/integration/server.test.ts`), and Ruby's `write_nonblock` reports a full socket and `wait_writable` returns nil when its
-timeout passes (covered by the F7 spec in `adapters/ruby/rack/spec/integration/connection_spec.rb`, on real Puma over TCP).
+stops reading, the F7 test in `bindings/node/tests/integration/server.test.ts`), and Ruby's `write_nonblock` reports a full socket (covered by the F7 spec in
+`adapters/ruby/rack/spec/integration/connection_spec.rb`, on real Puma over TCP). `write_within`
+rechecks its own deadline after each `wait_writable`, so the fix doesn't depend on what `wait_writable`
+returns at its timeout.
 
 The Ruby C API semantics in `RubyGvl.tla`'s header (A1-A3) are tested in
 `bindings/ruby/spec/integration/ruby_c_api_spec.rb`, on the running Ruby through a small C probe that
