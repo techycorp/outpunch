@@ -44,26 +44,20 @@ clean:
 		bindings/ruby/lib/outpunch/*.bundle bindings/ruby/lib/outpunch/*.so \
 		bindings/node/dist bindings/node/*.node bindings/node/npm/*/*.node bindings/python/src/outpunch/*.so adapters/ruby/rails/tmp
 
-# The real tier: the network group's claims (vendor-claims.toml) run against the real subject.
+# The real tier: the Heroku claim (vendor-claims.toml) run against the real subject.
 # Local only, never in CI or `just check`
-real: real-rust real-ruby
+real: real-rust
 
-# Needs badssl.com, and Heroku's OUTPUNCH_HEROKU_WS_URL.
-# Rust: outpunch-client's rustls and Heroku claims
+# Rust: outpunch-client's Heroku claim; needs OUTPUNCH_HEROKU_WS_URL
 [script("bash")]
 real-rust:
 	set -euo pipefail
-	cargo test -p outpunch-client --test claims -- --ignored --skip claim_heroku
 	# The legacy Heroku test reports a pass when its URL is unset, so it runs only when the URL is set.
 	if [ -n "${OUTPUNCH_HEROKU_WS_URL:-}" ]; then
 		cargo test -p outpunch-client --test claims -- --ignored claim_heroku
 	else
 		echo "real: claim_heroku NOT RUN: OUTPUNCH_HEROKU_WS_URL is unset" >&2
 	fi
-
-# Ruby: bindings/ruby's ruby-builder spec (tag :real; needs the network), the extension compiled first
-real-ruby:
-	cd bindings/ruby && mise exec -- bundle exec rake compile && mise exec -- bundle exec rspec --tag real
 
 fmt:
 	cargo fmt

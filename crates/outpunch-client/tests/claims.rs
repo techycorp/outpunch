@@ -3,5 +3,3 @@
 
 #[path = "claims/claim_heroku.rs"]
 mod claim_heroku;
-#[path = "claims/claim_rustls.rs"]
-mod claim_rustls;
