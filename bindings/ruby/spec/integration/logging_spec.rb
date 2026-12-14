@@ -212,27 +212,31 @@ RSpec.describe "Outpunch logging" do
     end
   end
 
-  it "keeps logging in a forked child, through a new background thread" do
-    reader, writer = IO.pipe
-    hand_off = HandOffLogger.new
-    Outpunch.logger = hand_off
-    pid = fork do
-      reader.close
-      config = Outpunch::ClientConfig.new("ws://127.0.0.1:1/ws", "secret", "forked", nil, nil, nil)
-      begin
-        Outpunch.run_connection(config)
-      rescue RuntimeError
-        nil
+  # Puma's cluster mode forks with Kernel#fork; other hosts may call Process.fork.
+  { "Kernel#fork" => ->(&child) { fork(&child) },
+    "Process.fork" => ->(&child) { Process.fork(&child) } }.each do |entry, fork_with|
+    it "keeps logging in a child forked with #{entry}, through a new background thread" do
+      reader, writer = IO.pipe
+      hand_off = HandOffLogger.new
+      Outpunch.logger = hand_off
+      pid = fork_with.call do
+        reader.close
+        config = Outpunch::ClientConfig.new("ws://127.0.0.1:1/ws", "secret", "forked", nil, nil, nil)
+        begin
+          Outpunch.run_connection(config)
+        rescue RuntimeError
+          nil
+        end
+        writer.puts(hand_off.next_line.inspect)
+        writer.close
+        exit!(0)
       end
-      writer.puts(hand_off.next_line.inspect)
       writer.close
-      exit!(0)
-    end
-    writer.close
-    Process.wait(pid)
+      Process.wait(pid)
 
-    expect(reader.read).to include("INFO outpunch_client: connecting server=ws://127.0.0.1:1/ws service=forked")
-  ensure
-    reader&.close
+      expect(reader.read).to include("INFO outpunch_client: connecting server=ws://127.0.0.1:1/ws service=forked")
+    ensure
+      reader&.close
+    end
   end
 end
