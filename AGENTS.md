@@ -6,14 +6,12 @@ The project ships a standalone server binary, a standalone client binary, and th
 
 ## Commands
 
-- `just check`: `cargo check`, the legacy claims check (`vending-machine check`), `just ratchet` and `just test-scripts` (the tests of `scripts/ci_paths.py`). A fresh checkout needs `vending-machine` installed, `npm ci` in `bindings/node` (Node 24 or later; `ratchet-ts` builds the addon itself, and without `node_modules` fails and says to run `npm ci`; the Node real tier needs `just build-node` too), and Ruby through mise (the version in `mise.toml`) with the Gemfiles' gems installed; the Rust ratchet builds the pinned `nmax` CLI into `target/nmax-cli/` on first use. CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
-- CI runs only the suites a change affects: `scripts/ci_paths.py` maps the changed paths to [suite groups](docs/glossary.md#suite-group) (its docstring lists them; docs, `spec/` and agent instructions run none; `crates/`, shared inputs and unmapped paths run all). [`ci-ok`](docs/glossary.md#ci-ok) sums up the run; it is not a required check (`master` has no branch protection). A new path that needs its own suite gets a rule there, with a test in `scripts/ci_paths_tests.py`. The claims' fast tier runs inside each suite; `just ratchet` and `vending-machine check` run only locally, not in CI.
+- `just check`: `cargo check`, the legacy claims check (`vending-machine check`) and `just test-scripts` (the tests of `scripts/ci_paths.py`). A fresh checkout needs `vending-machine` installed. CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
+- CI runs only the suites a change affects: `scripts/ci_paths.py` maps the changed paths to [suite groups](docs/glossary.md#suite-group) (its docstring lists them; docs, `spec/` and agent instructions run none; `crates/`, shared inputs and unmapped paths run all). [`ci-ok`](docs/glossary.md#ci-ok) sums up the run; it is not a required check (`master` has no branch protection). A new path that needs its own suite gets a rule there, with a test in `scripts/ci_paths_tests.py`. `vending-machine check` runs only locally, not in CI.
 - `just test` (Rust); `just test-all` (Rust, Python, Node).
-- Python's nmax dev dependency installs only where nmax 0.6.0 has wheels (macOS arm64, manylinux x86_64 and aarch64; no sdist), so `uv sync --group dev` in `bindings/python` fails on Intel macOS and musl Linux (Windows leaves it out by marker).
 - Ruby, using the Ruby pinned in `mise.toml`: `just test` in `bindings/ruby` (compiles the extension first), `adapters/ruby/rack` and `adapters/ruby/rails`.
-- Node: `just test` in `bindings/node` (builds the addon, then `npx vitest run --project fast`; the claim files are left out below Node 24 and on Windows); `--project real` is the real tier, run through `just real` or `just real-ts`, which don't build the addon: run `just build-node` first.
-- `just ratchet`: nmax's assumption ratchet per language; each `nmax-assumptions` count file must match the assumptions declared (the Cargo workspace root, `bindings/python`, `bindings/node`, `bindings/ruby`, `adapters/ruby/rack`). `just ratchet-rust`, `just ratchet-python`, `just ratchet-ts`, `just ratchet-ruby` for one language.
-- `just real`: the [real tier](docs/glossary.md#real-tier), every claim run against the real subject (local only, never in CI; the TLS and Heroku ones need network, and TypeScript's source claim fetches one nodejs.org page). `just real-rust`, `just real-python`, `just real-ts`, `just real-ruby` for one language. Without `OUTPUNCH_HEROKU_WS_URL`, `just real-rust` prints `claim_heroku NOT RUN` and still exits 0.
+- Node: `just test` in `bindings/node` (builds the addon, then `npx vitest run`); a fresh checkout needs `npm ci` there first.
+- `just real`: the [real tier](docs/glossary.md#real-tier), the [network group](docs/glossary.md#network-group)'s claims run against the real subject (local only, never in CI; needs the network). `just real-rust` (rustls against badssl.com, Heroku) and `just real-ruby` (ruby-builder) for one language. Without `OUTPUNCH_HEROKU_WS_URL`, `just real-rust` prints `claim_heroku NOT RUN` and still exits 0.
 - `just license-check`: builds or packs every published package and checks it ships the root `LICENSE` (CI's `license-shipped` job).
 - `just clean`: wipes all build output (Rust targets, TLC runs, built extensions, gems, JS output); keeps `.venv` and `node_modules`.
 - `just tla-all`, `just tla-mutants`, `just tla-traces`: the TLA+ checks ([spec/README.md](spec/README.md)).
@@ -64,20 +62,19 @@ CI fails if `openssl`, `openssl-sys` or `native-tls` appears in a lockfile.
 
 ### Claims
 
-Facts the code relies on about outside systems (tokio, axum, ws, Puma, Ruby's C API, PyO3, rustls, Heroku, the build images) are [claims](docs/glossary.md#claim).
+A fact about an outside system is a [claim](docs/glossary.md#claim) only when our tests replace that system with a [stand-in](docs/glossary.md#stand-in), or our code reaches it across a process or network boundary ([ADR 0003](docs/decisions/0003-in-process-libraries-get-ordinary-tests.md)). In-process libraries (tokio, axum, ws, PyO3, the Ruby VM and C API, Puma) get ordinary tests that run in CI; a fact taken from a library's docs is a one-line comment citing the doc URL at the code that relies on it.
 
-- Declared in code with nmax 0.6.0 in each package's `tests/claims/` (Ruby `spec/claims/`), checked by `just ratchet` (in `just check`); the real tier is `just real` or `just real-<lang>`. Layout and tiers: [docs/testing.md](docs/testing.md).
-- The [network group](docs/glossary.md#network-group) (rustls against badssl.com, Heroku, ruby-builder, rb-sys-dock) is still in the [legacy manifest](docs/glossary.md#legacy-manifest), `vendor-claims.toml` (13 claims), checked by `vending-machine check` (`just vendor-claims`) until it moves to nmax.
-- 25 facts are untested: 17 [assumptions](docs/glossary.md#assumption) (7 on nmax, per the `nmax-assumptions` count files: workspace root 4, `bindings/python` 1, `bindings/node` 1, `adapters/ruby/rack` 1, `bindings/ruby` 0; and the legacy manifest's 8 `unverified` and 2 `observed`), plus 8 nmax source claims, backed by quotes only (Python 7, in `bindings/python/tests/claims/test_claim_signal_check.py`; Node 1, in `bindings/node/tests/claims/ws-send-callback.claim.test.ts`).
+- The only claims are the [network group](docs/glossary.md#network-group) (rustls against badssl.com, Heroku, ruby-builder, rb-sys-dock): 13 in the [legacy manifest](docs/glossary.md#legacy-manifest), `vendor-claims.toml`, checked by `vending-machine check` (`just vendor-claims`), pending Q4 to Q6 in [docs/open-questions.md](docs/open-questions.md). Their tests run in the real tier only. Layout and tiers: [docs/testing.md](docs/testing.md).
+- 10 facts are untested [assumptions](docs/glossary.md#assumption): the legacy manifest's 8 `unverified` and 2 `observed` entries.
 - What moved and what remains: [the claim audit's status](docs/research/2026-12-06-claim-audit.md#status-2026-12-13) and [docs/future.md](docs/future.md#claim-cleanup).
 
 ## Documentation
 
 - [docs/product.md](docs/product.md) — Product overview, deployment modes, protocol spec, authentication model, integration strategy
 - [docs/architecture.md](docs/architecture.md) — Crate structure, core design (why it exists, plain types, channel-based WS interface), server framework adapter pattern, dependencies
-- [docs/testing.md](docs/testing.md) — Testing strategy: adapter conformance suite, unit, integration and failure tests, fuzz testing, the per-package test layout, claims' fast and real tiers, how CI picks suites
+- [docs/testing.md](docs/testing.md) — Testing strategy: adapter conformance suite, unit, integration and failure tests, fuzz testing, the per-package test layout, claims and the real tier, how CI picks suites
 - [docs/logging.md](docs/logging.md) — Logging conventions: `tracing` in libraries, subscriber in binaries, format, levels, never-log list, event catalog
-- [docs/glossary.md](docs/glossary.md) — Term definitions: core, server framework adapter, tunnel client, tunnel request/response, standalone/embedded modes, claims, tiers, ratchet, `ci-ok`
+- [docs/glossary.md](docs/glossary.md) — Term definitions: core, server framework adapter, tunnel client, tunnel request/response, standalone/embedded modes, claims, tiers, `ci-ok`
 - [docs/project-structure.md](docs/project-structure.md) — Repo layout: Rust crates, language bindings directory structure, FFI tools per language, build/release strategy
 - [docs/phases.md](docs/phases.md) — Implementation phases: Phase 1 (core + axum + client), Phase 2 (Python bindings), Phase 3 (JS server adapter + Vite)
 - [docs/javascript-frameworks.md](docs/javascript-frameworks.md) — JS server adapter strategy: Napi-RS bindings, http.Server core, framework wrappers (Vite, Express, etc.)
