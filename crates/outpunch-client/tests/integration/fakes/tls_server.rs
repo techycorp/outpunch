@@ -9,7 +9,7 @@ use tokio::net::TcpListener;
 use tokio_rustls::TlsAcceptor;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
-use tokio_rustls::rustls::{self, ServerConfig};
+use tokio_rustls::rustls::{self, ServerConfig, SupportedProtocolVersion};
 use tokio_tungstenite::tungstenite::Message;
 
 pub struct TlsServer {
@@ -19,6 +19,11 @@ pub struct TlsServer {
 
 /// Serve one WebSocket connection at a time: read the auth message, answer `auth_ok`, close.
 pub async fn spawn() -> TlsServer {
+    spawn_with_versions(rustls::DEFAULT_VERSIONS).await
+}
+
+/// `spawn`, with the server speaking only the given TLS versions.
+pub async fn spawn_with_versions(versions: &[&'static SupportedProtocolVersion]) -> TlsServer {
     let ca_key = KeyPair::generate().unwrap();
     let mut ca_params = CertificateParams::new(Vec::new()).unwrap();
     ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
@@ -34,7 +39,7 @@ pub async fn spawn() -> TlsServer {
     let chain: Vec<CertificateDer<'static>> = vec![leaf_cert.der().clone()];
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(leaf_key.serialize_der()));
     let config = ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
-        .with_protocol_versions(rustls::DEFAULT_VERSIONS)
+        .with_protocol_versions(versions)
         .unwrap()
         .with_no_client_auth()
         .with_single_cert(chain, key)
