@@ -684,6 +684,20 @@ test('silent client must be evicted after the idle timeout', async () => {
   ws.terminate();
 }, 10000);
 
+// R31: the client's idle check counts the pong that answers its ping as a sign of life.
+test("server must answer a client's ping with a pong", async () => {
+  const port = await startServer({ secret: 's', timeoutMs: 5000 });
+  const ws = await connectAndAuth(port, 's', 'svc');
+
+  const ponged = new Promise<boolean>((resolve) => {
+    ws.once('pong', () => resolve(true));
+    setTimeout(() => resolve(false), 5000);
+  });
+  ws.ping();
+  expect(await ponged).toBe(true);
+  ws.terminate();
+}, 10000);
+
 test('client that only pings must stay registered', async () => {
   const port = await startServer({ secret: 's', timeoutMs: 5000, clientIdleTimeoutMs: 500 });
   const ws = await connectAndAuth(port, 's', 'svc');
