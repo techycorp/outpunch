@@ -59,7 +59,7 @@ class GroupsForPath(unittest.TestCase):
 
     def test_core_crates_run_everything(self) -> None:
         self.assert_groups(
-            ["crates/outpunch/src/lib.rs", "crates/outpunch-client/Cargo.toml", "crates/outpunch-axum/tests/integration/pings.rs"],
+            ["crates/outpunch/src/lib.rs", "crates/outpunch-client/Cargo.toml", "crates/outpunch-axum/tests/integration/router.rs"],
             EVERYTHING,
         )
 
