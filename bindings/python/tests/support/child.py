@@ -20,17 +20,14 @@ ENDED = "<stdout ended>"
 class Child:
     """One blocking child, killed on exit. Stateful: a process, its pipes and reader threads."""
 
-    def __init__(self, mode: str, url: str) -> None:
-        self._inside_r, inside_w = os.pipe()
+    def __init__(self, url: str) -> None:
         self.process = subprocess.Popen(
-            [sys.executable, str(SCRIPT), mode, url, str(inside_w)],
+            [sys.executable, str(SCRIPT), url],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            pass_fds=(inside_w,),
             text=True,
         )
-        os.close(inside_w)
         # None marks the end of the child's stdout.
         self._lines: queue.Queue[str | None] = queue.Queue()
         self.stderr: list[str] = []
@@ -48,7 +45,6 @@ class Child:
     ) -> None:
         self.process.kill()
         self.process.wait(10)
-        os.close(self._inside_r)
 
     def first_of(self, lines: tuple[str, ...], timeout: float) -> str | None:
         """The first of `lines` the child prints within `timeout` (other lines are skipped),
@@ -77,21 +73,6 @@ class Child:
     def interrupt(self) -> None:
         """SIGINT to the child process, as Ctrl-C sends it to the foreground process."""
         os.kill(self.process.pid, signal.SIGINT)
-
-    def running(self) -> bool:
-        return self.process.poll() is None
-
-    def read_inside(self, timeout: float) -> bool:
-        """True if the first bytes of the child's `gil_held` write arrive within `timeout`. Reads
-        only those, so the write can never finish."""
-        ready = threading.Event()
-
-        def read() -> None:
-            if os.read(self._inside_r, 1):
-                ready.set()
-
-        threading.Thread(target=read, daemon=True).start()
-        return ready.wait(timeout)
 
     def _read_stdout(self) -> None:
         assert self.process.stdout is not None

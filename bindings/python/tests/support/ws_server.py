@@ -9,6 +9,7 @@ because it is genuinely stateful: a listener, a server thread and one accepted c
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import json
 import socket
@@ -35,6 +36,8 @@ class HoldingServer:
         self.handled = threading.Event()
         self.auth: dict[str, object] | None = None
         self.error: BaseException | None = None
+        # Set by `drop`, before it shuts the connection down.
+        self.dropped = threading.Event()
         self._thread = threading.Thread(target=self._serve, daemon=True)
         self._thread.start()
 
@@ -97,6 +100,14 @@ class HoldingServer:
             return False
         finally:
             conn.settimeout(IO_TIMEOUT)
+
+    def drop(self) -> None:
+        """Shut the connection down both ways, so a client waiting on it reads EOF. A bound for
+        tests whose client would otherwise wait for an auth reply forever."""
+        self.dropped.set()
+        if self._conn is not None:
+            with contextlib.suppress(OSError):
+                self._conn.shutdown(socket.SHUT_RDWR)
 
     def close(self) -> None:
         self._closing = True

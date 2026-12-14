@@ -324,3 +324,25 @@ rustls against badssl.com (C01, C03 to C09; C03, C04 and C05 tested, the rest as
 Heroku (C36 an assumption, C37 observed), ruby-builder (C38, C39, assumptions) and rb-sys-dock
 (C40, observed). Their rewrites in "What happens next" are still to do, now as part of moving the
 group onto nmax ([docs/future.md](../future.md#claim-cleanup)).
+
+**Later the same day:** per [ADR 0003](../decisions/0003-in-process-libraries-get-ordinary-tests.md),
+this PR turned the in-process claims into ordinary tests that run in CI, or deleted them where an
+existing CI test covers the fact or nothing relies on it, and removed nmax from every package. The
+ordinary tests, each seen red against a mutant (in the commit messages):
+- Rust: C12 and C13 as `server_tests.rs`'s
+  `a_response_that_arrived_before_the_request_is_polled_wins_over_a_fired_timer` and
+  `a_request_whose_send_timed_out_is_not_delivered_when_the_client_catches_up`; C20's stored permit
+  and C21 in `crates/outpunch/tests/integration/tokio_sync.rs`; C34 and C35 in
+  `crates/outpunch-axum/tests/integration/pings.rs`.
+- TypeScript: C29 in `bindings/node/tests/integration/ws-send-callback.test.ts`; C30's pong as
+  `server.test.ts`'s "server must answer a client's ping with a pong".
+- Ruby: C23 and C25 in `bindings/ruby/spec/integration/ruby_c_api_spec.rb`; C27 and C28 as
+  `logging_spec.rb`'s fork spec, run for both `Kernel#fork` and `Process.fork`; C33 as
+  `connection_spec.rb`'s "a client ping" spec.
+- Python: `test_cancelling_the_task_awaiting_run_connection_must_close_its_connection`,
+  `test_run_connection_must_leave_the_caller_loop_free_while_connected` and
+  `test_run_must_let_other_python_threads_run_while_it_blocks`.
+
+The library facts that were source claims are one-line comments citing the docs at the code that
+relies on them. The network group stays as above, pending Q4 to Q6 in
+[docs/open-questions.md](../open-questions.md).

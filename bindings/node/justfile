@@ -9,7 +9,7 @@ build-debug:
 	npx --no napi build --platform
 
 test: build-debug
-	npx vitest run --project fast
+	npx vitest run
 
 test-verbose: build-debug
-	npx vitest run --project fast --reporter=verbose
+	npx vitest run --reporter=verbose

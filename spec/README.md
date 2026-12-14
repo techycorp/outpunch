@@ -169,28 +169,29 @@ When a change touches modeled behavior, in the same commit:
 
 ## Claims the models assume
 
-The models encode facts about third-party behavior. The tokio ones are nmax claims, tested against real
-tokio in `crates/outpunch/tests/claims/claim_tokio.rs` (timeout poll order, a cancelled `send` delivers
-nothing, a dropped oneshot sender fails a receiver already parked in its await, abort runs destructors, a
-`Notify` permit survives for a later waiter and is used once, runtime shutdown drops unfinished tasks, a
-panicking task runs its destructors and leaves the runtime running, a cancelled `Mutex::lock` does not
-block later lockers, also when the release has already handed it the lock). Their fast tier runs in
-`cargo test`; their real tier with `just real`. Each model names the claims it assumes in a comment.
+The models encode facts about third-party behavior. The tokio ones are checked on real tokio by ordinary
+tests in `cargo test`. Through the core, in `crates/outpunch/src/server_tests.rs`: a response that has
+already arrived beats a request timer that has fired, a send cut off by the timer delivers nothing, a
+dropped oneshot sender fails a receiver already parked in its await, aborting a request task or the `run()`
+task runs its destructors, and a panicking drain task closes its connection. For the Ruby binding, in
+`crates/outpunch/tests/integration/tokio_sync.rs`: a `Notify` wakeup sent from another thread before anyone
+waits is kept for the next waiter, and a cancelled `Mutex::lock` does not block later lockers, also when the
+release has already handed it the lock. Each model names the tests in a comment.
 
 The adapter fixes rely on two more: `ws.send`'s callback fires only once the socket's write of the frame
-completes (an nmax claim, `bindings/node/tests/claims/ws-send-callback.claim.test.ts`, which also holds the
-source claim that a `net.Socket` write calls back once written out and the assumption that the kernel holds
-writes to a peer that stops reading), and Ruby's `write_nonblock` reports a full socket and `wait_writable` returns nil, not early, when its
-timeout passes (nmax claims in `adapters/ruby/rack/spec/claims/ruby_io_claim_spec.rb`).
+completes (`bindings/node/tests/integration/ws-send-callback.test.ts`; over a real socket to a peer that
+stops reading, the F7 test in `bindings/node/tests/integration/server.test.ts`), and Ruby's `write_nonblock` reports a full socket (covered by the F7 spec in
+`adapters/ruby/rack/spec/integration/connection_spec.rb`, on real Puma over TCP). `write_within`
+rechecks its own deadline after each `wait_writable`, so the fix doesn't depend on what `wait_writable`
+returns at its timeout.
 
-The Ruby C API semantics in `RubyGvl.tla`'s header (A1-A3) are nmax claims in
-`bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb`, observed on the running Ruby through a small C probe that
-calls the C API directly (`spec/claims/support/gvl_probe.c`): a pending interrupt, from `Thread#wakeup` or a
+The Ruby C API semantics in `RubyGvl.tla`'s header (A1-A3) are tested in
+`bindings/ruby/spec/integration/ruby_c_api_spec.rb`, on the running Ruby through a small C probe that
+calls the C API directly (`bindings/ruby/spec/support/gvl_probe.c`): a pending interrupt, from `Thread#wakeup` or a
 `Thread#raise` exception, makes `rb_thread_call_without_gvl2` skip its function and return rather than raise;
-the VM timer leaves an interrupt pending while another thread waits for the GVL; after `Thread#raise` the
-unblocking function is called, the call returns normally and `rb_thread_check_ints` raises the exception;
-after `Thread#wakeup` the unblocking function is called and `rb_thread_check_ints` raises nothing. Their real
-tier runs with `just real`.
+after `Thread#raise` the unblocking function is called, the call returns normally and `rb_thread_check_ints`
+raises the exception. That an interrupt from `Thread#wakeup` raises nothing is covered through the binding by
+`bindings/ruby/spec/integration/gvl_spec.rb` and `interrupt_spec.rb`.
 
-Not covered by a vendor spec: `Thread#kill` (assumed to behave like `Thread#raise`).
+Not covered by `ruby_c_api_spec.rb`: `Thread#kill` (assumed to behave like `Thread#raise`).
 

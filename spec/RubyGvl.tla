@@ -50,26 +50,28 @@
 (*     https://docs.rs/magnus/0.8.2/magnus/struct.Ruby.html                *)
 (*     Not modeled: Thread.handle_interrupt masks (exceptions deferred).   *)
 (*                                                                         *)
-(*     Claim tests (nmax) for A1-A3, on the running Ruby 3.3.5, in         *)
-(*     bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb:                   *)
-(*     without_gvl2_skips_its_function_when_an_interrupt_is_pending (A1);  *)
-(*     vm_timer_interrupts_a_gvl_holder_while_another_thread_waits (A2,    *)
-(*     the timer); thread_raise_unblocks_and_raises_from_check_ints (A2,   *)
-(*     A3); thread_wakeup_unblocks_and_raises_nothing (A2, A3, Wakeup).    *)
-(*     The quotes above are of 3.4.8; the claims run on 3.3.5.             *)
+(*     Tested on the running Ruby, through a C probe, in                   *)
+(*     bindings/ruby/spec/integration/ruby_c_api_spec.rb: a pending        *)
+(*     interrupt skips the function and the call returns (A1); Thread#raise*)
+(*     calls the ubf, the call returns, rb_thread_check_ints raises (A2,   *)
+(*     A3). Thread#wakeup raising nothing (A3, Wakeup) is covered through  *)
+(*     the binding by spec/integration/gvl_spec.rb ("keeps the connection  *)
+(*     through interrupts that raise nothing") and interrupt_spec.rb.      *)
+(*     The quotes above are of 3.4.8; CI runs the specs on 3.1 to 3.3.     *)
 (*                                                                         *)
 (* A4. tokio (https://docs.rs/tokio/latest/tokio/...):                     *)
 (*     Notify stores the ubf's wakeup if func is not waiting yet:          *)
 (*       "notify_one() sets the permit, waking a pending task if there is one." *)
 (*       (sync/struct.Notify.html)                                         *)
-(*       Claim: crates/outpunch/tests/claims/claim_tokio.rs::              *)
-(*       tokio_notify_must_keep_a_permit_for_a_later_waiter.               *)
+(*       Tested: crates/outpunch/tests/integration/tokio_sync.rs::         *)
+(*       notify_one_from_another_thread_before_anyone_waits_wakes_the_     *)
+(*       next_waiter.                                                      *)
 (*     A cancelled send sends nothing: "and another branch completes       *)
 (*       first, then it is guaranteed that the message was not sent."      *)
 (*       (sync/mpsc/struct.Sender.html)                                    *)
-(*       Claim: crates/outpunch/tests/claims/claim_tokio.rs::              *)
-(*       tokio_mpsc_send_must_not_deliver_when_cancelled_while_waiting_    *)
-(*       for_capacity.                                                     *)
+(*       Tested through the core's dispatch: crates/outpunch/src/          *)
+(*       server_tests.rs::a_request_whose_send_timed_out_is_not_           *)
+(*       delivered_when_the_client_catches_up.                             *)
 (*     A cancelled recv receives nothing: "and another branch completes    *)
 (*       first, it is guaranteed that no messages were received on this    *)
 (*       channel." (sync/mpsc/struct.UnboundedReceiver.html)               *)
@@ -77,8 +79,8 @@
 (*       (task/struct.JoinHandle.html)                                     *)
 (*     Abort drops the task's future: "All local variables are destroyed   *)
 (*       by running their destructor." (task/index.html)                   *)
-(*       Claim: crates/outpunch/tests/claims/claim_tokio.rs::              *)
-(*       tokio_abort_must_run_destructors_of_the_tasks_locals.             *)
+(*       Tested: crates/outpunch/src/server_tests.rs::                     *)
+(*       cancelled_request_awaiting_response_removes_pending.              *)
 (*     tokio::select! with both branches ready picks either: modeled as a  *)
 (*     nondeterministic choice between FuncOp and FuncCancel.              *)
 (*                                                                         *)
@@ -211,8 +213,9 @@ Lock(t) ==
 
 \* The select! completes on cancel.notified() while still waiting for the lock:
 \* the lock() future is dropped without acquiring the lock.
-\* Claim: crates/outpunch/tests/claims/claim_tokio.rs::tokio_mutex_lock_cancelled_while_waiting_must_not_block_later_lockers
-\* (also when the release has already handed the lock to the waiter).
+\* Tested: crates/outpunch/tests/integration/tokio_sync.rs::a_lock_waiter_dropped_while_the_lock_is_held_does_not_block_later_lockers,
+\* and ::a_lock_waiter_dropped_after_the_release_handed_it_the_lock_does_not_block_later_lockers
+\* (the release has already handed the lock to the waiter).
 LockCancel(t) ==
     /\ pc[t] = "lock"
     /\ permit[t]

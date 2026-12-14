@@ -106,15 +106,15 @@ variable for macOS development.
 
 ## Claim Cleanup
 
-The [claims](glossary.md#claim) that need no network are on [nmax](glossary.md#nmax); what moved and
-which tests were fixed: [the claim audit, "Status (2026-12-13)"](research/2026-12-06-claim-audit.md#status-2026-12-13).
+The in-process [claims](glossary.md#claim) became ordinary tests or were deleted
+([ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md)); what moved:
+[the claim audit, "Status (2026-12-13)"](research/2026-12-06-claim-audit.md#status-2026-12-13).
 Left:
 
-- **The network group onto nmax.** The [network group](glossary.md#network-group)'s 13 claims
-  (rustls against badssl.com, Heroku, ruby-builder, rb-sys-dock) move onto nmax, and
-  `vendor-claims.toml` and `vending-machine check` are retired
-  ([ADR 0002](decisions/0002-claims-on-nmax-and-the-test-layout.md)). Eight of them are
-  assumptions whose rewrites are in [the audit's "What happens next"](research/2026-12-06-claim-audit.md#what-happens-next)
+- **The network group.** The [network group](glossary.md#network-group)'s 13 claims (rustls against
+  badssl.com, Heroku, ruby-builder, rb-sys-dock) stay in `vendor-claims.toml`, checked by
+  `vending-machine check`, pending Q4 to Q6 in [open-questions.md](open-questions.md). Eight of them
+  are assumptions whose rewrites are in [the audit's "What happens next"](research/2026-12-06-claim-audit.md#what-happens-next)
   (C01, C06 to C09, C36, C38, C39).
 - **Heroku heartbeat claims: is this worth testing at all?** To investigate before doing any
   work; the user's lean (2026-12-13) is that it probably isn't.
@@ -143,14 +143,14 @@ Left:
     URL is unset. The claims rules say a real-tier test that can't run fails, and a skip is
     never a pass. Fix that, or delete the test if (a) wins.
 
-## Vendor Spec for Thread#kill
+## Probe Spec for Thread#kill
 
-`bindings/ruby/spec/claims/ruby_gvl_claim_spec.rb` verifies how `Thread#wakeup` (C26) and `Thread#raise` (C25)
+`bindings/ruby/spec/integration/ruby_c_api_spec.rb` verifies how `Thread#wakeup` and `Thread#raise`
 interact with `rb_thread_call_without_gvl2`, but not `Thread#kill`. `spec/RubyGvl.tla` assumes kill behaves like raise
 (the unblocking function is called and `rb_thread_check_ints` stops the call). The binding's own specs
 already exercise kill (`server_spec.rb`: "can kill a thread blocked in next_outgoing", "closes the
 connection when the thread running it is killed"), so a change in Ruby would still be caught, but as a
-binding failure rather than a named vendor fact. Add a probe case and an nmax claim beside C25.
+binding failure rather than a named Ruby fact. Add a probe case beside the `Thread#raise` one.
 
 ## Model the Ruby Client's GVL Release
 
@@ -250,8 +250,6 @@ Close": adapters cannot pass the core a reason when they close a connection.
   change: its `cache-keys` (`bindings/python/pyproject.toml`) cover only the binding's own files. CI
   forces a rebuild with `uv sync --reinstall-package outpunch`; locally, run the same after a core
   change.
-- `just ratchet-ts` builds the Node addon before it counts, so `just check` is slower on a cold
-  checkout.
 - Optional: the outpunch-axum slow-reader tests could use fewer, larger uploads
   (`slow_reading_client_does_not_lose_requests` alone posts 200 bodies of 256 KiB), cutting their
   loopback connections about 20-fold ([testing holes](testing-holes.md#concurrent-copies-of-the-axum-slow-reader-tests)).

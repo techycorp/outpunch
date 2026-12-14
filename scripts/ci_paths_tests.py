@@ -28,7 +28,7 @@ class GroupsForPath(unittest.TestCase):
                 "README.md",
                 "CHANGELOG.md",
                 "CONTRIBUTING.md",
-                "docs/decisions/0002-claims-on-nmax.md",
+                "docs/decisions/0003-in-process-libraries-get-ordinary-tests.md",
                 "docs/testing.md",
                 "spec/FINDINGS.md",
                 "spec/notes/multi-client.md",
@@ -59,7 +59,7 @@ class GroupsForPath(unittest.TestCase):
 
     def test_core_crates_run_everything(self) -> None:
         self.assert_groups(
-            ["crates/outpunch/src/lib.rs", "crates/outpunch-client/Cargo.toml", "crates/outpunch-axum/tests/claims.rs"],
+            ["crates/outpunch/src/lib.rs", "crates/outpunch-client/Cargo.toml", "crates/outpunch-axum/tests/integration/pings.rs"],
             EVERYTHING,
         )
 
@@ -70,7 +70,7 @@ class GroupsForPath(unittest.TestCase):
                 "bindings/python/src/outpunch/__init__.py",
                 "bindings/python/pyproject.toml",
                 "bindings/python/uv.lock",
-                "bindings/python/nmax-assumptions",
+                "bindings/python/tests/integration/test_run_gil.py",
             ],
             frozenset({"python", "license", "release"}),
         )
@@ -120,7 +120,7 @@ class GroupsForPath(unittest.TestCase):
                 "mise.toml",
                 "rust-toolchain.toml",
                 "vendor-claims.toml",
-                "nmax-assumptions",
+                ".gitattributes",
                 "scripts/version.py",
                 "scripts/ci_paths.py",
                 ".github/workflows/ci.yml",
