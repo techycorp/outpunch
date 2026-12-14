@@ -17,8 +17,8 @@ with it. Library behavior each fix relies on is tested by an ordinary test that 
 ([ADR 0003](../docs/decisions/0003-in-process-libraries-get-ordinary-tests.md)), except F8's (C36), in
 `vendor-claims.toml` since the 2026-12-07 claim triage, and F2's C21 (tokio's `Mutex` after a cancelled
 `lock()`), assumed because no adapter reaches it (F2 below). The facts the triage had also
-made assumptions are tested as follows: F2's C25
-in `bindings/ruby/spec/integration/ruby_c_api_spec.rb`; F3's C14 by `server_tests.rs`'s
+made assumptions are tested as follows: F2's C25 through the binding, by
+`bindings/ruby/spec/integration/interrupt_spec.rb`'s F2 spec; F3's C14 by `server_tests.rs`'s
 `disconnect_mid_request_fails_fast_with_502`; F7's C10 by the Rack specs over a real socket on real Puma
 (`adapters/ruby/rack/spec/integration/integration_spec.rb` and `connection_spec.rb`). They were on nmax
 briefly ([the claim audit's status](../docs/research/2026-12-06-claim-audit.md#status-2026-12-13)).

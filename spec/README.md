@@ -189,13 +189,12 @@ stops reading, the F7 test in `bindings/node/tests/integration/server.test.ts`),
 rechecks its own deadline after each `wait_writable`, so the fix doesn't depend on what `wait_writable`
 returns at its timeout.
 
-The Ruby C API semantics in `RubyGvl.tla`'s header (A1-A3) are tested in
-`bindings/ruby/spec/integration/ruby_c_api_spec.rb`, on the running Ruby through a small C probe that
-calls the C API directly (`bindings/ruby/spec/support/gvl_probe.c`): a pending interrupt, from `Thread#wakeup` or a
-`Thread#raise` exception, makes `rb_thread_call_without_gvl2` skip its function and return rather than raise;
-after `Thread#raise` the unblocking function is called, the call returns normally and `rb_thread_check_ints`
-raises the exception. That an interrupt from `Thread#wakeup` raises nothing is covered through the binding by
-`bindings/ruby/spec/integration/gvl_spec.rb` and `interrupt_spec.rb`.
-
-Not covered by `ruby_c_api_spec.rb`: `Thread#kill` (assumed to behave like `Thread#raise`).
+The Ruby C API semantics in `RubyGvl.tla`'s header (A1-A3) are covered through the binding, in
+`bindings/ruby/spec/integration/`: a pending interrupt makes `rb_thread_call_without_gvl2` skip its function
+(`interrupt_spec.rb`, "when threads compete for the GVL"); after `Thread#raise` the unblocking function is
+called and `rb_thread_check_ints` raises the exception (`interrupt_spec.rb`'s F2 spec, `server_spec.rb`'s
+Timeout spec); an interrupt from `Thread#wakeup` raises nothing (`gvl_spec.rb`, `interrupt_spec.rb`).
+That the call returns rather than raises when an exception is pending at entry is taken from Ruby's
+`include/ruby/thread.h`, cited at `gvl.rs`'s `without_gvl`: no test through the binding can tell a raise
+there from a return followed by `rb_thread_check_ints`.
 
