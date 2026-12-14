@@ -8,8 +8,7 @@ Scope: the 38 claims migrated to nmax in [#10](https://github.com/techycorp/outp
 [#14](https://github.com/techycorp/outpunch/pull/14) and
 [#16](https://github.com/techycorp/outpunch/pull/16) (the Status section of the
 [2026-12-06 claim audit](2026-12-06-claim-audit.md#status-2026-12-13) lists them). The
-[network group](../glossary.md#network-group), still in the
-[legacy manifest](../glossary.md#legacy-manifest), is out of scope; its open questions are Q4 to Q6
+network group, still in the legacy manifest (`vendor-claims.toml`), is out of scope; its open questions are Q4 to Q6
 in [docs/open-questions.md](../open-questions.md).
 
 [ADR 0003](../decisions/0003-in-process-libraries-get-ordinary-tests.md) rests on this record.

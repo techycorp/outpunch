@@ -100,8 +100,8 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
 
       // One message on the socket at a time: ws.send's callback fires once the frame has
       // been written, so the rest wait here, where a request whose caller has already been
-      // answered can still be dropped (F5 in spec/FINDINGS.md). Test:
-      // tests/integration/ws-send-callback.test.ts
+      // answered can still be dropped (F5 in spec/FINDINGS.md). The callback's timing is tested
+      // by tests/integration/server.test.ts's F7 test.
       const queue: string[] = [];
       let writing = false;
       const flush = () => {

@@ -6,12 +6,11 @@ The project ships a standalone server binary, a standalone client binary, and th
 
 ## Commands
 
-- `just check`: `cargo check`, the legacy claims check (`vending-machine check`) and `just test-scripts` (the tests of `scripts/ci_paths.py`). A fresh checkout needs `vending-machine` installed. CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
-- CI runs only the suites a change affects: `scripts/ci_paths.py` maps the changed paths to [suite groups](docs/glossary.md#suite-group) (its docstring lists them; docs, `spec/` and agent instructions run none; `crates/`, shared inputs and unmapped paths run all). [`ci-ok`](docs/glossary.md#ci-ok) sums up the run; it is not a required check (`master` has no branch protection). A new path that needs its own suite gets a rule there, with a test in `scripts/ci_paths_tests.py`. `vending-machine check` runs only locally, not in CI.
+- `just check`: `cargo check` and `just test-scripts` (the tests of `scripts/ci_paths.py`). CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
+- CI runs only the suites a change affects: `scripts/ci_paths.py` maps the changed paths to [suite groups](docs/glossary.md#suite-group) (its docstring lists them; docs, `spec/` and agent instructions run none; `crates/`, shared inputs and unmapped paths run all). [`ci-ok`](docs/glossary.md#ci-ok) sums up the run; it is not a required check (`master` has no branch protection). A new path that needs its own suite gets a rule there, with a test in `scripts/ci_paths_tests.py`.
 - `just test` (Rust); `just test-all` (Rust, Python, Node).
 - Ruby, using the Ruby pinned in `mise.toml`: `just test` in `bindings/ruby` (compiles the extension first), `adapters/ruby/rack` and `adapters/ruby/rails`.
 - Node: `just test` in `bindings/node` (builds the addon, then `npx vitest run`); a fresh checkout needs `npm ci` there first.
-- `just real`: the [real tier](docs/glossary.md#real-tier), the [network group](docs/glossary.md#network-group)'s claims run against the real subject (local only, never in CI; needs the network). `just real-rust` (rustls against badssl.com, Heroku) and `just real-ruby` (ruby-builder) for one language. Without `OUTPUNCH_HEROKU_WS_URL`, `just real-rust` prints `claim_heroku NOT RUN` and still exits 0.
 - `just license-check`: builds or packs every published package and checks it ships the root `LICENSE` (CI's `license-shipped` job).
 - `just clean`: wipes all build output (Rust targets, TLC runs, built extensions, gems, JS output); keeps `.venv` and `node_modules`.
 - `just tla-all`, `just tla-mutants`, `just tla-traces`: the TLA+ checks ([spec/README.md](spec/README.md)).
@@ -62,19 +61,20 @@ CI fails if `openssl`, `openssl-sys` or `native-tls` appears in a lockfile.
 
 ### Claims
 
-A fact about an outside system is a [claim](docs/glossary.md#claim) only when our tests replace that system with a [stand-in](docs/glossary.md#stand-in), or our code reaches it across a process or network boundary ([ADR 0003](docs/decisions/0003-in-process-libraries-get-ordinary-tests.md)). In-process libraries (tokio, axum, ws, PyO3, the Ruby VM and C API, Puma) get ordinary tests that run in CI; a fact taken from a library's docs is a one-line comment citing the doc URL at the code that relies on it.
+Outpunch has no [claims](docs/glossary.md#claim) today, and no nmax ([ADR 0004](docs/decisions/0004-no-claims-today.md)). Claims are for remote or third-party systems the product relies on that our tests can't run and that are worth testing; none is worth it today, and a future integration of that kind reopens the question.
 
-- The only claims are the [network group](docs/glossary.md#network-group) (rustls against badssl.com, Heroku, ruby-builder, rb-sys-dock): 13 in the [legacy manifest](docs/glossary.md#legacy-manifest), `vendor-claims.toml`, checked by `vending-machine check` (`just vendor-claims`), pending Q4 to Q6 in [docs/open-questions.md](docs/open-questions.md). Their tests run in the real tier only. Layout and tiers: [docs/testing.md](docs/testing.md).
-- 10 facts are untested [assumptions](docs/glossary.md#assumption): the legacy manifest's 8 `unverified` and 2 `observed` entries.
-- What moved and what remains: [the claim audit's status](docs/research/2026-12-06-claim-audit.md#status-2026-12-13) and [docs/future.md](docs/future.md#claim-cleanup).
+- A fact about an outside system earns a test only if it protects real product code, and then as an ordinary unit, integration or system test that runs in CI, with no third-party site. A fact a simple test can settle is not a claim. In-process libraries (tokio, axum, ws, PyO3, the Ruby VM and C API, Puma) get ordinary tests ([ADR 0003](docs/decisions/0003-in-process-libraries-get-ordinary-tests.md)).
+- A library fact worth recording is a one-line comment citing the doc URL at the code that relies on it.
+- Facts we can't or won't test are [assumptions](docs/glossary.md#assumption) in [spec/FINDINGS.md](spec/FINDINGS.md): 3 today, Heroku's router (C36, C37, under F8) and tokio's `Mutex` after a cancelled `lock()` (C21, under F2).
+- Layout: [docs/testing.md](docs/testing.md). What happened to the old claims: [the claim audit's status](docs/research/2026-12-06-claim-audit.md#status-2026-12-13).
 
 ## Documentation
 
 - [docs/product.md](docs/product.md) — Product overview, deployment modes, protocol spec, authentication model, integration strategy
 - [docs/architecture.md](docs/architecture.md) — Crate structure, core design (why it exists, plain types, channel-based WS interface), server framework adapter pattern, dependencies
-- [docs/testing.md](docs/testing.md) — Testing strategy: adapter conformance suite, unit, integration and failure tests, fuzz testing, the per-package test layout, claims and the real tier, how CI picks suites
+- [docs/testing.md](docs/testing.md) — Testing strategy: adapter conformance suite, unit, integration and failure tests, fuzz testing, the per-package test layout, outside systems and assumptions, how CI picks suites
 - [docs/logging.md](docs/logging.md) — Logging conventions: `tracing` in libraries, subscriber in binaries, format, levels, never-log list, event catalog
-- [docs/glossary.md](docs/glossary.md) — Term definitions: core, server framework adapter, tunnel client, tunnel request/response, standalone/embedded modes, claims, tiers, `ci-ok`
+- [docs/glossary.md](docs/glossary.md) — Term definitions: core, server framework adapter, tunnel client, tunnel request/response, standalone/embedded modes, claims, assumptions, `ci-ok`
 - [docs/project-structure.md](docs/project-structure.md) — Repo layout: Rust crates, language bindings directory structure, FFI tools per language, build/release strategy
 - [docs/phases.md](docs/phases.md) — Implementation phases: Phase 1 (core + axum + client), Phase 2 (Python bindings), Phase 3 (JS server adapter + Vite)
 - [docs/javascript-frameworks.md](docs/javascript-frameworks.md) — JS server adapter strategy: Napi-RS bindings, http.Server core, framework wrappers (Vite, Express, etc.)

@@ -50,23 +50,8 @@ async def test_run_connection_must_raise_runtime_error_with_the_client_error_tex
     assert str(raised.value) == "auth rejected: no such service"
 
 
-async def test_run_connection_must_leave_the_caller_loop_free_while_connected():
-    loop = asyncio.get_running_loop()
-    # Filled on the server thread, once it has the client's auth message.
-    answered: list[bool] = []
-
-    def probe_then_reject(server: HoldingServer) -> None:
-        ran = threading.Event()
-        loop.call_soon_threadsafe(ran.set)
-        answered.append(ran.wait(PROMPT_S))
-        auth_error(server, "probed")
-
-    with HoldingServer(probe_then_reject) as server:
-        with pytest.raises(RuntimeError, match="auth rejected: probed"):
-            await asyncio.wait_for(run_connection(held(server.url)), CONNECT_S)
-    assert answered == [True], "the caller's loop ran nothing while the connection was up"
-
-
+# Also shows run_connection leaves the caller's loop free while connected: only that loop can
+# deliver the cancel, and a loop-blocking run_connection fails the dropped check below.
 async def test_cancelling_the_task_awaiting_run_connection_must_close_its_connection():
     with HoldingServer() as server:
         # The client waits for its auth reply without a timeout, so a run_connection that blocks

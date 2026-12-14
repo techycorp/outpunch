@@ -169,8 +169,8 @@ pub async fn run_connection(
                     Some(Ok(m)) => m,
                     _ => break,
                 };
-                // Any message counts, a pong included. Tested: crates/outpunch-axum/tests/
-                // integration/pings.rs::the_adapter_answers_a_quiet_clients_ping_with_a_pong
+                // Any message counts, a pong included. Tested, against the axum adapter:
+                // lib_tests.rs::heartbeat_continues_while_a_slow_request_is_in_flight
                 last_heard = tokio::time::Instant::now();
                 let text = match msg {
                     WsMessage::Text(t) => t,

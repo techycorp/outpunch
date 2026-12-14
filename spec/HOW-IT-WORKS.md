@@ -184,10 +184,10 @@ whose replacement step does not close the old connection.
 The models take some tokio behavior as given: `timeout` prefers an inner future that is already ready, a
 cancelled channel send delivers nothing, dropping a oneshot sender fails its receiver, aborting a task
 runs destructors, a `Notify` permit survives for a later waiter, a cancelled `Mutex::lock` does not block
-later lockers. Ordinary tests in `cargo test` check each on real tokio, most through the core's own code
-(see [README.md](README.md), "Claims the models assume", for which tests). Some of the Ruby
-C API facts `RubyGvl.tla` relies on are still assumptions (see [README.md](README.md), "Claims the
-models assume").
+later lockers. Where product behaviour depends on one, an ordinary test in `cargo test` checks it through
+the core's own code; the rest are taken from tokio's documentation, or assumed where no adapter reaches
+them. The Ruby C API facts `RubyGvl.tla` relies on are covered through the binding's specs, except one
+taken from Ruby's documentation. [README.md](README.md), "Claims the models assume", says which is which.
 
 ## What a pass means, and what it does not
 

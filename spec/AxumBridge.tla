@@ -115,8 +115,9 @@ CoreSend(r) ==
     /\ UNCHANGED <<wq, written, late, held, excused, peer, core, open, registered, drain, write, ws>>
 
 \* The request timer fires (also cancels a send still waiting for room: tokio's
-\* Sender::send is cancel safe, the message is not sent). PendingGuard cleans up.
-\* Tested: crates/outpunch/src/server_tests.rs::a_request_whose_send_timed_out_is_not_delivered_when_the_client_catches_up.
+\* Sender::send is cancel safe, the message is not sent:
+\* https://docs.rs/tokio/1.50.0/tokio/sync/mpsc/struct.Sender.html#method.send). PendingGuard cleans up.
+\* Were it delivered anyway, the write task's is_pending check would drop it (F5).
 Timeout(r) ==
     /\ req[r] \in {"sending", "waiting"}
     /\ req' = [req EXCEPT ![r] = "done"]

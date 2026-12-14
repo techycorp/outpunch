@@ -106,18 +106,14 @@ variable for macOS development.
 
 ## Claim Cleanup
 
-The in-process [claims](glossary.md#claim) became ordinary tests or were deleted
-([ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md)); what moved:
-[the claim audit, "Status (2026-12-13)"](research/2026-12-06-claim-audit.md#status-2026-12-13).
+No [claims](glossary.md#claim) are left ([ADR 0004](decisions/0004-no-claims-today.md)); what
+happened to each: [the claim audit, "Status (2026-12-13)"](research/2026-12-06-claim-audit.md#status-2026-12-13).
 Left:
 
-- **The network group.** The [network group](glossary.md#network-group)'s 13 claims (rustls against
-  badssl.com, Heroku, ruby-builder, rb-sys-dock) stay in `vendor-claims.toml`, checked by
-  `vending-machine check`, pending Q4 to Q6 in [open-questions.md](open-questions.md). Eight of them
-  are assumptions whose rewrites are in [the audit's "What happens next"](research/2026-12-06-claim-audit.md#what-happens-next)
-  (C01, C06 to C09, C36, C38, C39).
-- **Heroku heartbeat claims: is this worth testing at all?** To investigate before doing any
-  work; the user's lean (2026-12-13) is that it probably isn't.
+- **Heroku heartbeat facts: is this worth testing at all?** C36 and C37 now live in
+  [spec/FINDINGS.md](../spec/FINDINGS.md) as [assumptions](glossary.md#assumption), under F8,
+  and their test (`claim_heroku`) was deleted. The user's lean (2026-12-13) is that testing them
+  probably isn't worth it.
   - The heartbeat (the F8 fix: the client gives up after 75 s idle, the server evicts after 90 s)
     is our own code and is already tested locally. Testing it with outpunch deployed on Heroku
     would mostly re-test what we already know works.
@@ -126,31 +122,16 @@ Left:
   - How would we prove it works on Heroku specifically, without re-testing what we already
     know? Only the router is Heroku-specific. Its facts: (1) it forwards ping frames to the
     dyno, rather than answering or dropping them; (2) it passes the dyno's pong back; (3)
-    possibly missing from the claims today: Heroku's 55 s WebSocket idle timeout, and whether
+    missing from the assumptions today: Heroku's 55 s WebSocket idle timeout, and whether
     ping frames count as activity, given our 30 s ping interval.
-  - Today: (2) is C36, whose test `claim_heroku` has no target, because
-    `OUTPUNCH_HEROKU_WS_URL` is unset and the only app it ran against is gone; even a pass can't
-    tell whether the router or the dyno answered. (1) is C37, resting on one production
-    observation (2026-11-09: 6 min registered on pings alone, past the 90 s eviction). Both stay
-    assumptions.
-  - Options, cheapest first: (a) leave them as assumptions (the user's lean); (b) source claims
-    from Heroku's own docs, if they cover ping frames and the idle timeout; (c) only if (b) is
-    silent and it matters, a throwaway probe app on Heroku that we control. The dyno logs pings
-    and answers with a distinguishable payload or not at all, and the client sends only pings
-    for more than 55 s. That isolates the router, and costs a Heroku app.
-  - Whatever is decided: with `OUTPUNCH_HEROKU_WS_URL` unset, `just real-rust` prints
-    `real: claim_heroku NOT RUN` and exits 0, because the legacy test itself passes when the
-    URL is unset. The claims rules say a real-tier test that can't run fails, and a skip is
-    never a pass. Fix that, or delete the test if (a) wins.
-
-## Probe Spec for Thread#kill
-
-`bindings/ruby/spec/integration/ruby_c_api_spec.rb` verifies how `Thread#wakeup` and `Thread#raise`
-interact with `rb_thread_call_without_gvl2`, but not `Thread#kill`. `spec/RubyGvl.tla` assumes kill behaves like raise
-(the unblocking function is called and `rb_thread_check_ints` stops the call). The binding's own specs
-already exercise kill (`server_spec.rb`: "can kill a thread blocked in next_outgoing", "closes the
-connection when the thread running it is killed"), so a change in Ruby would still be caught, but as a
-binding failure rather than a named Ruby fact. Add a probe case beside the `Thread#raise` one.
+  - Today: (2) is C36, resting on one run of the deleted test (2026-11-09), which couldn't tell
+    whether the router or the dyno answered. (1) is C37, resting on one production observation
+    (2026-11-09: 6 min registered on pings alone, past the 90 s eviction).
+  - If it's ever needed, cheapest first: (a) a doc comment citing Heroku's own docs, if they
+    cover ping frames and the idle timeout; (b) only if (a) is silent and it matters, a
+    throwaway probe app on Heroku that we control. The dyno logs pings and answers with a
+    distinguishable payload or not at all, and the client sends only pings for more than 55 s.
+    That isolates the router, and costs a Heroku app.
 
 ## Model the Ruby Client's GVL Release
 

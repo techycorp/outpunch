@@ -328,21 +328,47 @@ group onto nmax ([docs/future.md](../future.md#claim-cleanup)).
 **Later the same day:** per [ADR 0003](../decisions/0003-in-process-libraries-get-ordinary-tests.md),
 [#22](https://github.com/techycorp/outpunch/pull/22) turned the in-process claims into ordinary tests that run in CI, or deleted them where an
 existing CI test covers the fact or nothing relies on it, and removed nmax from every package. The
-ordinary tests, each seen red against a mutant (in the commit messages):
-- Rust: C12 and C13 as `server_tests.rs`'s
-  `a_response_that_arrived_before_the_request_is_polled_wins_over_a_fired_timer` and
-  `a_request_whose_send_timed_out_is_not_delivered_when_the_client_catches_up`; C20's stored permit
-  and C21 in `crates/outpunch/tests/integration/tokio_sync.rs`; C34 and C35 in
-  `crates/outpunch-axum/tests/integration/pings.rs`.
-- TypeScript: C29 in `bindings/node/tests/integration/ws-send-callback.test.ts`; C30's pong as
-  `server.test.ts`'s "server must answer a client's ping with a pong".
-- Ruby: C23 and C25 in `bindings/ruby/spec/integration/ruby_c_api_spec.rb`; C27 and C28 as
-  `logging_spec.rb`'s fork spec, run for both `Kernel#fork` and `Process.fork`; C33 as
+ordinary tests, each seen red against a mutant (in the commit messages); those marked † were
+deleted in the last pass (below):
+- Rust: C12† and C13† as two `server_tests.rs` tests; C20's stored permit† and C21† in a
+  `crates/outpunch/tests/integration/` file; C34† and C35† in an `outpunch-axum` integration file.
+- TypeScript: C29† in a `bindings/node/tests/integration/` file; C30's pong as `server.test.ts`'s
+  "server must answer a client's ping with a pong".
+- Ruby: C23† and C25† in a `bindings/ruby/spec/integration/` spec with a C probe; C27 and C28 as
+  `logging_spec.rb`'s fork spec, run for both `Kernel#fork` and `Process.fork`†; C33 as
   `connection_spec.rb`'s "a client ping" spec.
-- Python: `test_cancelling_the_task_awaiting_run_connection_must_close_its_connection`,
-  `test_run_connection_must_leave_the_caller_loop_free_while_connected` and
-  `test_run_must_let_other_python_threads_run_while_it_blocks`.
+- Python: `test_cancelling_the_task_awaiting_run_connection_must_close_its_connection`, an off-loop
+  test† and `test_run_must_let_other_python_threads_run_while_it_blocks`.
 
 The library facts that were source claims are one-line comments citing the docs at the code that
 relies on them. The network group stays as above, pending Q4 to Q6 in
 [docs/open-questions.md](../open-questions.md).
+
+**Last pass:** the user's rule (2026-12-13, relayed by nmax-director) keeps only what proves real
+value to real product code, as an ordinary test that runs in CI, with no claims; it resolves Q4 to
+Q6. The network group's TLS, ruby-builder and rb-sys-dock entries and their tests are deleted:
+C01 is covered by `crates/outpunch-client/tests/integration/tls.rs`'s
+`rustls_rejects_a_certificate_outside_the_trust_store` (an accept-all verifier in `src/tls.rs`
+lets the connection complete and fails it); C06 is now `tls.rs`'s
+`client_agrees_on_tls_1_2_with_a_server_that_speaks_nothing_newer`, against a local
+TLS-1.2-only server (red with the client limited to TLS 1.3); C07 and C08 are a comment at
+`src/tls.rs` citing rustls's docs; C09's evidence is `connect-check.rb` in CI's gem smoke tests;
+C03, C04 and C05, rustls's and the platform verifier's own behaviour, are gone; C38 to C40's
+evidence is CI's builds, named in `extconf.rb`. Heroku's C36 and C37 moved to
+[spec/FINDINGS.md](../../spec/FINDINGS.md) as assumptions, under F8, and their test was deleted;
+`vendor-claims.toml`, `vending-machine check` and the real tier are gone
+([ADR 0004](../decisions/0004-no-claims-today.md)).
+
+The same rule re-audited the 14 tests #22 kept (above), each verdict backed by a product mutant (in
+the commit messages):
+- Kept: the Python cancel test; `test_run_gil.py`; the Rack C33 example, trimmed to the pong; the
+  Node pong test.
+- Deleted, no product value: C12, C13 and C21. C21 is now an assumption in
+  [spec/FINDINGS.md](../../spec/FINDINGS.md) (F2) and the TLA+ models.
+- Deleted, replaced by a doc comment: C20 (`gvl.rs` cites tokio 1.51.0's `notify_one` docs).
+- Deleted, covered: C34 by `pinging_client_stays_registered`; C35 by
+  `heartbeat_continues_while_a_slow_request_is_in_flight`; the Python off-loop test by the cancel
+  test; the Ruby C API spec and its probe (C25 by `interrupt_spec.rb`'s F2 spec and the server
+  spec's `Timeout` test; C23's skip by `interrupt_spec.rb`; C23's "returns rather than raises" is
+  now a `ruby/thread.h` citation in `gvl.rs`); the `Process.fork` example, a duplicate; the Node
+  send-callback test, by the F7 test.
