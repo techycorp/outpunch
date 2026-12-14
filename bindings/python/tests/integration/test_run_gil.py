@@ -1,6 +1,6 @@
 """run() releases the GIL while it blocks: our own binding's Python::detach around block_on.
 
-The test runs a child Python (tests/support/blocking_child.py, mode `run`) whose main thread
+The test runs a child Python (tests/support/blocking_child.py) whose main thread
 blocks in outpunch.run() against a local WebSocket server that holds the connection unanswered
 (a stand-in for our own server), then pokes the child's helper thread, which can answer only
 once it holds the GIL. POSIX only, like the child; the file stays out of collection on Windows
@@ -19,7 +19,7 @@ PROMPT_S = 5.0
 
 
 def test_run_must_let_other_python_threads_run_while_it_blocks():
-    with HoldingServer() as server, Child("run", server.url) as child:
+    with HoldingServer() as server, Child(server.url) as child:
         if not server.wait_handled(ENTER_S):
             raise RuntimeError(
                 f"run() never connected; server error: {server.error!r}; "
