@@ -128,10 +128,11 @@ Left:
     dyno, rather than answering or dropping them; (2) it passes the dyno's pong back; (3)
     possibly missing from the claims today: Heroku's 55 s WebSocket idle timeout, and whether
     ping frames count as activity, given our 30 s ping interval.
-  - Today: `claim_heroku` (C36) has no target, because `OUTPUNCH_HEROKU_WS_URL` is unset and
-    the only app it ran against is gone. Even a pass can't tell whether the router or the dyno
-    answered. (2) rests on one production observation (C37, 2026-11-09: 6 min registered on
-    pings alone, past the 90 s eviction). Both stay assumptions.
+  - Today: (2) is C36, whose test `claim_heroku` has no target, because
+    `OUTPUNCH_HEROKU_WS_URL` is unset and the only app it ran against is gone; even a pass can't
+    tell whether the router or the dyno answered. (1) is C37, resting on one production
+    observation (2026-11-09: 6 min registered on pings alone, past the 90 s eviction). Both stay
+    assumptions.
   - Options, cheapest first: (a) leave them as assumptions (the user's lean); (b) source claims
     from Heroku's own docs, if they cover ping frames and the idle timeout; (c) only if (b) is
     silent and it matters, a throwaway probe app on Heroku that we control. The dyno logs pings
