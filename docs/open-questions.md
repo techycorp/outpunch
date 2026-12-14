@@ -2,9 +2,9 @@
 
 ## The network group's claims (all resolved)
 
-What becomes of the [network group](glossary.md#network-group), which
-[ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md) leaves in the
-[legacy manifest](glossary.md#legacy-manifest). Raised by nmax-director (its Q131 to Q133) after the
+What becomes of the network group, the claims that needed the internet to test, which
+[ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md) left in the legacy manifest,
+`vendor-claims.toml`. Raised by nmax-director (its Q131 to Q133) after the
 [2026-12-13 claims reassessment](research/2026-12-13-claims-reassessment.md). C numbers are the
 [2026-12-06 claim audit](research/2026-12-06-claim-audit.md)'s.
 

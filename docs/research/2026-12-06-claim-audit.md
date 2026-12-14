@@ -357,5 +357,7 @@ lets the connection complete and fails it); C06 is now `tls.rs`'s
 TLS-1.2-only server (red with the client limited to TLS 1.3); C07 and C08 are a comment at
 `src/tls.rs` citing rustls's docs; C09's evidence is `connect-check.rb` in CI's gem smoke tests;
 C03, C04 and C05, rustls's and the platform verifier's own behaviour, are gone; C38 to C40's
-evidence is CI's builds, named in `extconf.rb`. Only Heroku's C36 and C37 are left in
-`vendor-claims.toml`.
+evidence is CI's builds, named in `extconf.rb`. Heroku's C36 and C37 moved to
+[spec/FINDINGS.md](../../spec/FINDINGS.md) as assumptions, under F8, and their test was deleted;
+`vendor-claims.toml`, `vending-machine check` and the real tier are gone
+([ADR 0004](../decisions/0004-no-claims-today.md)).

@@ -6,7 +6,7 @@ Short: a belief about an outside system that nothing checks.
 
 A fact our code relies on that no test or quoted source backs, written down so it stays visible and counted.
 
-An `unverified` or `observed` entry in the [legacy manifest](#legacy-manifest).
+An entry under "Assumptions" in [spec/FINDINGS.md](../spec/FINDINGS.md); today Heroku's router facts, C36 and C37, under F8.
 
 ### Caller
 
@@ -28,7 +28,7 @@ Short: one fact about an outside system our code relies on.
 
 A sentence about a library, platform or service that outpunch depends on, tied to the evidence that backs it: a test, a quoted source, or none (an [assumption](#assumption)).
 
-Only facts about a system our tests replace with a [stand-in](#stand-in), or that our code reaches across a process or network boundary ([ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md)); today just the [network group](#network-group), listed in the [legacy manifest](#legacy-manifest). In-process libraries get ordinary tests instead.
+For remote or third-party systems the product relies on that our tests can't run and that are worth testing ([ADR 0004](decisions/0004-no-claims-today.md)); outpunch has none today. In-process libraries get ordinary tests instead ([ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md)).
 
 ### Core
 
@@ -48,43 +48,19 @@ Short: what an adapter hands the core.
 
 What the adapter passes to the core: service, method, path, query, headers, body. No `request_id` — the core generates that. This is the boundary type between the adapter and the core.
 
-### Legacy Manifest
-
-Short: `vendor-claims.toml`, the old list of claims.
-
-The file that lists outpunch's remaining claims, checked by an older tool, vending-machine.
-
-`vendor-claims.toml`, checked by `vending-machine check` through `just vendor-claims` (part of `just check`, local only), which checks that each named test exists, not that it can fail. It holds only the [network group](#network-group).
-
-### Network Group
-
-Short: the claims that need the internet to test.
-
-The two claims about Heroku's router, still kept in the legacy manifest.
-
-The [legacy manifest](#legacy-manifest)'s claims, C36 and C37 of the [2026-12-06 claim audit](research/2026-12-06-claim-audit.md); the TLS, ruby-builder and rb-sys-dock claims it also held were deleted on 2026-12-13 ([open-questions.md](open-questions.md), Q4 to Q6).
-
 ### nmax
 
 Short: a claims library and checker, no longer used here.
 
 nullius-maximus, a tool that keeps each claim checked and shows that its test fails when the claim is wrong; outpunch used it for a while and no package depends on it now.
 
-Its own terms are in [its glossary](https://github.com/techycorp/nullius-maximus/blob/master/docs/glossary.md). [ADR 0002](decisions/0002-claims-on-nmax-and-the-test-layout.md) moved the claims that need no network onto it; [ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md) turned those into ordinary tests.
+Its own terms are in [its glossary](https://github.com/techycorp/nullius-maximus/blob/master/docs/glossary.md). [ADR 0002](decisions/0002-claims-on-nmax-and-the-test-layout.md) moved the claims that need no network onto it; [ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md) turned those into ordinary tests; [ADR 0004](decisions/0004-no-claims-today.md) left no claims.
 
 ### Pending Request Map
 
 Short: requests waiting for their response.
 
 The core's central coordination structure. Maps `request_id` to a waiting HTTP handler. When an HTTP request enters the tunnel, the core parks a handler in the map and sends the request over the WebSocket. When a response arrives, the core matches the `request_id` to the waiting handler and delivers the response. Handles timeouts, cleanup, and concurrent access. This is the primary reason the core exists as a shared Rust component.
-
-### Real Tier
-
-Short: claim tests run against the real outside system.
-
-The checks that run each claim against the real service over the internet, on demand on a developer's machine, never in CI.
-
-`just real` (or `just real-rust`): outpunch-client's ignored Heroku test, the [network group](#network-group)'s.
 
 ### Server Framework Adapter
 
@@ -106,7 +82,7 @@ Short: something that takes an outside system's place in a test.
 
 A fake, stub or canned answer used instead of the real system, so tests run fast and offline.
 
-Our tests standing in for a system is what makes a fact about it a [claim](#claim) ([ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md)); the [legacy manifest](#legacy-manifest) requires any Rust fake under `crates/*/tests/**/fakes/` to be listed, and none exists today.
+A stand-in for a remote system our tests can't run encodes [claims](#claim) about it ([ADR 0004](decisions/0004-no-claims-today.md)); outpunch's tests stand in for no such system today.
 
 ### Standalone Mode
 
