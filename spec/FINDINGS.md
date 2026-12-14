@@ -15,9 +15,10 @@ Each fix was checked the same way: the model's expected failure became a pass, a
 `spec/mutations.txt` that undoes the fix is caught, and the reproduction fails without the fix and passes
 with it. Library behavior each fix relies on is tested by an ordinary test that runs in CI
 ([ADR 0003](../docs/decisions/0003-in-process-libraries-get-ordinary-tests.md)), except F8's Heroku router
-facts, C36 and C37, which are assumptions (under F8 below). The facts the 2026-12-07 claim triage had also
-made assumptions are tested as follows: F2's C21 in `crates/outpunch/tests/integration/tokio_sync.rs` and C25
-in `bindings/ruby/spec/integration/ruby_c_api_spec.rb`; F3's C14 by `server_tests.rs`'s
+facts, C36 and C37, which are assumptions (under F8 below), and F2's C21 (tokio's `Mutex` after a cancelled
+`lock()`), assumed because no adapter reaches it (F2 below). The facts the triage had also
+made assumptions are tested as follows: F2's C25 through the binding, by
+`bindings/ruby/spec/integration/interrupt_spec.rb`'s F2 spec; F3's C14 by `server_tests.rs`'s
 `disconnect_mid_request_fails_fast_with_502`; F7's C10 by the Rack specs over a real socket on real Puma
 (`adapters/ruby/rack/spec/integration/integration_spec.rb` and `connection_spec.rb`). They were on nmax
 briefly ([the claim audit's status](../docs/research/2026-12-06-claim-audit.md#status-2026-12-13)).
@@ -121,9 +122,10 @@ connection (`adapters/ruby/rack/lib/outpunch/rack/connection.rb`). A hazard for 
 gem.
 
 Fix: the lock is acquired inside the `select!`, next to `cancel.notified()`, so an interrupt also stops a
-thread still waiting for it. Dropping a waiting `lock()` neither takes the lock nor blocks later lockers
-(tested in `crates/outpunch/tests/integration/tokio_sync.rs`, both while the lock is still held and in the
-release/cancel race `LockCancel` includes, where the release has already handed the lock to the waiter). Model: `LockCancel`
+thread still waiting for it. That dropping a waiting `lock()` neither takes the lock nor blocks later
+lockers, both while the lock is still held and in the release/cancel race `LockCancel` includes, where the
+release has already handed the lock to the waiter, is assumed of tokio's `Mutex`; like F2 itself, only two
+threads in `next_outgoing` on one connection reach it. Model: `LockCancel`
 in `RubyGvl.tla`; `RubyGvlRecv.cfg` passes.
 
 ## F3: a dropped `run()` future skips cleanup

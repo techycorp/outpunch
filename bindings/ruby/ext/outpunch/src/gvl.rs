@@ -24,6 +24,8 @@ fn trampoline<F: FnOnce() -> R, R>(
     call::<F, R>
 }
 
+/// Ruby may call this before `func` waits on the `Notify`; notify_one then stores a permit for
+/// the next wait: https://docs.rs/tokio/1.51.0/tokio/sync/struct.Notify.html#method.notify_one
 unsafe extern "C" fn unblock(data: *mut c_void) {
     let cancel = unsafe { &*(data as *const Notify) };
     cancel.notify_one();
@@ -33,9 +35,11 @@ unsafe extern "C" fn unblock(data: *mut c_void) {
 /// interrupts the thread (Thread#raise, Thread#kill, Timeout, Thread#wakeup, signals); it
 /// returns `None` when it stopped early because of that.
 ///
-/// `rb_thread_call_without_gvl2` does not call `func` at all while an interrupt is pending,
-/// and the VM timer makes one pending whenever threads compete for the GVL. So when `func` did
-/// not run, the interrupt is handled and `func` is called again.
+/// `rb_thread_call_without_gvl2` does not call `func` at all while an interrupt is pending, and
+/// returns rather than raises ("Checks for pending interrupts and if any, just returns":
+/// https://github.com/ruby/ruby/blob/v3_3_5/include/ruby/thread.h), and the VM timer makes one
+/// pending whenever threads compete for the GVL. So when `func` did not run, the interrupt is
+/// handled and `func` is called again.
 ///
 /// Returns `Err` when Ruby has an exception to raise, `Ok(None)` when `func` was cancelled by an
 /// interrupt that raised nothing (the caller decides whether to try again), `Ok(Some)` otherwise.

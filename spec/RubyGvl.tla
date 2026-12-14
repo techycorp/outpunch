@@ -50,28 +50,24 @@
 (*     https://docs.rs/magnus/0.8.2/magnus/struct.Ruby.html                *)
 (*     Not modeled: Thread.handle_interrupt masks (exceptions deferred).   *)
 (*                                                                         *)
-(*     Tested on the running Ruby, through a C probe, in                   *)
-(*     bindings/ruby/spec/integration/ruby_c_api_spec.rb: a pending        *)
-(*     interrupt skips the function and the call returns (A1); Thread#raise*)
-(*     calls the ubf, the call returns, rb_thread_check_ints raises (A2,   *)
-(*     A3). Thread#wakeup raising nothing (A3, Wakeup) is covered through  *)
-(*     the binding by spec/integration/gvl_spec.rb ("keeps the connection  *)
-(*     through interrupts that raise nothing") and interrupt_spec.rb.      *)
+(*     Covered through the binding (bindings/ruby/spec/integration): a     *)
+(*     pending interrupt skips the function (A1) by interrupt_spec.rb's    *)
+(*     "when threads compete for the GVL" specs; Thread#raise calls the    *)
+(*     ubf and rb_thread_check_ints raises (A2, A3) by interrupt_spec.rb's *)
+(*     F2 spec and server_spec.rb's Timeout spec; Thread#wakeup raising    *)
+(*     nothing (A3, Wakeup) by gvl_spec.rb ("keeps the connection through  *)
+(*     interrupts that raise nothing") and interrupt_spec.rb. That the     *)
+(*     call returns rather than raises with an exception pending (A1) is   *)
+(*     from ruby/thread.h, cited at gvl.rs's without_gvl.                  *)
 (*     The quotes above are of 3.4.8; CI runs the specs on 3.1 to 3.3.     *)
 (*                                                                         *)
 (* A4. tokio (https://docs.rs/tokio/latest/tokio/...):                     *)
 (*     Notify stores the ubf's wakeup if func is not waiting yet:          *)
 (*       "notify_one() sets the permit, waking a pending task if there is one." *)
-(*       (sync/struct.Notify.html)                                         *)
-(*       Tested: crates/outpunch/tests/integration/tokio_sync.rs::         *)
-(*       notify_one_from_another_thread_before_anyone_waits_wakes_the_     *)
-(*       next_waiter.                                                      *)
+(*       (sync/struct.Notify.html; cited at gvl.rs's unblock)              *)
 (*     A cancelled send sends nothing: "and another branch completes       *)
 (*       first, then it is guaranteed that the message was not sent."      *)
 (*       (sync/mpsc/struct.Sender.html)                                    *)
-(*       Tested through the core's dispatch: crates/outpunch/src/          *)
-(*       server_tests.rs::a_request_whose_send_timed_out_is_not_           *)
-(*       delivered_when_the_client_catches_up.                             *)
 (*     A cancelled recv receives nothing: "and another branch completes    *)
 (*       first, it is guaranteed that no messages were received on this    *)
 (*       channel." (sync/mpsc/struct.UnboundedReceiver.html)               *)
@@ -212,10 +208,9 @@ Lock(t) ==
                    cancelled, ints, ready, task, pending, msgs, produced>>
 
 \* The select! completes on cancel.notified() while still waiting for the lock:
-\* the lock() future is dropped without acquiring the lock.
-\* Tested: crates/outpunch/tests/integration/tokio_sync.rs::a_lock_waiter_dropped_while_the_lock_is_held_does_not_block_later_lockers,
-\* and ::a_lock_waiter_dropped_after_the_release_handed_it_the_lock_does_not_block_later_lockers
-\* (the release has already handed the lock to the waiter).
+\* the lock() future is dropped without acquiring the lock, and later lockers are not
+\* blocked, also when the release has already handed it the lock (assumed of tokio's Mutex;
+\* reachable only with two threads in next_outgoing on one connection, which no adapter does: F2).
 LockCancel(t) ==
     /\ pc[t] = "lock"
     /\ permit[t]

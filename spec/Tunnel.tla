@@ -329,9 +329,10 @@ Receive(r) ==
     /\ UNCHANGED <<services, pending, conn, oneshot, delivered, authed, lastReg>>
 
 \* The request timer fires during send or wait (R15, R16). tokio's Timeout polls
-\* the inner future first, so a resolved oneshot always wins over the timer.
-\* Tested: crates/outpunch/src/server_tests.rs::a_response_that_arrived_before_the_request_is_polled_wins_over_a_fired_timer,
-\* ::a_request_whose_send_timed_out_is_not_delivered_when_the_client_catches_up.
+\* the inner future first, so a resolved oneshot always wins over the timer
+\* (https://docs.rs/tokio/1.50.0/src/tokio/time/timeout.rs.html: "First, try polling the future"),
+\* and a send the timer cuts off sends nothing (Sender::send's cancel safety,
+\* https://docs.rs/tokio/1.50.0/tokio/sync/mpsc/struct.Sender.html#method.send).
 Timeout(r) ==
     /\ caller[r].st \in {"sending", "waiting"}
     /\ ~(caller[r].st = "waiting" /\ oneshot[r].st /= "empty")
