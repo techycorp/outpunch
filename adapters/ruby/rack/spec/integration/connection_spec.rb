@@ -66,8 +66,9 @@ RSpec.describe Outpunch::Rack::Connection do
     end
   end
 
-  # R30 in spec/REQUIREMENTS.md: a client's ping is a sign of life, and websocket-driver, built as
-  # #run builds it, answers it with a pong.
+  # R31 in spec/REQUIREMENTS.md: the client's idle check counts the pong that websocket-driver, built
+  # as #run builds it, writes through #write. That a ping is also a sign of life (R30) is the
+  # "keeps a client that only sends pings" spec below.
   describe "a client ping" do
     limit = 5
 
@@ -76,13 +77,12 @@ RSpec.describe Outpunch::Rack::Connection do
       Class.new do
         def initialize
           @closed_r, @closed_w = IO.pipe
-          @beats_r, @beats_w = IO.pipe
         end
 
         def id = 1
         def service = "svc"
         def push_message(_data) = nil
-        def heartbeat = @beats_w.write(".")
+        def heartbeat = nil
         def run = @closed_r.wait_readable
 
         def next_outgoing
@@ -95,8 +95,6 @@ RSpec.describe Outpunch::Rack::Connection do
         rescue IOError
           nil
         end
-
-        def heartbeat_within?(seconds) = !@beats_r.wait_readable(seconds).nil?
       end
     end
 
@@ -130,7 +128,7 @@ RSpec.describe Outpunch::Rack::Connection do
       response
     end
 
-    it "counts as a heartbeat and is answered with a pong carrying its payload" do
+    it "is answered with a pong carrying its payload" do
       native = native_class.new
       app_io, client = UNIXSocket.pair
       env = websocket_upgrade_env(socket: app_io).merge(
@@ -142,7 +140,6 @@ RSpec.describe Outpunch::Rack::Connection do
       client.write([0x89, 0x81, 1, 2, 3, 4, "p".ord ^ 1].pack("C*"))
 
       expect(read_within(client, 3, limit).bytes).to eq([0x8A, 0x01, "p".ord])
-      expect(native.heartbeat_within?(limit)).to be(true)
     ensure
       native&.close
       runner&.join(limit)

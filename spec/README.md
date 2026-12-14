@@ -169,29 +169,32 @@ When a change touches modeled behavior, in the same commit:
 
 ## Claims the models assume
 
-The models encode facts about third-party behavior. The tokio ones are checked on real tokio by ordinary
-tests in `cargo test`. Through the core, in `crates/outpunch/src/server_tests.rs`: a response that has
-already arrived beats a request timer that has fired, a send cut off by the timer delivers nothing, a
-dropped oneshot sender fails a receiver already parked in its await, aborting a request task or the `run()`
-task runs its destructors, and a panicking drain task closes its connection. For the Ruby binding, in
-`crates/outpunch/tests/integration/tokio_sync.rs`: a `Notify` wakeup sent from another thread before anyone
-waits is kept for the next waiter, and a cancelled `Mutex::lock` does not block later lockers, also when the
-release has already handed it the lock. Each model names the tests in a comment.
+The models encode facts about third-party behavior. Where real product behaviour depends on a tokio
+fact, an ordinary test in `cargo test` checks it through the core, in `crates/outpunch/src/server_tests.rs`:
+a dropped oneshot sender fails a receiver already parked in its await, aborting a request task or the
+`run()` task runs its destructors, and a panicking drain task closes its connection. Two are taken from
+tokio's documentation, with no test: a response that has already arrived beats a request timer that has
+fired (only the instant of a timeout changes if it doesn't), and a send cut off by the timer delivers
+nothing (each adapter's `is_pending` check drops such a request anyway, tested by the F5 tests). For the
+Ruby binding: a `Notify` wakeup sent from another thread before anyone waits is kept for the next waiter
+(tokio's documentation, cited at `gvl.rs`'s `unblock`), and a cancelled `Mutex::lock` does not block later
+lockers, also when the release has already handed it the lock (assumed; only two threads calling
+`next_outgoing` on one connection reach it, which no adapter does, F2). Each model names its tests or
+sources in a comment.
 
 The adapter fixes rely on two more: `ws.send`'s callback fires only once the socket's write of the frame
-completes (`bindings/node/tests/integration/ws-send-callback.test.ts`; over a real socket to a peer that
-stops reading, the F7 test in `bindings/node/tests/integration/server.test.ts`), and Ruby's `write_nonblock` reports a full socket (covered by the F7 spec in
+completes (covered over a real socket to a peer that stops reading by the F7 test in
+`bindings/node/tests/integration/server.test.ts`), and Ruby's `write_nonblock` reports a full socket (covered by the F7 spec in
 `adapters/ruby/rack/spec/integration/connection_spec.rb`, on real Puma over TCP). `write_within`
 rechecks its own deadline after each `wait_writable`, so the fix doesn't depend on what `wait_writable`
 returns at its timeout.
 
-The Ruby C API semantics in `RubyGvl.tla`'s header (A1-A3) are tested in
-`bindings/ruby/spec/integration/ruby_c_api_spec.rb`, on the running Ruby through a small C probe that
-calls the C API directly (`bindings/ruby/spec/support/gvl_probe.c`): a pending interrupt, from `Thread#wakeup` or a
-`Thread#raise` exception, makes `rb_thread_call_without_gvl2` skip its function and return rather than raise;
-after `Thread#raise` the unblocking function is called, the call returns normally and `rb_thread_check_ints`
-raises the exception. That an interrupt from `Thread#wakeup` raises nothing is covered through the binding by
-`bindings/ruby/spec/integration/gvl_spec.rb` and `interrupt_spec.rb`.
-
-Not covered by `ruby_c_api_spec.rb`: `Thread#kill` (assumed to behave like `Thread#raise`).
+The Ruby C API semantics in `RubyGvl.tla`'s header (A1-A3) are covered through the binding, in
+`bindings/ruby/spec/integration/`: a pending interrupt makes `rb_thread_call_without_gvl2` skip its function
+(`interrupt_spec.rb`, "when threads compete for the GVL"); after `Thread#raise` the unblocking function is
+called and `rb_thread_check_ints` raises the exception (`interrupt_spec.rb`'s F2 spec, `server_spec.rb`'s
+Timeout spec); an interrupt from `Thread#wakeup` raises nothing (`gvl_spec.rb`, `interrupt_spec.rb`).
+That the call returns rather than raises when an exception is pending at entry is taken from Ruby's
+`include/ruby/thread.h`, cited at `gvl.rs`'s `without_gvl`: no test through the binding can tell a raise
+there from a return followed by `rb_thread_check_ints`.
 

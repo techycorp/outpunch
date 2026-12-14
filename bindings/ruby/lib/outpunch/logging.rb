@@ -19,8 +19,8 @@ module Outpunch
   @log_lock = Mutex.new
 
   # Relies on Kernel#fork and Process.fork calling Process._fork, 0 in the child
-  # (https://docs.ruby-lang.org/en/3.3/Process.html#method-c-_fork), as the fork specs in
-  # spec/integration/logging_spec.rb check.
+  # (https://docs.ruby-lang.org/en/3.3/Process.html#method-c-_fork); the fork spec in
+  # spec/integration/logging_spec.rb checks Kernel#fork, which Puma's cluster mode uses.
   module ForkHook
     def _fork
       pid = super
