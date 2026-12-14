@@ -37,6 +37,25 @@ Closing the window fully needs an installer that runs before `main` (e.g. the `c
 dev dependency, not added). No deterministic test can force the pause, so this is recorded as
 unverified rather than tested.
 
+## F7 Write Timeout Under Puma's Own TLS
+
+`adapters/ruby/rack/lib/outpunch/rack/connection.rb`
+
+The Rack adapter's write timeout ([F7](../spec/FINDINGS.md#f7-a-client-that-stays-connected-but-stops-reading-makes-server-memory-grow-without-limit))
+writes to the hijacked socket with `write_nonblock` and waits with `wait_writable` until a deadline
+(`write_within`, lines 90-100). When Puma terminates TLS itself (an `ssl://` bind), the hijacked IO
+is a `Puma::MiniSSL::Socket`: `MiniSSL::Server#accept` wraps each accepted socket in one (Puma
+8.0.2, `lib/puma/minissl.rb:424-429`) and `full_hijack` hands over the client's IO
+(`lib/puma/client.rb:142-145`). Its `write_nonblock` just calls `write`
+(`lib/puma/minissl.rb:159-161`), which writes to the TCP socket with a blocking `@socket.write`
+(`minissl.rb:120-141`). So against a client that stopped reading, the write blocks, never returns
+`:wait_writable`, and the timeout silently doesn't apply.
+
+It matters only when TLS terminates at Puma, not at a proxy or router in front (Heroku's router
+terminates TLS, so the dyno sees plain TCP). The Ruby extension's outgoing-queue check still closes
+such a connection (see Limitations in `docs/logging.md`). No test runs the adapter behind Puma's own
+TLS.
+
 ## Concurrent Copies of the Axum Slow-Reader Tests
 
 `crates/outpunch-axum/src/lib_tests.rs`
