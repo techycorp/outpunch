@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "io/wait"
 require "spec_helper"
 require_relative "../support/gvl_probe"
 
