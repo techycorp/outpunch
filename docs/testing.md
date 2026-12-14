@@ -102,42 +102,41 @@ Each package has one test directory, `tests/` (Ruby `spec/`), split the same way
   `src/*_tests.rs` (AGENTS.md, "Test files are separate from source files").
 - `integration/`: composed parts over real loopback sockets and HTTP.
 - `system/`: the built package end to end, where a package has one (today only `bindings/node`).
-- `claims/`: the package's [claims](glossary.md#claim) about outside systems.
+- `claims/`: the [network group](glossary.md#network-group)'s tests, in the two packages that have
+  them.
 
 Cargo finds only `tests/*.rs`, so each Rust crate pulls its directories in through one entry file
-each, `tests/integration.rs` and `tests/claims.rs`. `crates/outpunch-client` also has
-`tests/integration_env.rs`, a separate test binary for the integration test that sets process
-environment variables.
+each, `tests/integration.rs` (and `crates/outpunch-client`'s `tests/claims.rs`).
+`crates/outpunch-client` also has `tests/integration_env.rs`, a separate test binary for the
+integration test that sets process environment variables.
 
 | Package | Unit | Integration | System | Claims |
 |---|---|---|---|---|
-| `crates/outpunch` | `src/*_tests.rs` | | | `tests/claims/` |
-| `crates/outpunch-axum` | `src/*_tests.rs` | `tests/integration/` | | `tests/claims/` |
-| `crates/outpunch-client` | `src/*_tests.rs` | `tests/integration/` | | `tests/claims/` ([network group](glossary.md#network-group)) |
-| `bindings/python` | `src/lib_tests.rs`, `tests/unit/` | `tests/integration/` | | `tests/claims/` |
-| `bindings/node` | `src/lib_tests.rs` | `tests/integration/` | `tests/system/` | `tests/claims/` |
-| `bindings/ruby` | `ext/outpunch/src/*_tests.rs`, `spec/unit/` | `spec/integration/` | | `spec/claims/` |
-| `adapters/ruby/rack` | `spec/unit/` | `spec/integration/` | | `spec/claims/` |
+| `crates/outpunch` | `src/*_tests.rs` | `tests/integration/` | | |
+| `crates/outpunch-axum` | `src/*_tests.rs` | `tests/integration/` | | |
+| `crates/outpunch-client` | `src/*_tests.rs` | `tests/integration/` | | `tests/claims/` (rustls against badssl.com, Heroku) |
+| `bindings/python` | `src/lib_tests.rs`, `tests/unit/` | `tests/integration/` | | |
+| `bindings/node` | `src/lib_tests.rs` | `tests/integration/` | `tests/system/` | |
+| `bindings/ruby` | `ext/outpunch/src/*_tests.rs`, `spec/unit/` | `spec/integration/` | | `spec/claims/` (ruby-builder) |
+| `adapters/ruby/rack` | `spec/unit/` | `spec/integration/` | | |
 | `adapters/ruby/rails` | `spec/unit/` | `spec/integration/` | | |
 
-## Claims and the Two Tiers
+## Claims and the Real Tier
 
-A fact the code relies on about an outside system (tokio, axum, ws, Puma, Ruby's C API, CPython,
-PyO3) is a [claim](glossary.md#claim), declared in code with [nmax](glossary.md#nmax) 0.6.0 in the
-package's `claims/` directory. The [network group](glossary.md#network-group) is still listed in the
-[legacy manifest](glossary.md#legacy-manifest), `vendor-claims.toml`, until it moves to nmax.
+A fact about an outside system is a [claim](glossary.md#claim) only when our tests replace that
+system with a [stand-in](glossary.md#stand-in), or our code reaches it across a process or network
+boundary ([ADR 0003](decisions/0003-in-process-libraries-get-ordinary-tests.md)). In-process
+libraries (tokio, axum, ws, PyO3, CPython, the Ruby VM and C API, Puma) get ordinary tests in the
+package's suite, which run on the real library in CI.
 
-- **[Fast tier](glossary.md#fast-tier):** each claim's runs against its
-  [stand-ins](glossary.md#stand-in) are part of the package's ordinary suite, locally and in CI.
-  nmax is a Unix-only dev dependency, so claim files are left out on Windows (and, in Node, below
-  Node 24).
-- **[Real tier](glossary.md#real-tier):** `just real`, or `just real-rust`, `just real-python`,
-  `just real-ts`, `just real-ruby`, runs each claim against the real subject. Local and on demand,
-  never in CI or `just check`. The network group needs internet access, and its Heroku claim needs
-  `OUTPUNCH_HEROKU_WS_URL`.
-- **[Ratchet](glossary.md#ratchet):** `just ratchet`, part of `just check`, holds each package's
-  [assumption](glossary.md#assumption) count to its `nmax-assumptions` file. Local only, like
-  `vending-machine check`.
+The only claims left are the network group's 13, listed in the
+[legacy manifest](glossary.md#legacy-manifest), `vendor-claims.toml`, and checked by
+`vending-machine check` (part of `just check`, local only), pending Q4 to Q6 in
+[open-questions.md](open-questions.md).
+
+- **[Real tier](glossary.md#real-tier):** `just real`, or `just real-rust` and `just real-ruby`,
+  runs the network group's tests against the real subject. Local and on demand, never in CI or
+  `just check`. It needs internet access, and the Heroku claim needs `OUTPUNCH_HEROKU_WS_URL`.
 
 ## How CI Picks Suites
 
