@@ -16,18 +16,18 @@ The server accepts multiple client connections for the same service name and rou
 
 This alternative only works when the instances share a private network. It does not fit the target deployment: the server on Heroku with clients for the same service in different regions, reachable only over the public internet, so there is no private side to put a load balancer on. Multiple clients per service is therefore a real requirement for that deployment. Design notes: [spec/notes/multi-client.md](../spec/notes/multi-client.md).
 
-**Current behavior**: one client per service, newest wins. When a second client authenticates for a service, it replaces the first, and the server closes the replaced connection and fails its in-flight requests with 502. This favors fast reconnects: a client whose old socket died without the server noticing can take over immediately. Two live clients misconfigured with the same service will repeatedly displace each other, which shows up as reconnect churn in their logs.
+**Current behavior**: one client per service, newest wins. When a second client authenticates for a service, it replaces the first, and the server closes the replaced connection and fails its in-flight requests with 502. This favors fast reconnects: a client whose old socket died without the server noticing can take over immediately. Two live clients misconfigured with the same service will repeatedly displace each other, which shows up as reconnect churn in their logs and as `service registered; older connection replaced` warnings in the server's ([logging.md](logging.md#server-outpunch-outpunch-axum)).
 
 **Open questions**:
 - If it accepts multiple, is simple round-robin enough, or does that create false expectations of load balancer behavior?
 
 ## Multiple Services Per Client
 
-A single client registers for and forwards to multiple services. Already in the protocol spec (`"services": ["my-service", "pdf-gen"]`) and the Python client implementation, but not in phase 1 scope.
+A single client registers for and forwards to multiple services. Sketched in the protocol spec (`"services": [...]`, [product.md](product.md#handshake)); every outpunch client today (the CLI, Python, Ruby) registers one service per connection.
 
 ## Language Bindings
 
-Client bindings use per-language FFI tools (not UniFFI — its Node.js support is experimental and Ruby support is deprecated). Python (PyO3), Node.js (Napi-RS) and Ruby (Magnus + rb-sys) client bindings have shipped.
+Bindings use per-language FFI tools (not UniFFI — its Node.js support is experimental and Ruby support is deprecated). The Python (PyO3) and Ruby (Magnus + rb-sys) client bindings have shipped, and the Node.js (Napi-RS) server binding with its http.Server adapter and Vite plugin.
 
 Server-side adapters for other languages are written natively in each language:
 
@@ -53,7 +53,7 @@ Enforce which services a given client token is allowed to register for. Currentl
 
 ## Hot-Reload Service Configuration
 
-The client detects changes to its service configuration file and subscribes/unsubscribes without restarting. Already implemented in the Python client.
+The client detects changes to its service configuration file and subscribes/unsubscribes without restarting. Needs a services config file and multiple services per client first; the clients today take one service from flags, environment variables or their binding's `ClientConfig`.
 
 ## Standalone Client Distribution
 
@@ -75,10 +75,6 @@ and have the client drop requests that arrive after it. Needs a protocol change 
 ## Client Concurrency Limit
 
 The client forwards every tunneled request to the local service at once, with no cap. Add an optional `max_concurrent` setting so a burst can't overload a small local service.
-
-## Warn on Connection Replacement
-
-When a newer client replaces an existing one for the same service, log a warning on the server. Two live clients misconfigured with the same service name otherwise only show up as reconnect churn in the client logs.
 
 ## Precompiled Ruby Gems for More Platforms
 

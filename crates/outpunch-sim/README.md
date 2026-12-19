@@ -22,8 +22,8 @@ Every line from every part is also written, interleaved, to `all.log` and printe
 it arrives:
 
 ```
-+   2535ms sim     | event: killing and restarting the client
-+   2548ms client  | connecting to ws://127.0.0.1:63196/ws...
++   2535ms sim     | 18:02:58.123456Z  INFO event: killing and restarting the client
++   2548ms client  | 18:02:58.136789Z  INFO outpunch_client: connecting server=ws://127.0.0.1:63196/ws service=sim
 ```
 
 The `+…ms` prefix is when the simulator captured the line (since it started); the rest is exactly

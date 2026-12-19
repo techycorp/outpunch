@@ -23,6 +23,7 @@ The core is a framework-agnostic Rust library — no web framework or WebSocket 
 | Rust | server adapter, client | `cargo add outpunch-axum` / `cargo add outpunch-client` |
 | Python | client | `pip install outpunch` |
 | Node.js | server (Vite, Node http) | `npm install outpunch` |
+| Ruby | client | `bundle add outpunch-ruby` |
 | Ruby | Rack / Rails server adapter | `bundle add outpunch-ruby-rack` / `bundle add outpunch-ruby-rails` |
 
 Every package shares one version. `outpunch-ruby` ships precompiled for `x86_64-linux` (Ruby 3.1 to
@@ -76,7 +77,8 @@ outpunch-client \
 
 ## Development
 
-Requires: Rust, Python 3.10+ (with uv), Node.js 18+ (with npm).
+Requires: Rust, Python 3.10+ (with uv), Node.js 22.12+ (with npm), and for the Ruby packages
+[mise](https://mise.jdx.dev) (it provides the Ruby pinned in `mise.toml`).
 
 ```sh
 just test-all     # run all test suites (Rust + Python + Node.js)
