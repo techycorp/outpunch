@@ -11,13 +11,18 @@ every group to true or false and each suite job succeeded, or was skipped with i
 Standard library only, like version.py and license.py.
 
 Groups and the CI jobs they gate (.github/workflows/ci.yml):
-    rust     rust-test, rust-lint
-    python   python-test
-    node     node-test
-    ruby     ruby-test, ruby-platform-gem, ruby-source-gem
-    license  license-shipped
-    release  release-guard
-    scripts  scripts-test
+    rust       rust-test, rust-lint
+    python     python-test
+    node       node-test
+    ruby       ruby-test, ruby-platform-gem, ruby-source-gem
+    license    license-shipped
+    release    release-guard
+    packaging  package-files
+    scripts    scripts-test
+
+Docs, spec/, agent instructions and the README of a package we don't publish run nothing. A
+LICENSE (the root or a package's copy) or a .md in a published package's directory runs only
+packaging, which checks in seconds what such a change can break (scripts/package_files.py).
 """
 
 import json
@@ -26,7 +31,9 @@ import sys
 from collections.abc import Iterable, Mapping
 from pathlib import Path, PurePosixPath
 
-GROUPS = ("rust", "python", "node", "ruby", "license", "release", "scripts")
+from license import PACKAGE_DIRS as PUBLISHED_PACKAGE_DIRS
+
+GROUPS = ("rust", "python", "node", "ruby", "license", "release", "packaging", "scripts")
 EVERYTHING = frozenset(GROUPS)
 NOTHING: frozenset[str] = frozenset()
 
@@ -36,27 +43,33 @@ NOTHING: frozenset[str] = frozenset()
 UNTESTED_DIRS = ("docs/", "spec/")
 AGENT_INSTRUCTIONS = ("AGENTS.md", "CLAUDE.md")
 
-PACKAGE_DIRS = ("crates/", "bindings/", "adapters/")
+# The directories of the packages we publish, as license.py finds them (crates/outpunch-sim, with
+# publish = false, is not one).
+PUBLISHED_DIRS = tuple(f"{d}/" for d in PUBLISHED_PACKAGE_DIRS)
 
 # Workspace members outside crates/: `cargo test` and clippy build them, and their lib_tests.rs
 # run under rust-test.
 RUST_BINDINGS = {"bindings/python/": "python", "bindings/node/": "node"}
 BINDINGS = {**RUST_BINDINGS, "bindings/ruby/": "ruby", "adapters/ruby/": "ruby"}
 
-# The packaging check: every package directory's files decide what that package ships.
+# A package directory's files decide what that package ships and how it is released:
+# license-shipped builds every package, release-guard checks versions and the release scripts.
 PACKAGED = frozenset({"license", "release"})
+
+# A LICENSE copy, or a README a published package ships: no suite reads them, and what they can
+# break, scripts/package_files.py checks without a build.
+PACKAGE_FILES = frozenset({"packaging"})
 
 
 def is_untested(path: str) -> bool:
     name = PurePosixPath(path).name
-    in_package = path.startswith(PACKAGE_DIRS)
-    return name in AGENT_INSTRUCTIONS or path.startswith(UNTESTED_DIRS) or (name.endswith(".md") and not in_package)
+    published = path.startswith(PUBLISHED_DIRS)
+    return name in AGENT_INSTRUCTIONS or path.startswith(UNTESTED_DIRS) or (name.endswith(".md") and not published)
 
 
-def is_packaging_only(path: str) -> bool:
-    # A package's LICENSE copy and README ship in the package but no suite reads them.
+def is_package_file(path: str) -> bool:
     name = PurePosixPath(path).name
-    return name == "LICENSE" or (name.endswith(".md") and path.startswith(PACKAGE_DIRS))
+    return name == "LICENSE" or (name.endswith(".md") and path.startswith(PUBLISHED_DIRS))
 
 
 def is_rust_source(path: str) -> bool:
@@ -75,8 +88,8 @@ def binding_groups(path: str) -> frozenset[str] | None:
 def groups_for_path(path: str) -> frozenset[str]:
     if is_untested(path):
         return NOTHING
-    if is_packaging_only(path):
-        return PACKAGED
+    if is_package_file(path):
+        return PACKAGE_FILES
     # crates/ is the core every binding builds on; everything unmapped is a shared input
     # (Cargo.toml, Cargo.lock, justfile, scripts/, .github/, mise.toml, toolchain pins) or unknown.
     found = binding_groups(path)
@@ -98,6 +111,7 @@ JOBS = {
     "rust-lint": "rust",
     "release-guard": "release",
     "license-shipped": "license",
+    "package-files": "packaging",
     "python-test": "python",
     "ruby-test": "ruby",
     "ruby-platform-gem": "ruby",
