@@ -8,24 +8,29 @@ The JavaScript server adapter wraps the Rust core (`outpunch` crate) via Napi-RS
 
 ```
 outpunch (npm package)
-├── Napi-RS bindings     →  OutpunchServer, handle_request, handle_connection
-├── http.Server adapter  →  /tunnel/* route handling, /ws upgrade, WS bridge
+├── Napi-RS bindings     →  OutpunchServer (handleRequest, createConnection, isPending), OutpunchConnection
+├── http.Server adapter  →  /tunnel/* route handling, /ws upgrade, WS bridge (createOutpunchMiddleware)
 ├── vite plugin          →  configureServer hook → core
-├── express middleware    →  app.use() → core
-├── fastify plugin       →  fastify.register() → core
-└── hono middleware       →  app.use() → core
+├── express middleware    →  app.use() → core            (planned)
+├── fastify plugin       →  fastify.register() → core   (planned)
+└── hono middleware       →  app.use() → core            (planned)
 ```
+
+Shipped: the bindings, the http.Server adapter and the Vite plugin. The Express, Fastify and Hono
+wrappers are planned ([future.md](future.md#language-bindings)).
 
 ### Layer 1: Napi-RS Bindings (Rust → JS)
 
 Wraps the Rust `outpunch` crate, exposing `OutpunchServer` and its methods to JavaScript.
 
-**HTTP requests** (`handle_request`): straightforward async call. JS passes plain types (service, method, path, query, headers, body), gets back a Promise that resolves with the response (status, headers, body). Maps directly to a Napi-RS async function.
+**HTTP requests** (`handleRequest`): straightforward async call. JS passes plain types (service, method, path, query, headers, body), gets back a Promise that resolves with the response (status, headers, body). Maps directly to a Napi-RS async function.
 
-**WebSocket connections**: the core exposes a `Connection` object with a simple push/callback interface. The Napi-RS binding wraps two methods:
+**WebSocket connections**: the core exposes a `Connection` object with a simple push/callback interface. The Napi-RS binding wraps it as `OutpunchConnection`:
 
-- `connection.push_message(text)` — JS calls this when a WS message arrives (Napi-RS method call)
-- `connection.on_message(callback)` — Rust calls this callback when it has an outgoing message (`ThreadsafeFunction`)
+- `connection.pushMessage(text)` — JS calls this when a WS message arrives (Napi-RS method call)
+- `connection.onMessage(callback)` — Rust calls this callback when it has an outgoing message (`ThreadsafeFunction`)
+- `connection.heartbeat()` — JS calls this on every WebSocket ping or pong, so a pinging client is not evicted
+- `connection.close()` — JS calls this when the socket closes
 - `connection.run()` — starts the connection lifecycle on the tokio runtime, returns a Promise that resolves when the connection ends
 
 The `Connection` owns the channels internally — the Napi-RS layer doesn't manage channel creation or lifecycle. This keeps the binding thin.
@@ -54,7 +59,7 @@ Each wrapper is ~10-20 lines that hooks into the framework's extension point and
 
 ## Why Napi-RS, Not Pure JS
 
-The Rust core is ~400 lines but contains real concurrency logic: pending request map with atomic operations, timeout handling, channel-based WebSocket coordination, constant-time auth. Reimplementing this in JS means a second implementation to maintain and test, with its own concurrency bugs.
+The Rust core is about 900 lines but contains real concurrency logic: pending request map with atomic operations, timeout handling, channel-based WebSocket coordination, constant-time auth. Reimplementing this in JS means a second implementation to maintain and test, with its own concurrency bugs.
 
 Napi-RS keeps one implementation. The cost is cross-platform CI builds (automated by `@napi-rs/cli`) and the `ThreadsafeFunction` bridge for WebSocket connections. Users see a normal npm package — no build tools, no Rust toolchain, no node-gyp.
 
@@ -88,10 +93,12 @@ bindings/node/
   js/
     server.ts             # http.Server adapter
     vite.ts               # Vite plugin
-    express.ts            # Express middleware
     index.ts              # Public API
   tests/
     integration/
       server.test.ts      # Node.js adapter tests
+      spike.test.ts       # Napi-RS bridge tests
       vite.test.ts        # Vite plugin tests
+    system/
+      host-crash.test.ts  # bad peer input must not crash a host process running the adapter
 ```

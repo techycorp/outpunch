@@ -55,24 +55,24 @@ The client-side component. Runs on the private machine. Responsibilities:
 
 - Connect outbound via WebSocket to the outpunch server
 - Authenticate with a shared secret
-- Subscribe to one or more named services
+- Subscribe to a named service (one per connection; several is planned, see [future.md](future.md#multiple-services-per-client))
 - Receive proxied HTTP requests, forward them to the configured local URL
 - Send responses back through the WebSocket
-- Reconnect automatically on disconnect
-- Support hot-reloading service configuration without restart
+- Reconnect automatically on disconnect, and when the server goes silent (see Heartbeat)
+- Hot-reloading service configuration without restart is planned ([future.md](future.md#hot-reload-service-configuration))
 
-**Deployment:** standalone binary. Configure via environment variables and a services config file.
+**Deployment:** the `outpunch-client` binary, configured with command-line flags or `OUTPUNCH_*` environment variables; or embedded in a Python or Ruby process through its binding.
 
 ## Multi-Service Routing
 
-A single WebSocket connection multiplexes multiple services. The service name is part of the URL path:
+The service name is part of the URL path, and the server routes each request to the client connection registered for that service. Today each connection registers one service, so serving several takes one client per service. The plan is for a single WebSocket connection to multiplex several services:
 
 ```
 POST /tunnel/my-service/api/report    → forwarded to my-service's local URL
 POST /tunnel/pdf-gen/convert          → forwarded to pdf-gen's local URL
 ```
 
-The client declares which services it handles via configuration:
+The client would declare which services it handles via configuration (planned; not implemented):
 
 ```yaml
 services:
@@ -174,9 +174,9 @@ Standalone mode (outpunch as its own process, host app reverse-proxies to it) is
 
 Language bindings use per-language FFI tools — each is a thin wrapper around the Rust core, not a reimplementation.
 
-- **Client bindings**: Python (PyO3), Node.js (Napi-RS), Ruby (Magnus) — shipped.
+- **Client bindings**: Python (PyO3), Ruby (Magnus) — shipped.
 - **Ruby server adapter**: `outpunch-ruby-rack` / `outpunch-ruby-rails` — shipped. Ruby handles socket I/O and WebSocket framing; auth, routing and request state run in the Rust core via the Magnus binding.
-- **Server adapters**: axum (Rust), Vite/http.Server (Node.js via Napi-RS) — shipped. Express, Fastify — planned.
+- **Server adapters**: axum (Rust), Vite/http.Server (Node.js via Napi-RS) — shipped. Express, Fastify, Hono — planned.
 
 ## Open Questions
 

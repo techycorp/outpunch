@@ -4,6 +4,9 @@ Stability and maturity are the primary goals. The test suite is structured in la
 
 ## Adapter Conformance Tests
 
+Planned, not built: today each adapter has its own suite (see Layout), which covers these behaviors
+separately.
+
 A single test suite that defines the product contract. Written once, runs against every server framework adapter. Each test is a **technical product requirement** documented in clear English.
 
 Examples:
@@ -30,10 +33,11 @@ Pure logic, no network. The core crate tested in isolation:
 - Protocol serialization/deserialization (round-trip every message type)
 - Pending request map lifecycle (register, complete, timeout, cleanup)
 - Auth validation (valid token, invalid token, empty token, missing secret, constant-time comparison)
-- Header filtering (hop-by-hop headers stripped, meaningful headers preserved)
 - Message dispatch (request routed to correct service, unknown service rejected)
 
-These are fast, deterministic, and thorough. They cover every branch in the core.
+These are fast, deterministic, and thorough. They cover every branch in the core. Header filtering
+(hop-by-hop headers stripped, meaningful headers preserved) lives in the adapters and is tested there
+(e.g. `extract_headers_strips_hop_by_hop` in `outpunch-axum`).
 
 ## Integration Tests
 
@@ -55,15 +59,16 @@ The happy path is easy. Failure modes are where production breaks:
 - Server receives a response for an already-timed-out request — silently ignored, no panic
 - Malformed WebSocket messages — invalid JSON, missing fields, wrong types
 - Auth with wrong token, empty token, no auth message at all
-- Client subscribes to a service then unsubscribes — requests to that service should 502
+- Client subscribes to a service then unsubscribes — requests to that service should 502 (needs an unsubscribe message, which the protocol doesn't have yet)
 - Two clients register for the same service — the newer one takes over and the older connection is closed (see [future.md](future.md))
 - A caller is cancelled while its request is pending — the pending entry is removed (F1 in [spec/FINDINGS.md](../spec/FINDINGS.md))
-- Server shuts down cleanly while requests are in-flight
-- WebSocket connection drops and reconnects under load
+- Server shuts down cleanly while requests are in-flight (no test yet)
+- WebSocket connection drops and reconnects under load (no test yet)
 
 ## Property and Fuzz Tests
 
-For a protocol library where stability matters:
+For a protocol library where stability matters. Planned, not built: `crates/outpunch/src/protocol_tests.rs`
+has example round-trip and malformed-input tests only.
 
 - Fuzz the JSON message parser with arbitrary bytes — should never panic
 - Property test: any valid `TunnelRequest` survives serialize → deserialize round-trip identically
@@ -103,13 +108,14 @@ Each package has one test directory, `tests/` (Ruby `spec/`), split the same way
 - `integration/`: composed parts over real loopback sockets and HTTP.
 - `system/`: the built package end to end, where a package has one (today only `bindings/node`).
 
-Cargo finds only `tests/*.rs`, so each Rust crate pulls its directories in through one entry file
-each, `tests/integration.rs`. `crates/outpunch-client` also has `tests/integration_env.rs`, a
-separate test binary for the integration test that sets process environment variables.
+Cargo finds only `tests/*.rs`, so each Rust crate with integration tests pulls its directory in
+through one entry file, `tests/integration.rs`. `crates/outpunch-client` also has
+`tests/integration_env.rs`, a separate test binary for the integration test that sets process
+environment variables.
 
 | Package | Unit | Integration | System |
 |---|---|---|---|
-| `crates/outpunch` | `src/*_tests.rs` | `tests/integration/` | |
+| `crates/outpunch` | `src/*_tests.rs` | | |
 | `crates/outpunch-axum` | `src/*_tests.rs` | `tests/integration/` | |
 | `crates/outpunch-client` | `src/*_tests.rs` | `tests/integration/` | |
 | `bindings/python` | `src/lib_tests.rs`, `tests/unit/` | `tests/integration/` | |
