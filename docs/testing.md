@@ -153,12 +153,13 @@ docstring lists the groups and their jobs.
   of a package we don't publish (`crates/outpunch-sim`).
 - A `LICENSE` (the root or a package's copy) or a `.md` in a published package's directory turns on
   only `package-files`: in seconds and with no build, `scripts/package_files.py` checks that every
-  package's `LICENSE` copy equals the root and that every readme a `Cargo.toml` or `pyproject.toml`
-  names exists as UTF-8 text. That is what such a change can break; `license-shipped` and
-  `release-guard`, which build every package and check the release path, still run for any change
-  to a package's other files, its manifest or include list among them.
-- A binding's or adapter's other files turn on its language and the packaging checks
-  (`license-shipped`, `release-guard`), plus Rust for the Python and Node bindings' Rust files.
+  package's `LICENSE` copy is a real file (not a symlink) equal to the root, and that every readme
+  a `Cargo.toml` or `pyproject.toml` names exists as UTF-8 text. That is what such a change can
+  break.
+- A binding's or adapter's other files, its manifest and include list among them, turn on its
+  language, `license-shipped` (builds or packs every package and checks each ships the root
+  `LICENSE`) and `release-guard` (versions agree, the release path suppresses no errors,
+  shellcheck, no OpenSSL), plus Rust for the Python and Node bindings' Rust files.
 - `crates/`, `Cargo.toml`, `Cargo.lock`, the justfile, `scripts/`, `.github/`, the mise and
   toolchain pins, and any path the mapping doesn't name turn on everything.
 

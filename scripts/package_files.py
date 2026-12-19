@@ -20,11 +20,18 @@ from license import PACKAGE_DIRS, ROOT, verdict
 MANIFESTS = {"Cargo.toml": "package", "pyproject.toml": "project"}
 
 
+def copy_verdict(copy: Path, expected: bytes) -> str:
+    # npm packs no LICENSE that is a symlink, so a link ships no LICENSE even if it reads the same.
+    if copy.is_symlink():
+        return "LICENSE is a symlink, not a copy"
+    return verdict(copy.read_bytes() if copy.is_file() else None, expected)
+
+
 def license_errors(root: Path, package_dirs: Iterable[str]) -> list[str]:
+    if not (root / "LICENSE").is_file():
+        return ["LICENSE: missing at the repo root"]
     expected = (root / "LICENSE").read_bytes()
-    copies = {d: root / d / "LICENSE" for d in package_dirs}
-    found = {d: copy.read_bytes() if copy.is_file() else None for d, copy in copies.items()}
-    verdicts = {d: verdict(content, expected) for d, content in found.items()}
+    verdicts = {d: copy_verdict(root / d / "LICENSE", expected) for d in package_dirs}
     return [f"{d}: {v}" for d, v in verdicts.items() if v != "LICENSE ok"]
 
 

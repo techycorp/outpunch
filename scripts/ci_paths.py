@@ -52,7 +52,8 @@ PUBLISHED_DIRS = tuple(f"{d}/" for d in PUBLISHED_PACKAGE_DIRS)
 RUST_BINDINGS = {"bindings/python/": "python", "bindings/node/": "node"}
 BINDINGS = {**RUST_BINDINGS, "bindings/ruby/": "ruby", "adapters/ruby/": "ruby"}
 
-# The packaging check: every package directory's files decide what that package ships.
+# A package directory's files decide what that package ships and how it is released:
+# license-shipped builds every package, release-guard checks versions and the release scripts.
 PACKAGED = frozenset({"license", "release"})
 
 # A LICENSE copy, or a README a published package ships: no suite reads them, and what they can

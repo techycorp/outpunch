@@ -1,7 +1,9 @@
 """Tests for package_files.py: python scripts/package_files_tests.py"""
 
+import io
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 from package_files import check, license_errors, readme_errors
@@ -38,6 +40,17 @@ class LicenseErrors(PackageFiles):
     def test_a_missing_copy_fails(self) -> None:
         dirs = [self.package("crates/a", {"Cargo.toml": b""})]
         self.assertEqual(license_errors(self.root, dirs), ["crates/a: MISSING LICENSE"])
+
+    def test_a_symlinked_copy_fails(self) -> None:
+        # npm packs no LICENSE that is a symlink, even to an identical file.
+        dirs = [self.package("bindings/b", {"package.json": b"{}"})]
+        (self.root / "bindings/b/LICENSE").symlink_to(self.root / "LICENSE")
+        self.assertEqual(license_errors(self.root, dirs), ["bindings/b: LICENSE is a symlink, not a copy"])
+
+    def test_a_missing_root_license_fails(self) -> None:
+        (self.root / "LICENSE").unlink()
+        dirs = [self.package("crates/a", {"LICENSE": ROOT_LICENSE})]
+        self.assertEqual(license_errors(self.root, dirs), ["LICENSE: missing at the repo root"])
 
 
 class ReadmeErrors(PackageFiles):
@@ -76,6 +89,14 @@ class Check(PackageFiles):
     def test_any_error_exits_1(self) -> None:
         dirs = [self.package("crates/a", {"LICENSE": ROOT_LICENSE, "Cargo.toml": b'[package]\nreadme = "R.md"\n'})]
         self.assertEqual(check(self.root, dirs), 1)
+
+    def test_a_missing_root_license_is_an_error_line(self) -> None:
+        (self.root / "LICENSE").unlink()
+        dirs = [self.package("crates/a", {"LICENSE": ROOT_LICENSE})]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = check(self.root, dirs)
+        self.assertEqual((code, out.getvalue().splitlines()[0]), (1, "::error::LICENSE: missing at the repo root"))
 
 
 if __name__ == "__main__":
