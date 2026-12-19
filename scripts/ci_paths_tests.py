@@ -45,17 +45,20 @@ class GroupsForPath(unittest.TestCase):
     def test_agent_instructions_run_nothing(self) -> None:
         self.assert_groups(["AGENTS.md", "CLAUDE.md", "bindings/python/AGENTS.md"], NOTHING)
 
-    def test_license_files_run_the_license_check(self) -> None:
+    def test_license_files_run_only_the_package_files_check(self) -> None:
         self.assert_groups(
             ["LICENSE", "bindings/python/LICENSE", "crates/outpunch/LICENSE", "adapters/ruby/rails/LICENSE"],
-            frozenset({"license", "release"}),
+            frozenset({"packaging"}),
         )
 
-    def test_package_readmes_run_the_license_check(self) -> None:
+    def test_published_package_readmes_run_only_the_package_files_check(self) -> None:
         self.assert_groups(
-            ["bindings/python/README.md", "bindings/node/npm/darwin-x64/README.md", "crates/outpunch-sim/README.md"],
-            frozenset({"license", "release"}),
+            ["bindings/python/README.md", "bindings/node/npm/darwin-x64/README.md", "crates/outpunch/README.md"],
+            frozenset({"packaging"}),
         )
+
+    def test_unpublished_package_readmes_run_nothing(self) -> None:
+        self.assert_groups(["crates/outpunch-sim/README.md"], NOTHING)
 
     def test_core_crates_run_everything(self) -> None:
         self.assert_groups(
@@ -142,6 +145,13 @@ class GroupsFor(unittest.TestCase):
     def test_a_doc_only_change_runs_nothing(self) -> None:
         self.assertEqual(groups_for(["docs/testing.md", "README.md", "AGENTS.md"]), NOTHING)
 
+    def test_pr_26_runs_nothing(self) -> None:
+        paths = ["README.md", "crates/outpunch-sim/README.md", "docs/glossary.md", "spec/README.md"]
+        self.assertEqual(groups_for(paths), NOTHING)
+
+    def test_a_package_readme_and_license_run_only_the_package_files_check(self) -> None:
+        self.assertEqual(groups_for(["bindings/python/README.md", "LICENSE", "docs/x.md"]), frozenset({"packaging"}))
+
     def test_an_unknown_change_set_runs_everything(self) -> None:
         self.assertEqual(groups_for([]), EVERYTHING)
         self.assertEqual(groups_for(["", "  "]), EVERYTHING)
@@ -151,7 +161,7 @@ class Render(unittest.TestCase):
     def test_one_line_per_group_in_github_output_format(self) -> None:
         self.assertEqual(
             render(frozenset({"python", "release"})),
-            "rust=false\npython=true\nnode=false\nruby=false\nlicense=false\nrelease=true\nscripts=false",
+            "rust=false\npython=true\nnode=false\nruby=false\nlicense=false\nrelease=true\npackaging=false\nscripts=false",
         )
 
     def test_every_group_is_rendered(self) -> None:
