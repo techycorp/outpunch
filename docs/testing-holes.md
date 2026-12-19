@@ -2,17 +2,16 @@
 
 Known gaps in automated test coverage and why they exist.
 
-## Adapter Bridge Loop (3 lines)
+## Adapter Bridge Loop: a Failed Socket Write
 
-`crates/outpunch-axum/src/lib.rs`
+`crates/outpunch-axum/src/lib.rs`, `handle_ws`'s write task
 
-These are defensive `break` statements in the WebSocket bridge loop that fire during connection teardown races. They're correct but hard to trigger deterministically in tests.
-
-- **Line 115** — `incoming_tx.send` fails. The core dropped its receiver (i.e., `handle_connection` returned) while the read bridge is still pulling messages from the WebSocket. Only happens during shutdown when the core finishes before the bridge loop does.
-
-- **Line 119** — `_ => {}` catch-all for WS frame types that aren't Text or Close (e.g., Ping, Pong). These are handled at the WebSocket protocol level by tungstenite before reaching application code, so this branch effectively never fires in practice.
-
-- **Line 128** — `ws_sink.send` fails. The client's TCP connection dropped mid-write. Requires the client to disconnect at exactly the moment the server is writing a message — a network-level race condition.
+When `ws_sink.send` returns an error, the write task logs `socket write failed` and closes the
+connection. That needs the client's TCP connection to drop at exactly the moment the server is
+writing a message, a network-level race no test triggers deterministically, and no test asserts
+this branch. (The read task's other branches are tested: Ping and Pong frames call `heartbeat`,
+`pinging_client_stays_registered`; the `_ => {}` catch-all ignores binary frames,
+`client_sending_binary_frame_is_ignored` in `tests/integration/router.rs`.)
 
 ## Client Binary (thin CLI wrapper)
 

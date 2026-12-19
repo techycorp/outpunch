@@ -1,15 +1,16 @@
 # Design Notes: Multiple Clients per Service
 
-Status: design notes, not decided, not built. Input for a second TLA+ spec after the current-behavior
-spec is checked.
+Status: design notes, not decided, not built. Modeled in `spec/MultiClient.tla` (results at the end).
 
 ## Why
 
 Target deployment: the outpunch server on Heroku, two or more clients for the same service in different
 regions, reachable only over the public internet. There is no shared private network, so the alternative
-in `docs/future.md:15` (one client per service behind a private-side load balancer) does not fit.
+in `docs/future.md`, "Multiple Clients Per Service" (one client per service behind a private-side load
+balancer) does not fit.
 
-Today these clients would displace each other every few seconds (newest wins, `docs/future.md:17`).
+Today these clients would displace each other every few seconds (newest wins; the same section's
+"Current behavior").
 
 ## Proposed shape
 
@@ -20,7 +21,7 @@ Today these clients would displace each other every few seconds (newest wins, `d
   today's fast-reconnect behavior for a client whose old socket died unnoticed. No user configuration.
 - **Dead-socket eviction.** An instance that dies and never returns leaves a socket that must be evicted
   (ping timeout or send failure). Until then requests may be routed to it; this is the new scope that
-  `docs/future.md:13` warns about (health checks, failure detection).
+  `docs/future.md`'s "Tradeoff" warns about (health checks, failure detection).
 
 ## Rule: the instance ID is a hint, never a correctness input
 
@@ -31,7 +32,7 @@ We cannot assume clients send it correctly. Every misuse may cost latency or 502
 | Correct | Reconnect replaces its own dead socket instantly | None |
 | Missing (older client) | Treated as a new instance; coexists; a dead socket lingers until evicted | Slow or failed requests until eviction |
 | New on every reconnect | Same as missing | Same |
-| Same ID on two live clients | They replace each other (today's flapping); server logs a warning (`docs/future.md:73`) | Churn and 502s |
+| Same ID on two live clients | They replace each other (today's flapping); server logs a warning (`service registered; older connection replaced`, `docs/logging.md`) | Churn and 502s |
 | Spoofed by a holder of the shared secret | Can displace another client | No new risk: the shared secret already allows registering for any service |
 
 The second spec models the instance ID adversarially (any client may send any ID or none, at any time)

@@ -125,6 +125,7 @@ in flight at each swap get 502. No request gets a wrong answer. Source: `docs/fu
 Real requirements that are not about behavior over time; covered by tests, fuzzing, or other tools:
 
 - Constant-time secret comparison (`docs/architecture.md:76`): a timing side channel.
-- JSON message shapes and parsing (`crates/outpunch/src/protocol.rs`): property tests and fuzzing.
+- JSON message shapes and parsing (`crates/outpunch/src/protocol.rs`): unit tests in `protocol_tests.rs`
+  (property tests and fuzzing are planned, `docs/testing.md`).
 - `max_body_size` limits.
 - The adapters (`crates/outpunch-axum`, `adapters/ruby`, `bindings/*`) and the client crate.
