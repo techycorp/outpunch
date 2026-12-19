@@ -20,9 +20,10 @@ test-client:
 check: test-scripts
 	cargo check
 
-# Tests of the repo's own scripts (the CI path mapping)
+# Tests of the repo's own scripts (the CI path mapping and the package files check)
 test-scripts:
 	python scripts/ci_paths_tests.py
+	python scripts/package_files_tests.py
 
 # Build or pack every published package and check it ships the root LICENSE
 license-check:
