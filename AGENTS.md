@@ -6,8 +6,8 @@ The project ships a standalone server binary, a standalone client binary, and th
 
 ## Commands
 
-- `just check`: `cargo check` and `just test-scripts` (the tests of `scripts/ci_paths.py`). CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
-- CI runs only the suites a change affects: `scripts/ci_paths.py` maps the changed paths to [suite groups](docs/glossary.md#suite-group) (its docstring lists them; docs, `spec/` and agent instructions run none; `crates/`, shared inputs and unmapped paths run all). [`ci-ok`](docs/glossary.md#ci-ok) sums up the run; it is not a required check (`master` has no branch protection). A new path that needs its own suite gets a rule there, with a test in `scripts/ci_paths_tests.py`.
+- `just check`: `cargo check` and `just test-scripts` (the tests of `scripts/ci_paths.py` and `scripts/package_files.py`). CI runs more: `cargo test`, `just lint` (fmt, clippy with warnings as errors) and each binding's suite.
+- CI runs only the suites a change affects: `scripts/ci_paths.py` maps the changed paths to [suite groups](docs/glossary.md#suite-group) (its docstring lists them; docs, `spec/` and agent instructions run none; a `LICENSE` or a published package's README runs only the seconds-long `package-files`; `crates/`, shared inputs and unmapped paths run all). [`ci-ok`](docs/glossary.md#ci-ok) sums up the run; it is not a required check (`master` has no branch protection). A new path that needs its own suite gets a rule there, with a test in `scripts/ci_paths_tests.py`.
 - `just test` (Rust); `just test-all` (Rust, Python, Node).
 - Ruby, using the Ruby pinned in `mise.toml`: `just test` in `bindings/ruby` (compiles the extension first), `adapters/ruby/rack` and `adapters/ruby/rails`.
 - Node: `just test` in `bindings/node` (builds the addon, then `npx vitest run`); a fresh checkout needs `npm ci` there first.
