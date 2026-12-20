@@ -93,6 +93,22 @@ service, replays a traffic file through the tunnel (with events: freeze, kill or
 restart the server), and keeps each part's log, interleaved and live in the terminal. For looking at
 behavior and logs, not a test suite: see [crates/outpunch-sim/README.md](../crates/outpunch-sim/README.md).
 
+## Tiers
+
+The local gate (`just check`) and per-change CI run the fast tier only; slow tiers run on request or weekly.
+
+| Tier | Contents | Where it runs |
+|---|---|---|
+| Fast | unit and integration tests of every package, lint, the CI path mapping tests, the release guard | `just check` (Rust and scripts); per-change CI on Linux (every binding) |
+| Slow: system | `bindings/node/tests/system` and the installed-package smoke test (`just slow-system-node`) | weekly workflow |
+| Slow: packaging | every package ships the root `LICENSE` (`just slow-license`); Ruby platform and source gems, with the Rack and Rails adapters booted (`just slow-ruby-gems`) | weekly workflow (the source gem also on macOS and Linux arm) |
+| Slow: models | TLA+ mutation and trace checks (`just slow-tla`) | weekly workflow |
+| Slow: models, all | every TLA+ model, about 5 hours on all cores (`just slow-tla-all`) | local only: past a runner's limits |
+| Slow: findings | `#[ignore]`d reproductions of open findings (`just slow-ignored`) | local only: fail until fixed |
+| Slow: platforms | the fast suites on Windows (weekly) and macOS (monthly, one Python, one Ruby, the Node suite, the Ruby source gem) | weekly workflow; only a runner of the platform can build and load its native extension, and macOS costs 10x the minutes of Linux |
+
+[`slow.yml`](../.github/workflows/slow.yml) runs on a weekly cron (Linux and Windows jobs), a monthly cron (the 1st, adding the macOS jobs) and `workflow_dispatch` (everything), never on push or pull request. Estimated Actions minutes (private repo, free plan, 2,000 a month, macOS counted 10x): per-change CI about 70 minutes for a run of every suite and about 30 on average, so 20 runs a month is about 600; the weekly run about 120 (53 Linux, 68 Windows-weighted), about 5 a month with the monthly one, so about 640; the monthly macOS jobs about 300 (source gem 80, Python 60, Ruby 80, Node 80). Total about 1,550 a month. These are estimates, not measurements: check the first runs' billed time and correct them here.
+
 ## Layout
 
 Each package has one test directory, `tests/` (Ruby `spec/`), split the same way

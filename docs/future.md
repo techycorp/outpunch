@@ -143,7 +143,7 @@ interleavings the specs can't reach.
 
 ## Formal Model Checks in CI
 
-`just tla-traces` (about 15 s) and a fast subset of `spec/models.txt` should run in CI, so a change to
+`just tla-traces` (about 15 s) and `just tla-mutants` run weekly (`.github/workflows/slow.yml`); a fast subset of `spec/models.txt` should join them, and traces should run per change, so a change to
 `crates/outpunch/src/server.rs` that the model does not allow fails the build. `just tla-all` takes
 about 5 hours on all cores (most of it `RunDropOther.cfg` and `DrainDeath.cfg`), so it needs splitting into a fast CI set and a slow nightly set.
 

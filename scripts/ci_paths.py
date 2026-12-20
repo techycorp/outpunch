@@ -10,12 +10,11 @@ list, or a range git can't diff, runs everything. `verdict` exits 1 unless the c
 every group to true or false and each suite job succeeded, or was skipped with its group off.
 Standard library only, like version.py and license.py.
 
-Groups and the CI jobs they gate (.github/workflows/ci.yml):
+Groups and the CI jobs they gate (.github/workflows/ci.yml; the slow tiers run in slow.yml):
     rust     rust-test, rust-lint
     python   python-test
     node     node-test
-    ruby     ruby-test, ruby-platform-gem, ruby-source-gem
-    license  license-shipped
+    ruby     ruby-test
     release  release-guard
     scripts  scripts-test
 """
@@ -26,13 +25,13 @@ import sys
 from collections.abc import Iterable, Mapping
 from pathlib import Path, PurePosixPath
 
-GROUPS = ("rust", "python", "node", "ruby", "license", "release", "scripts")
+GROUPS = ("rust", "python", "node", "ruby", "release", "scripts")
 EVERYTHING = frozenset(GROUPS)
 NOTHING: frozenset[str] = frozenset()
 
 # No CI suite reads these. AGENTS.md and CLAUDE.md are agent instructions, not docs, but nothing in
 # CI exercises them, so running suites for them would prove nothing. spec/ holds the TLA+ models,
-# which run locally only (just tla-all).
+# which run in the weekly slow workflow and locally (just slow-tla).
 UNTESTED_DIRS = ("docs/", "spec/")
 AGENT_INSTRUCTIONS = ("AGENTS.md", "CLAUDE.md")
 
@@ -44,7 +43,7 @@ RUST_BINDINGS = {"bindings/python/": "python", "bindings/node/": "node"}
 BINDINGS = {**RUST_BINDINGS, "bindings/ruby/": "ruby", "adapters/ruby/": "ruby"}
 
 # The packaging check: every package directory's files decide what that package ships.
-PACKAGED = frozenset({"license", "release"})
+PACKAGED = frozenset({"release"})
 
 
 def is_untested(path: str) -> bool:
@@ -97,11 +96,8 @@ JOBS = {
     "rust-test": "rust",
     "rust-lint": "rust",
     "release-guard": "release",
-    "license-shipped": "license",
     "python-test": "python",
     "ruby-test": "ruby",
-    "ruby-platform-gem": "ruby",
-    "ruby-source-gem": "ruby",
     "node-test": "node",
 }
 

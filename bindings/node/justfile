@@ -8,8 +8,13 @@ build:
 build-debug:
 	npx --no napi build --platform
 
+# Fast tier: unit and integration
 test: build-debug
-	npx vitest run
+	npx vitest run tests/integration
+
+# Slow tier: the built package end to end
+test-system: build-debug
+	npx vitest run tests/system
 
 test-verbose: build-debug
 	npx vitest run --reporter=verbose
