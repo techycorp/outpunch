@@ -495,37 +495,21 @@ async fn client_sending_binary_frame_is_ignored() {
     });
 
     let base_url = start_server(server).await;
-    let ws_url = base_url.replace("http://", "ws://") + "/ws";
+    let (mut sink, stream) = connect_client(&base_url, "test-secret", "my-service").await;
 
-    let (ws, _) = connect_async(&ws_url).await.unwrap();
-    let (mut sink, mut stream) = ws.split();
-
-    // Auth via text
-    let auth = AuthMessage {
-        msg_type: "auth".to_string(),
-        token: "test-secret".to_string(),
-        service: "my-service".to_string(),
-    };
-    sink.send(WsMessage::text(serde_json::to_string(&auth).unwrap()))
-        .await
-        .unwrap();
-
-    // Wait for auth_ok
-    let resp = stream.next().await.unwrap().unwrap();
-    assert!(matches!(resp, WsMessage::Text(_)));
-
-    // Send a binary frame — should be ignored
     sink.send(WsMessage::Binary(vec![0xFF, 0xFE, 0xFD].into()))
         .await
         .unwrap();
 
-    // Verify connection survived: send a text message after the binary frame
-    sink.send(WsMessage::text(
-        r#"{"type": "response", "request_id": "nonexistent", "status": 200}"#.to_string(),
-    ))
-    .await
-    .unwrap();
+    // The server reads the client's frames in order: its answer to this request comes after
+    // the binary frame, so the request succeeds only if the connection survived that frame.
+    let client_handle = spawn_echo_client(sink, stream);
+    let resp = reqwest::get(format!("{base_url}/tunnel/my-service/api/test"))
+        .await
+        .unwrap();
 
-    // No panic, no crash — binary frame was ignored
-    sink.send(WsMessage::Close(None)).await.unwrap();
+    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.text().await.unwrap(), "echo: GET /api/test");
+
+    client_handle.abort();
 }
