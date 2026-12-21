@@ -54,7 +54,7 @@ reports the first event the model cannot take. Wrong models are rejected: a mode
 | `Witness.cfg` | each violated | Reachable: success, timeout, disconnect 502, NotConnected, replacement, cancellation, a dropped future with its entry still pending |
 | `Flapping.cfg` | `Settles` violated | Two eager clients for one service replace each other forever (known consequence, R9) |
 | `RunDrop.cfg`, `RunDropLive.cfg` | pass | F3 fix: a dropped `run()` still cleans up its pending entries and unregisters |
-| `RunDropOther.cfg` | pass | With `run()` drops and drain deaths, the other properties still hold |
+| `RunDropOther.cfg` | pass | With `run()` drops and drain deaths, every property `Tunnel.cfg` checks still holds, `NoTimeoutAfterDisconnect` and `NoPendingOnFinishedConn` included |
 | `DrainDeath.cfg` | pass | F4 fix: a dead drain task closes its connection, which then unregisters |
 | `Idle.cfg` | pass; `NeverIdleEvicted` reachable | F8 fix: a client gone silent on a half-open socket is evicted (`SilentUnregistered`), with the safety properties |
 

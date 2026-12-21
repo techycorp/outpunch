@@ -64,3 +64,12 @@ Several copies of the suite running at once on one macOS machine run out of loca
 (EADDRNOTAVAIL, os error 49) or kernel buffer memory (ENOBUFS, 55), and the uploads fail (34/60 runs
 with six concurrent copies; 0/20 with one copy under heavy CPU load, 2026-12-13). Run one copy at a
 time; this is a machine limit, not a defect.
+
+## RunDropOther.cfg's Added Invariants (unverified)
+
+`spec/RunDropOther.cfg`
+
+`NoTimeoutAfterDisconnect` and `NoPendingOnFinishedConn` were added to this config (2026-12-21) by
+reading only, from a hand trace of `RunDropped` and `Cleanup` in `spec/Tunnel.tla`; TLC has not run
+it since. Only `just tla-all` checks it (about 3 hours for this config alone), which no weekly job
+runs, so it stays unverified until someone runs that locally.
