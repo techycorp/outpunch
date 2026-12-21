@@ -60,7 +60,246 @@ fn forward_url_empty_path() {
     );
 }
 
+fn raw_request(raw_path: &str, raw_query: Option<&str>) -> TunnelRequest {
+    TunnelRequest {
+        raw_path: Some(raw_path.to_string()),
+        raw_query: raw_query.map(str::to_string),
+        // The decoded fallback differs, so a test can tell which one was used.
+        ..make_request(
+            "decoded/fallback",
+            HashMap::from([("decoded".to_string(), "1".to_string())]),
+        )
+    }
+}
+
+#[test]
+fn forward_url_appends_the_raw_path_and_query_unchanged() {
+    let req = raw_request("files/a%2Fb", Some("q=a%26b&x=1&x=2&flag"));
+    assert_eq!(
+        forward_url("http://localhost:8080/base/", &req),
+        "http://localhost:8080/base/files/a%2Fb?q=a%26b&x=1&x=2&flag"
+    );
+}
+
+#[test]
+fn forward_url_without_a_raw_query_has_no_question_mark() {
+    for raw_query in [None, Some("")] {
+        let req = raw_request("files/x", raw_query);
+        assert_eq!(
+            forward_url("http://localhost:8080", &req),
+            "http://localhost:8080/files/x",
+            "{raw_query:?}"
+        );
+    }
+}
+
+#[test]
+fn forward_url_with_an_empty_raw_path_is_the_forward_to_root() {
+    let req = raw_request("", Some("a=1"));
+    assert_eq!(
+        forward_url("http://localhost:8080/base", &req),
+        "http://localhost:8080/base/?a=1"
+    );
+}
+
+// --- climbs_above_prefix ---
+
+#[test]
+fn paths_that_climb_above_the_prefix_are_detected() {
+    for path in [
+        "..",
+        "../x",
+        "..%2Fx",
+        "..%2fx",
+        "%2e%2e/x",
+        "%2E%2E/x",
+        ".%2e/x",
+        "a/../../x",
+        "a/%2e%2e%2F%2e%2e%2Fx",
+        "..%5cx",
+        "..\\x",
+        "a//../../x",
+        "./../x",
+        "..;jsessionid=1/x",
+        ".\t./x",
+        "%2e%09%2e/x",
+    ] {
+        assert!(climbs_above_prefix(path), "{path:?} not detected");
+    }
+}
+
+#[test]
+fn paths_that_stay_inside_the_prefix_are_allowed() {
+    for path in [
+        "",
+        "api/test",
+        "files/a%2Fb",
+        "a/../b",
+        "a/..",
+        "./a",
+        "a/./b",
+        "..a/b",
+        "a../b",
+        "...",
+        "a/b/../../c",
+        "%2e%2ea/b",
+    ] {
+        assert!(!climbs_above_prefix(path), "{path:?} refused");
+    }
+}
+
 // --- forward_request ---
+
+/// A local service that answers 200 to every request and records each request target (the
+/// second word of the request line) exactly as it arrived.
+async fn start_target_recording_server() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>)
+{
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let targets = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let recorded = targets.clone();
+    tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let recorded = recorded.clone();
+            tokio::spawn(async move {
+                let mut head = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = stream.read(&mut buf).await.unwrap();
+                    assert!(n > 0, "the client closed before its request head ended");
+                    head.extend_from_slice(&buf[..n]);
+                }
+                let line = String::from_utf8_lossy(&head)
+                    .lines()
+                    .next()
+                    .unwrap()
+                    .to_string();
+                let target = line.split(' ').nth(1).unwrap().to_string();
+                recorded.lock().unwrap().push(target);
+                stream
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                    .await
+                    .unwrap();
+            });
+        }
+    });
+    (format!("http://127.0.0.1:{}", addr.port()), targets)
+}
+
+#[tokio::test]
+async fn forward_request_sends_the_raw_path_and_query_byte_for_byte() {
+    let (base_url, targets) = start_target_recording_server().await;
+    let config = ClientConfig {
+        forward_to: format!("{base_url}/base"),
+        ..ClientConfig::default()
+    };
+    let req = raw_request(
+        "files/a%2Fb/%7Euser/x+y%20z",
+        Some("q=a%26b&x=1&x=2&flag&e=%3D%23%25&a%5B%5D=1&a%5B%5D=2&p=a+b"),
+    );
+
+    let resp = forward_request(&http_client(), &config, &req).await;
+
+    assert_eq!(resp.status, 200);
+    assert_eq!(
+        *targets.lock().unwrap(),
+        [
+            "/base/files/a%2Fb/%7Euser/x+y%20z?q=a%26b&x=1&x=2&flag&e=%3D%23%25&a%5B%5D=1&a%5B%5D=2&p=a+b"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn forward_request_refuses_paths_that_climb_above_the_prefix() {
+    let (base_url, targets) = start_target_recording_server().await;
+    let config = ClientConfig {
+        forward_to: format!("{base_url}/base"),
+        ..ClientConfig::default()
+    };
+
+    for raw_path in ["../x", "..%2Fx", "%2e%2e/x", "a/../../x", "..%5cx"] {
+        let resp = forward_request(&http_client(), &config, &raw_request(raw_path, None)).await;
+
+        assert_eq!(resp.status, 400, "{raw_path}");
+        let body = resp.body.unwrap();
+        assert!(body.contains("path"), "{body}");
+        assert!(!body.contains("127.0.0.1"), "{body}");
+    }
+    assert_eq!(*targets.lock().unwrap(), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_refused_path_is_logged_without_the_path() {
+    let config = ClientConfig {
+        forward_to: "http://127.0.0.1:1/base".to_string(),
+        ..ClientConfig::default()
+    };
+    let req = raw_request("..%2Fsecret-name", None);
+    let (logs, _guard) = capture::start();
+
+    forward_request(&http_client(), &config, &req).await;
+
+    let event = logs.find("path climbs above the forward_to path; not forwarded");
+    assert_eq!(event.level, tracing::Level::WARN);
+    assert_eq!(event.field("status"), Some("400"));
+    assert_eq!(event.field("req"), Some(short_id(&req.request_id)));
+    assert!(
+        logs.events()
+            .iter()
+            .all(|e| e.fields.values().all(|v| !v.contains("secret-name"))),
+        "{:#?}",
+        logs.events()
+    );
+}
+
+#[tokio::test]
+async fn forward_request_refuses_a_decoded_path_that_climbs_from_an_old_server() {
+    let (base_url, targets) = start_target_recording_server().await;
+    let config = ClientConfig {
+        forward_to: format!("{base_url}/base"),
+        ..ClientConfig::default()
+    };
+    let req = make_request("a/../../x", HashMap::new());
+
+    let resp = forward_request(&http_client(), &config, &req).await;
+
+    assert_eq!(resp.status, 400);
+    assert_eq!(*targets.lock().unwrap(), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn forward_request_resolves_dot_segments_that_stay_inside_the_prefix() {
+    let (base_url, targets) = start_target_recording_server().await;
+    let config = ClientConfig {
+        forward_to: format!("{base_url}/base"),
+        ..ClientConfig::default()
+    };
+
+    let resp = forward_request(&http_client(), &config, &raw_request("a/../b", None)).await;
+
+    assert_eq!(resp.status, 200);
+    assert_eq!(*targets.lock().unwrap(), ["/base/b"]);
+}
+
+#[tokio::test]
+async fn forward_request_uses_the_decoded_path_and_query_from_an_old_server() {
+    let (base_url, targets) = start_target_recording_server().await;
+    let config = ClientConfig {
+        forward_to: base_url,
+        ..ClientConfig::default()
+    };
+    let req = make_request(
+        "api/test",
+        HashMap::from([("foo".to_string(), "bar".to_string())]),
+    );
+
+    let resp = forward_request(&http_client(), &config, &req).await;
+
+    assert_eq!(resp.status, 200);
+    assert_eq!(*targets.lock().unwrap(), ["/api/test?foo=bar"]);
+}
 
 async fn start_local_server(handler: Router) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

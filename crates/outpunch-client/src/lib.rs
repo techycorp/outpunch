@@ -324,8 +324,68 @@ fn http_client() -> reqwest::Client {
         .expect("reqwest client builds with default settings")
 }
 
+/// Whether `path`, appended to `forward_to`, would reach above its path prefix: more `..`
+/// segments than real segments before them. Decides as a local service might read the path:
+/// each segment percent-decoded once, `/` and `\` (encoded or not) both separators, tabs and
+/// line breaks removed, anything after `;` ignored, empty segments not counted.
+fn climbs_above_prefix(path: &str) -> bool {
+    let decoded = percent_decode(path);
+    let mut depth = 0usize;
+    for segment in decoded.split(|&b| b == b'/' || b == b'\\') {
+        let segment = segment.split(|&b| b == b';').next().unwrap_or_default();
+        let segment: Vec<u8> = segment
+            .iter()
+            .copied()
+            .filter(|b| !matches!(b, b'\t' | b'\n' | b'\r'))
+            .collect();
+        match segment.as_slice() {
+            b"" | b"." => {}
+            b".." => match depth.checked_sub(1) {
+                Some(up) => depth = up,
+                None => return true,
+            },
+            _ => depth += 1,
+        }
+    }
+    false
+}
+
+/// `s` with each `%XX` replaced by its byte; other bytes, and a `%` not followed by two hex
+/// digits, kept as they are.
+fn percent_decode(s: &str) -> Vec<u8> {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = bytes
+            .get(i + 1..i + 3)
+            .filter(|h| h.iter().all(u8::is_ascii_hexdigit))
+            .and_then(|h| std::str::from_utf8(h).ok())
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
+        match (bytes[i], hex) {
+            (b'%', Some(byte)) => {
+                out.push(byte);
+                i += 3;
+            }
+            (byte, _) => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+/// The local service's URL for `req`: `forward_to`, then the raw path and query string exactly
+/// as the caller sent them; from a server that predates them, the decoded path and query.
 pub fn forward_url(forward_to: &str, req: &TunnelRequest) -> String {
     let base = forward_to.trim_end_matches('/');
+    if let Some(raw_path) = &req.raw_path {
+        return match req.raw_query.as_deref() {
+            Some(query) if !query.is_empty() => format!("{base}/{raw_path}?{query}"),
+            _ => format!("{base}/{raw_path}"),
+        };
+    }
     if req.query.is_empty() {
         format!("{base}/{}", req.path)
     } else {
@@ -339,6 +399,18 @@ pub async fn forward_request(
     config: &ClientConfig,
     req: &TunnelRequest,
 ) -> TunnelResponse {
+    if climbs_above_prefix(req.raw_path.as_deref().unwrap_or(&req.path)) {
+        warn!(
+            req = %short_id(&req.request_id),
+            status = 400,
+            "path climbs above the forward_to path; not forwarded"
+        );
+        return protocol::error_response(
+            &req.request_id,
+            400,
+            "path climbs above the service root",
+        );
+    }
     let url = forward_url(&config.forward_to, req);
 
     let mut http_req = client.request(req.method.parse().unwrap_or(reqwest::Method::GET), &url);
