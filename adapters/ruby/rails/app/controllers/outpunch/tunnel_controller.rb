@@ -19,7 +19,7 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
       return render_error(502, "Service '#{service_name}' offline")
     end
 
-    # Reads one byte past the limit, so an oversized body is never held in full.
+    # Reads one byte past the limit from the input stream; Rails parameter parsing and the app server may still buffer more.
     limit = OutpunchRails.configuration.max_body_size
     body = request.body&.read(limit + 1) || ""
     return render_error(413, "Request body too large") if body.bytesize > limit
