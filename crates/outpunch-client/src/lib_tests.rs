@@ -94,6 +94,31 @@ async fn forward_request_get_returns_response() {
 }
 
 #[tokio::test]
+async fn forward_request_sends_decoded_base64_body_bytes() {
+    let app = Router::new().route(
+        "/upload",
+        axum::routing::post(|body: axum::body::Bytes| async move { body }),
+    );
+    let base_url = start_local_server(app).await;
+    let config = ClientConfig {
+        forward_to: base_url,
+        ..ClientConfig::default()
+    };
+    let req = TunnelRequest {
+        method: "POST".to_string(),
+        body: Some(BASE64.encode([0xff, 0xfe, 0x00])),
+        body_encoding: Some("base64".to_string()),
+        ..make_request("upload", HashMap::new())
+    };
+
+    let resp = forward_request(&reqwest::Client::new(), &config, &req).await;
+
+    assert_eq!(resp.status, 200);
+    let echoed = BASE64.decode(resp.body.as_ref().unwrap()).unwrap();
+    assert_eq!(echoed, [0xff, 0xfe, 0x00]);
+}
+
+#[tokio::test]
 async fn forward_request_preserves_request_id() {
     let app = Router::new().route("/test", get(|| async { "ok" }));
     let base_url = start_local_server(app).await;
@@ -590,6 +615,7 @@ fn make_request(path: &str, query: HashMap<String, String>) -> TunnelRequest {
         query,
         headers: HashMap::new(),
         body: None,
+        body_encoding: None,
     }
 }
 

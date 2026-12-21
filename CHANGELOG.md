@@ -39,6 +39,13 @@
 
 ### Fixed
 
+- **Binary request bodies reach the local service intact.** The axum adapter, the Ruby server and the
+  Node server turned a request body that is not UTF-8 (an image, a zip) into text, replacing invalid
+  bytes with U+FFFD, so uploads arrived corrupted and with the wrong length. Such a body now travels
+  base64-encoded, with `"body_encoding": "base64"` on the `request` message, and the tunnel client
+  decodes it before forwarding; UTF-8 bodies travel as text, as before. The adapters no longer forward
+  the caller's `Content-Length`; the client sets it from the body it sends. Binary uploads need both
+  the server and the client from this release: an older client forwards the base64 text as is.
 - **Ruby (Rack, Rails): the request's `Content-Type` reaches the local service.** Rack keeps it outside
   the `HTTP_` keys, so every POST or PUT arrived without one. `Content-Length` and
   `Transfer-Encoding` are no longer forwarded.
