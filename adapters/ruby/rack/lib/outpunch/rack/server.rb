@@ -9,15 +9,21 @@ module Outpunch
     # Ruby-facing wrapper around the native outpunch core server.
     class Server
       HOP_BY_HOP = %w[HOST CONNECTION UPGRADE TRANSFER-ENCODING].freeze
+      DEFAULT_MAX_BODY_SIZE = 10 * 1024 * 1024
 
       # client_idle_timeout: seconds a connected client may send nothing (not even a WebSocket
       # ping) before it is treated as gone; clients ping every 30 s by default.
-      def initialize(secret:, timeout: 25, client_idle_timeout: 90)
+      # max_body_size: the largest request body in bytes the HTTP side should forward; the Rails
+      # controller answers 413 past it.
+      def initialize(secret:, timeout: 25, client_idle_timeout: 90, max_body_size: DEFAULT_MAX_BODY_SIZE)
         raise ArgumentError, "outpunch secret must be set" if secret.nil? || secret.to_s.empty?
 
         @timeout = timeout.to_f
-        @native = Outpunch::Server.new(secret.to_s, @timeout, nil, client_idle_timeout.to_f)
+        @max_body_size = Integer(max_body_size)
+        @native = Outpunch::Server.new(secret.to_s, @timeout, @max_body_size, client_idle_timeout.to_f)
       end
+
+      attr_reader :max_body_size
 
       # A socket write that takes longer than the request timeout closes the connection.
       def create_connection

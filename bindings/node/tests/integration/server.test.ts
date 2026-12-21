@@ -1,5 +1,5 @@
 import { test, expect, afterEach } from 'vitest';
-import { createServer, type Server } from 'node:http';
+import { createServer, request as httpRequest, type IncomingMessage, type Server } from 'node:http';
 import { WebSocket } from 'ws';
 import { createOutpunchMiddleware } from '../../js/server.js';
 
@@ -458,6 +458,50 @@ test('handles large request body', async () => {
   });
   expect(resp.status).toBe(200);
   expect(await resp.text()).toBe('length: 100000');
+  ws.close();
+});
+
+test('body over maxBodySize must be answered 413 and never forwarded', async () => {
+  const port = await startServer({ secret: 's', timeoutMs: 5000, maxBodySize: 100 });
+  const ws = await connectAndAuth(port, 's', 'svc');
+  const forwarded: string[] = [];
+  ws.on('message', (data) => {
+    const msg = JSON.parse(data.toString());
+    if (msg.type === 'request') forwarded.push(msg.path);
+    ws.send(JSON.stringify({
+      type: 'response', request_id: msg.request_id, status: 200, headers: {}, body: 'ok',
+    }));
+  });
+
+  const over = await fetch(`http://127.0.0.1:${port}/tunnel/svc/over`, {
+    method: 'POST',
+    body: 'x'.repeat(101),
+  });
+  const atLimit = await fetch(`http://127.0.0.1:${port}/tunnel/svc/at-limit`, {
+    method: 'POST',
+    body: 'x'.repeat(100),
+  });
+
+  expect([over.status, await over.text(), atLimit.status, forwarded]).toStrictEqual(
+    [413, 'request body too large', 200, ['at-limit']],
+  );
+  ws.close();
+});
+
+test('upload past maxBodySize must get 413 before it ends, then the connection closes', async () => {
+  const port = await startServer({ secret: 's', timeoutMs: 5000, maxBodySize: 100 });
+  const ws = await connectAndAuth(port, 's', 'svc');
+
+  const req = httpRequest({ port, host: '127.0.0.1', method: 'POST', path: '/tunnel/svc/up' });
+  req.on('error', () => {});
+  const closed = new Promise((resolve) => req.on('close', resolve));
+  const response = new Promise<IncomingMessage>((resolve) => req.on('response', resolve));
+  req.write('x'.repeat(101)); // never ended: the server must not wait for the rest
+  const resp = await response;
+  resp.resume();
+
+  expect([resp.statusCode, resp.headers.connection]).toStrictEqual([413, 'close']);
+  await closed;
   ws.close();
 });
 
