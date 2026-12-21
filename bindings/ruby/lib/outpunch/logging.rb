@@ -8,7 +8,7 @@ module Outpunch
   # Severities, as Ruby's Logger numbers them (Logger itself is not required: from Ruby 3.5 it
   # is no longer a default gem).
   SEVERITIES = { debug: 0, info: 1, warn: 2, error: 3, fatal: 4, unknown: 5 }.freeze
-  LEVEL_NAMES = %w[DEBUG INFO WARN ERROR].freeze
+  LEVEL_NAMES = %w[DEBUG INFO WARN ERROR FATAL ANY].freeze
   # How long the drain thread waits for events before re-reading the logger's level.
   LOG_POLL_S = 1.0
 

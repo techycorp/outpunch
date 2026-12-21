@@ -129,6 +129,14 @@ RSpec.describe "Outpunch logging" do
       .to output(/ INFO outpunch_rack: after unset\n\z/).to_stderr
   end
 
+  it "prints fatal and unknown events to stderr when no logger is set" do
+    expect do
+      Outpunch.log(:fatal, "outpunch_rack", "fatal event")
+      Outpunch.log(:unknown, "outpunch_rack", "unknown event")
+    end.to output(/ FATAL outpunch_rack: fatal event\n.* ANY outpunch_rack: unknown event\n\z/)
+      .to_stderr
+  end
+
   it "writes Ruby-side events on the calling thread, keeping its log tags" do
     Outpunch.logger = logger
     writer = nil
