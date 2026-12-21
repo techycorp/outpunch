@@ -61,6 +61,8 @@ impl OutpunchServer {
             headers: request.headers.unwrap_or_default(),
             body: request.body,
             body_encoding: request.body_encoding,
+            raw_path: None,
+            raw_query: None,
         };
         let resp = self.inner.handle_request(incoming).await;
         Ok(TunnelResponse {

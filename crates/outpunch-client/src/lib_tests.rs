@@ -791,6 +791,8 @@ fn make_request(path: &str, query: HashMap<String, String>) -> TunnelRequest {
         headers: HashMap::new(),
         body: None,
         body_encoding: None,
+        raw_path: None,
+        raw_query: None,
     }
 }
 

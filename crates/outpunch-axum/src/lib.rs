@@ -93,6 +93,8 @@ async fn handle_tunnel(
         headers: extract_headers(&headers),
         body,
         body_encoding,
+        raw_path: None,
+        raw_query: None,
     };
 
     let resp = server.handle_request(incoming).await;
