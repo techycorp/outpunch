@@ -99,7 +99,8 @@ fn seconds(name: &str, value: f64) -> Result<Duration, String> {
 /// Run the tunnel client forever, reconnecting on failure.
 /// This is a blocking call that releases the GIL. Called on the main thread, it raises
 /// whatever a signal handler raises (KeyboardInterrupt on Ctrl-C), once the tunnel's
-/// connection is closed; in-flight forwarded requests are aborted.
+/// connection is closed; in-flight forwarded requests are aborted. Raises ValueError, before
+/// connecting, if a duration in `config` is NaN, infinite, negative or too large.
 #[pyfunction]
 fn run(py: Python<'_>, config: &ClientConfig) -> PyResult<()> {
     let rust_config = config.to_rust().map_err(PyValueError::new_err)?;
@@ -172,7 +173,8 @@ async fn until_signalled<E>(
     }
 }
 
-/// Run a single connection attempt. Returns a Python awaitable.
+/// Run a single connection attempt. Returns a Python awaitable; raises ValueError if a duration in
+/// `config` is NaN, infinite, negative or too large.
 #[pyfunction]
 fn run_connection<'py>(py: Python<'py>, config: &ClientConfig) -> PyResult<Bound<'py, PyAny>> {
     let rust_config = config.to_rust().map_err(PyValueError::new_err)?;
