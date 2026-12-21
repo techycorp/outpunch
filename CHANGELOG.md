@@ -44,6 +44,8 @@
   negative or too large made `run` and `run_connection` panic: Python got a `PanicException`, Ruby a
   `fatal`, after which every use of that `Outpunch::ClientConfig` failed too. They now raise
   `ValueError` (Python) or `ArgumentError` (Ruby) naming the setting, and the config stays usable.
+  Likewise, `Outpunch::Server.new` (and so the Rack and Rails adapters) raises `ArgumentError` for
+  such a `timeout` or `client_idle_timeout` instead of `fatal`.
 - **Every server adapter enforces the maximum body size, and answers 413 past it.** Node's
   `maxBodySize` option did nothing (the adapter buffered any body); it now stops reading, answers
   `413 request body too large` and closes the connection. Rails read any body in full; its controller now reads
