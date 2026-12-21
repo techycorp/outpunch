@@ -199,20 +199,23 @@ async fn auth_valid_token_registers_service() {
     let server = OutpunchServer::new(test_config());
     let connection = server.create_connection();
     let mut outgoing_rx = collect_messages(&connection);
+    let run = tokio::spawn({
+        let connection = connection.clone();
+        async move { connection.run().await }
+    });
 
     connection
         .push_message(auth_json("test-secret", "my-service"))
         .await;
 
-    // Close to end the connection loop after auth
-    connection.close();
-
-    connection.run().await;
-
-    // Should have received auth_ok
+    // auth_ok is sent once the service is registered.
     let raw = outgoing_rx.recv().await.unwrap();
     let msg = protocol::parse_message(&raw).unwrap();
     assert!(matches!(msg, Message::AuthOk(_)));
+    assert!(server.is_connected("my-service").await);
+
+    connection.close();
+    run.await.unwrap();
 }
 
 #[tokio::test]
@@ -241,16 +244,25 @@ async fn auth_invalid_token_rejects() {
 async fn connection_cleanup_removes_service() {
     let server = OutpunchServer::new(test_config());
     let connection = server.create_connection();
-    let _outgoing_rx = collect_messages(&connection);
+    let mut outgoing_rx = collect_messages(&connection);
+    let run = tokio::spawn({
+        let connection = connection.clone();
+        async move { connection.run().await }
+    });
 
     connection
         .push_message(auth_json("test-secret", "my-service"))
         .await;
+    let raw = outgoing_rx.recv().await.unwrap();
+    assert!(matches!(
+        protocol::parse_message(&raw).unwrap(),
+        Message::AuthOk(_)
+    ));
+    assert!(server.is_connected("my-service").await);
 
     // Close to simulate disconnect
     connection.close();
-
-    connection.run().await;
+    run.await.unwrap();
 
     // After connection ends, service should be removed
     assert!(!server.is_connected("my-service").await);
