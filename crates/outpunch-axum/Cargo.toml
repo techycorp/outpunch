@@ -20,6 +20,6 @@ tracing = "0.1.44"
 futures-util = "0.3.32"
 outpunch = { workspace = true, features = ["stderr-logging", "test-capture"] }
 reqwest = "0.13.2"
-tokio = { version = "1.50.0", features = ["full"] }
+tokio = { version = "1.50.0", features = ["full", "test-util"] }
 tokio-tungstenite = "0.29.0"
 tracing-subscriber = { version = "0.3.23", features = ["fmt", "env-filter"] }
