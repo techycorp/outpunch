@@ -567,66 +567,73 @@ async fn run_connection_handles_server_close_frame() {
     assert!(result.is_ok());
 }
 
-#[tokio::test]
-async fn run_connection_ignores_non_request_messages() {
-    // Server sends auth_ok, then garbage text, then closes
-    let ws_url = start_raw_ws_server(|mut socket| async move {
-        let _ = socket.recv().await;
-        socket
-            .send(AxumWsMsg::Text(r#"{"type":"auth_ok"}"#.into()))
-            .await
-            .unwrap();
-        // Send non-request messages
-        socket
-            .send(AxumWsMsg::Text("not json".into()))
-            .await
-            .unwrap();
-        socket
-            .send(AxumWsMsg::Text(r#"{"type":"auth_ok"}"#.into()))
-            .await
-            .unwrap();
-        // Close
-        socket.send(AxumWsMsg::Close(None)).await.unwrap();
+/// Runs a client against a server that sends `frames` after auth_ok, then a request for
+/// `/hello`, then closes. Returns the request id and status of the client's answer, or `None`
+/// if the connection ended first.
+async fn answer_after(frames: Vec<AxumWsMsg>) -> Option<(String, u16)> {
+    let local_url =
+        start_local_server(Router::new().route("/hello", get(|| async { "world" }))).await;
+    let (answer_tx, mut answer_rx) = tokio::sync::mpsc::unbounded_channel();
+    let ws_url = start_raw_ws_server(move |mut socket| {
+        let answer_tx = answer_tx.clone();
+        let frames = frames.clone();
+        async move {
+            let _ = socket.recv().await;
+            let _ = socket
+                .send(AxumWsMsg::Text(r#"{"type":"auth_ok"}"#.into()))
+                .await;
+            for frame in frames {
+                let _ = socket.send(frame).await;
+            }
+            let request = protocol::serialize_request(&make_request("hello", HashMap::new()));
+            let _ = socket.send(AxumWsMsg::Text(request.into())).await;
+            let answer = loop {
+                match socket.recv().await {
+                    Some(Ok(AxumWsMsg::Text(text))) => match protocol::parse_message(&text) {
+                        Ok(Message::Response(r)) => break Some((r.request_id, r.status)),
+                        _ => break None,
+                    },
+                    Some(Ok(AxumWsMsg::Ping(_) | AxumWsMsg::Pong(_))) => continue,
+                    _ => break None,
+                }
+            };
+            let _ = answer_tx.send(answer);
+            let _ = socket.send(AxumWsMsg::Close(None)).await;
+        }
     })
     .await;
 
     let config = ClientConfig {
         server_url: ws_url,
         secret: "s".to_string(),
-        service: "svc".to_string(),
+        service: "my-service".to_string(),
+        forward_to: local_url,
         ..ClientConfig::default()
     };
+    let (result, answer) = tokio::join!(run_connection(&config), answer_rx.recv());
+    assert!(result.is_ok(), "{result:?}");
+    answer.flatten()
+}
 
-    let result = run_connection(&config).await;
-    assert!(result.is_ok());
+#[tokio::test]
+async fn run_connection_ignores_non_request_messages() {
+    let frames = vec![
+        AxumWsMsg::Text("not json".into()),
+        AxumWsMsg::Text(r#"{"type":"auth_ok"}"#.into()),
+    ];
+    assert_eq!(
+        answer_after(frames).await,
+        Some(("test-req-id".to_string(), 200))
+    );
 }
 
 #[tokio::test]
 async fn run_connection_ignores_binary_frames() {
-    // Server sends auth_ok, then a binary frame, then closes
-    let ws_url = start_raw_ws_server(|mut socket| async move {
-        let _ = socket.recv().await;
-        socket
-            .send(AxumWsMsg::Text(r#"{"type":"auth_ok"}"#.into()))
-            .await
-            .unwrap();
-        socket
-            .send(AxumWsMsg::Binary(vec![0xFF, 0xFE].into()))
-            .await
-            .unwrap();
-        socket.send(AxumWsMsg::Close(None)).await.unwrap();
-    })
-    .await;
-
-    let config = ClientConfig {
-        server_url: ws_url,
-        secret: "s".to_string(),
-        service: "svc".to_string(),
-        ..ClientConfig::default()
-    };
-
-    let result = run_connection(&config).await;
-    assert!(result.is_ok());
+    let frames = vec![AxumWsMsg::Binary(vec![0xFF, 0xFE].into())];
+    assert_eq!(
+        answer_after(frames).await,
+        Some(("test-req-id".to_string(), 200))
+    );
 }
 
 #[tokio::test]
@@ -1022,7 +1029,7 @@ async fn each_request_is_logged_once_with_its_path_and_status_but_not_its_query(
     let conn_handle = tokio::spawn(async move { run_connection(&config).await });
 
     let http_url = ws_url.replace("ws://", "http://").replace("/ws", "");
-    wait_for_tunnel(&format!("{http_url}/tunnel/my-service/api/hello")).await;
+    wait_for_tunnel(&format!("{http_url}/tunnel/my-service/ready")).await;
     let resp = reqwest::get(format!(
         "{http_url}/tunnel/my-service/api/hello?token=q-secret"
     ))
@@ -1033,19 +1040,16 @@ async fn each_request_is_logged_once_with_its_path_and_status_but_not_its_query(
     let logged: Vec<_> = logs
         .events()
         .into_iter()
-        .filter(|e| e.message() == "request")
+        .filter(|e| e.message() == "request" && e.field("path") == Some("/api/hello"))
         .collect();
-    let last = logged.last().expect("no request event");
-    assert_eq!(last.level, tracing::Level::INFO);
+    assert_eq!(logged.len(), 1, "{logged:#?}");
+    let event = &logged[0];
+    assert_eq!(event.level, tracing::Level::INFO);
     assert_eq!(
-        (
-            last.field("method"),
-            last.field("path"),
-            last.field("status")
-        ),
-        (Some("GET"), Some("/api/hello"), Some("200"))
+        (event.field("method"), event.field("status")),
+        (Some("GET"), Some("200"))
     );
-    assert!(last.field("duration_ms").is_some());
+    assert!(event.field("duration_ms").is_some());
     assert!(
         logs.events()
             .iter()
