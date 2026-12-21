@@ -40,7 +40,8 @@
 ### Fixed
 
 - **Rails keeps a file extension in the forwarded path.** `/outpunch/svc/files/report.pdf` reached the
-  local service as `files/report`: the routes moved the extension to Rails' format parameter. They now
+  forward `files/report.pdf`. A single-segment URL with an extension (`/outpunch/svc.json`) no longer
+  matches the route; it used to reach service `svc` with the extension dropped.
   forward `files/report.pdf`.
 - **Ruby (Rails 8): the request body reaches the local service.** On Rails 8 the controller read the
   body after Rails had parsed the parameters, which leaves the stream at its end, so a form-encoded
