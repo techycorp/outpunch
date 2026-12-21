@@ -39,6 +39,10 @@
 
 ### Fixed
 
+- **Rails keeps a file extension in the forwarded path.** `/outpunch/svc/files/report.pdf` reached the
+  forward `files/report.pdf`. A single-segment URL with an extension (`/outpunch/svc.json`) no longer
+  matches the route; it used to reach service `svc` with the extension dropped.
+  forward `files/report.pdf`.
 - **Python and Ruby: a duration no tunnel can use raises an error instead of crashing.** A
   `reconnect_delay`, `request_timeout`, `ping_interval` or `idle_timeout` that is NaN, infinite,
   negative or too large made `run` and `run_connection` panic: Python got a `PanicException`, Ruby a
