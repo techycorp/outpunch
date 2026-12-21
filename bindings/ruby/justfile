@@ -10,8 +10,19 @@ build:
 dev:
     {{ruby}} bundle install && {{ruby}} bundle exec rake compile
 
-test:
+# The extension's Rust unit tests, then the specs
+test: test-rust
     {{ruby}} bundle exec rake compile && {{ruby}} bundle exec rspec
 
-test-verbose:
+test-verbose: test-rust
     {{ruby}} bundle exec rake compile && {{ruby}} bundle exec rspec --format documentation
+
+# ext/outpunch/Cargo.toml turns on the core's host-logging, the only build that does; the core's
+# own host-logging tests run in the root workspace (its `just test-host-logging`).
+# The extension's Rust unit tests (ext/outpunch/src/*_tests.rs)
+test-rust:
+    {{ruby}} cargo test
+
+# Clippy on the extension: its Cargo workspace is separate, so the root's `just clippy` skips it
+clippy:
+    {{ruby}} cargo clippy -- -D warnings
