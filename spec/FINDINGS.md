@@ -264,7 +264,9 @@ check. It also bounds memory, but changes the adapter API; not needed to fix the
 Status: **fixed.** Found by TLC (`spec/AxumStalled.cfg`: `WriteTaskEnds` violated with a peer that stays
 stalled; holds when a stalled peer eventually reads or errors, `AxumBridge.cfg`); confirmed by reading
 `handle_ws`. Reproduced by `socket_of_a_finished_connection_closes_even_if_the_client_never_reads`: fails
-without the fix, passes with it.
+without the fix, passes with it. It now runs on in-memory pipes under a paused clock: 100 requests fill
+the stalled client's pipe, a newer client replaces it, and 1 s of virtual time later (short of the 30 s
+write timeout) the stalled client's send fails; without the abort it succeeds (2026-12-21).
 
 After `run()` returns, `handle_ws` waits up to 100 ms for the write task, then drops its `JoinHandle`
 without aborting it. A write task blocked in `ws_sink.send` on a peer that is alive but never reads (the
