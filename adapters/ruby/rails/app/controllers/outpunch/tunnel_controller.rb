@@ -19,6 +19,11 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
       return render_error(502, "Service '#{service_name}' offline")
     end
 
+    # Reads one byte past the limit from the input stream; Rails parameter parsing and the app server may still buffer more.
+    limit = OutpunchRails.configuration.max_body_size
+    body = request.body&.read(limit + 1) || ""
+    return render_error(413, "Request body too large") if body.bytesize > limit
+
     request_id = SecureRandom.uuid
     payload = {
       request_id: request_id,
@@ -26,7 +31,7 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
       path: service_path,
       query: request.query_parameters,
       headers: OutpunchRails.extract_proxy_headers(request.headers),
-      body: request.body&.read || ""
+      body: body
     }
 
     run_hook(:before_proxy, service_name, service_path, payload)

@@ -420,7 +420,7 @@ async fn tunnel_request_forwards_headers() {
 }
 
 #[tokio::test]
-async fn returns_400_when_body_exceeds_max_size() {
+async fn returns_413_when_body_exceeds_max_size() {
     let (logs, _guard) = capture::start();
     let server = OutpunchServer::new(ServerConfig {
         secret: "test-secret".to_string(),
@@ -443,7 +443,7 @@ async fn returns_400_when_body_exceeds_max_size() {
         .await
         .unwrap();
 
-    assert_eq!(resp.status(), 400);
+    assert_eq!(resp.status(), 413);
     let event = logs.find("request body too large");
     assert_eq!(
         (event.level, event.field("service"), event.field("limit")),

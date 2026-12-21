@@ -24,6 +24,8 @@ export interface IncomingRequest {
   query?: Record<string, string>
   headers?: Record<string, string>
   body?: string
+  /** `"base64"` when `body` is base64 of bytes that are not UTF-8. */
+  bodyEncoding?: string
 }
 
 export interface ServerConfig {

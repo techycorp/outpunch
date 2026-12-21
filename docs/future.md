@@ -165,7 +165,7 @@ An HTTP caller cannot tell outpunch's failures apart, or from the local app's ow
 | No client connected (core) | 502 | `{"error":"no client connected for service"}` |
 | Request could not be handed to the client | 502 | `{"error":"client connection lost"}` |
 | Client disconnected mid-request | 502 | `{"error":"client disconnected"}` |
-| Local service unreachable (client) | 502 | `{"error":"local service error: …"}` |
+| Local service unreachable, or its response cut off (client) | 502 | `{"error":"local service error: …"}` |
 | The local service itself answered 502 | 502 | whatever it sent |
 | Tunnel timeout | 504 | `{"error":"tunnel timeout"}` |
 | Local service timed out (client) | 504 | `{"error":"local service timeout"}` |
