@@ -39,6 +39,9 @@
 
 ### Fixed
 
+- **Rails keeps a file extension in the forwarded path.** `/outpunch/svc/files/report.pdf` reached the
+  local service as `files/report`: the routes moved the extension to Rails' format parameter. They now
+  forward `files/report.pdf`.
 - **Every server adapter enforces the maximum body size, and answers 413 past it.** Node's
   `maxBodySize` option did nothing (the adapter buffered any body); it now stops reading, answers
   `413 request body too large` and closes the connection. Rails read any body in full; its controller now reads
