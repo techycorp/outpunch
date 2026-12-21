@@ -167,7 +167,8 @@ pub async fn run_connection(
             msg = ws_stream.next() => {
                 let msg = match msg {
                     Some(Ok(m)) => m,
-                    _ => break,
+                    Some(Err(e)) => return Err(e.into()),
+                    None => break,
                 };
                 // Any message counts, a pong included. Tested, against the axum adapter:
                 // lib_tests.rs::heartbeat_continues_while_a_slow_request_is_in_flight
@@ -320,26 +321,15 @@ pub async fn forward_request(
         http_req = http_req.body(body.clone());
     }
 
-    match http_req.timeout(config.request_timeout).send().await {
-        Ok(resp) => {
-            let status = resp.status().as_u16();
-            let headers: HashMap<String, String> = resp
-                .headers()
-                .iter()
-                .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.to_string(), v.to_string())))
-                .collect();
-
-            let body_bytes = resp.bytes().await.unwrap_or_default();
-
-            TunnelResponse {
-                msg_type: "response".to_string(),
-                request_id: req.request_id.clone(),
-                status,
-                headers,
-                body: Some(BASE64.encode(&body_bytes)),
-                body_encoding: Some("base64".to_string()),
-            }
-        }
+    match fetch(http_req.timeout(config.request_timeout)).await {
+        Ok((status, headers, body)) => TunnelResponse {
+            msg_type: "response".to_string(),
+            request_id: req.request_id.clone(),
+            status,
+            headers,
+            body: Some(body),
+            body_encoding: Some("base64".to_string()),
+        },
         Err(e) if e.is_timeout() => {
             warn!(
                 req = %short_id(&req.request_id),
@@ -350,12 +340,8 @@ pub async fn forward_request(
             protocol::error_response(&req.request_id, 504, "local service timeout")
         }
         Err(e) => {
-            let response = protocol::error_response(
-                &req.request_id,
-                502,
-                &format!("local service error: {e}"),
-            );
-            // without_url: the URL can carry the request's query string, which is never logged.
+            // without_url: the URL names the local service and carries the request's query
+            // string; neither goes to the caller or the logs.
             let error = e.without_url().to_string();
             warn!(
                 req = %short_id(&req.request_id),
@@ -363,9 +349,27 @@ pub async fn forward_request(
                 error = error.as_str(),
                 "local service failed"
             );
-            response
+            protocol::error_response(
+                &req.request_id,
+                502,
+                &format!("local service error: {error}"),
+            )
         }
     }
+}
+
+/// Sends the request and reads the whole response: its status, headers and base64 body.
+async fn fetch(
+    http_req: reqwest::RequestBuilder,
+) -> Result<(u16, HashMap<String, String>, String), reqwest::Error> {
+    let resp = http_req.send().await?;
+    let status = resp.status().as_u16();
+    let headers = resp
+        .headers()
+        .iter()
+        .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.to_string(), v.to_string())))
+        .collect();
+    Ok((status, headers, BASE64.encode(resp.bytes().await?)))
 }
 
 #[cfg(test)]
