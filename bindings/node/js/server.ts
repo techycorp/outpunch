@@ -4,9 +4,13 @@ import { Duplex } from 'node:stream';
 import { WebSocketServer, WebSocket } from 'ws';
 import { OutpunchServer, type OutpunchConnection } from '../index.js';
 
+// The core's default (ServerConfig::max_body_size).
+const DEFAULT_MAX_BODY_SIZE = 10 * 1024 * 1024;
+
 export interface OutpunchAdapterOptions {
   secret: string;
   timeoutMs?: number;
+  /** Largest request body in bytes; a larger one is answered 413. Default 10 MB. */
   maxBodySize?: number;
   /** How long a connected client may send nothing (not even a ping) before it is dropped. */
   clientIdleTimeoutMs?: number;
@@ -21,6 +25,7 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
     maxBodySize: options.maxBodySize,
     clientIdleTimeoutMs: options.clientIdleTimeoutMs,
   });
+  const maxBodySize = options.maxBodySize ?? DEFAULT_MAX_BODY_SIZE;
   const tunnelPrefix = options.tunnelPrefix ?? '/tunnel';
   const wsPath = options.wsPath ?? '/ws';
   // A frame not written within the request timeout means the client stopped reading: the
@@ -55,9 +60,25 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
       }
     }
 
+    // Past maxBodySize the caller gets 413 and the connection closes, which stops the upload;
+    // the bytes already read are dropped.
     const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    let received = 0;
+    let tooLarge = false;
+    req.on('data', (chunk: Buffer) => {
+      if (tooLarge) return;
+      received += chunk.length;
+      if (received > maxBodySize) {
+        tooLarge = true;
+        chunks.length = 0;
+        res.writeHead(413, { connection: 'close' });
+        res.end('request body too large');
+        return;
+      }
+      chunks.push(chunk);
+    });
     req.on('end', async () => {
+      if (tooLarge) return;
       const response = await server.handleRequest({
         service,
         method: req.method ?? 'GET',

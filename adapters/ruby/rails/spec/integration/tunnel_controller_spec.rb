@@ -105,6 +105,33 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     end
   end
 
+  describe "max_body_size" do
+    before { OutpunchRails.configuration.max_body_size = 10 }
+    after  { OutpunchRails.configuration.max_body_size = Outpunch::Rack::Configuration.new.max_body_size }
+
+    it "answers 413 with a JSON error and forwards nothing when the body is over the limit" do
+      connect_tunnel
+
+      post "/outpunch/#{service_name}/#{service_path}", params: "x" * 11
+
+      expect(response.status).to eq(413)
+      expect(JSON.parse(response.body)).to eq("error" => "Request body too large")
+      expect(OutpunchRails).not_to have_received(:handle_request)
+    end
+
+    it "forwards a body at the limit" do
+      forwarded = nil
+      connect_tunnel do |kwargs|
+        forwarded = kwargs[:body]
+        { "status" => 200, "body" => "ok", "headers" => {} }
+      end
+
+      post "/outpunch/#{service_name}/#{service_path}", params: "x" * 10
+
+      expect([response.status, forwarded]).to eq([200, "x" * 10])
+    end
+  end
+
   describe "error handling" do
     before { connect_tunnel }
 

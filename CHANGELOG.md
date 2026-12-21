@@ -39,6 +39,12 @@
 
 ### Fixed
 
+- **Every server adapter enforces the maximum body size, and answers 413 past it.** Node's
+  `maxBodySize` option did nothing (the adapter buffered any body); it now stops reading, answers
+  `413 request body too large` and closes the connection. Rails read any body in full; its controller now reads
+  at most the limit from the request stream, set by the new Rack configuration's `max_body_size` (default 10 MB), and
+  answers `413` with a JSON error. axum answered 400 instead of 413. An oversized body is never
+  forwarded to the tunnel client.
 - **Binary request bodies reach the local service intact.** The axum adapter, the Ruby server and the
   Node server turned a request body that is not UTF-8 (an image, a zip) into text, replacing invalid
   bytes with U+FFFD, so uploads arrived corrupted and with the wrong length. Such a body now travels
