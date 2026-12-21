@@ -95,7 +95,9 @@ runs do, in [spec/HOW-IT-WORKS.md](../spec/HOW-IT-WORKS.md).
   (`cargo test -p outpunch -- --ignored`, `cargo test -p outpunch-axum -- --ignored`).
 - `just tla-traces` checks that executions of the core's unit tests are behaviors of the core model
   (trace validation, using the `trace` feature). Run it after changing `server.rs` or `Tunnel.tla`.
-- `just tla-mutants` checks that the core model's properties catch a list of known bugs.
+- `just tla-mutants` checks that the core model's properties catch a list of known bugs. It first
+  checks that the unmutated model passes each mutant's config, so a broken model fails the check
+  instead of making every mutant look caught.
 - When changing modeled code, follow "Keeping models in step with the code" in
   [spec/README.md](../spec/README.md): the models do not update themselves.
 
@@ -189,5 +191,6 @@ docstring lists the groups and their jobs.
 
 [`ci-ok`](glossary.md#ci-ok) sums up the run. The mapping's own tests are
 `scripts/ci_paths_tests.py`, and the package files check's `scripts/package_files_tests.py` (both in
-`just test-scripts`, part of `just check`, and CI's `scripts-test`); a new path that needs its own
-suite gets a rule and a test there.
+`just test-scripts`, part of `just check`, and CI's `scripts-test`, with
+`scripts/tla/mutants_tests.py`, which tests the mutation check's logic against a fake TLC); a new
+path that needs its own suite gets a rule and a test there.
