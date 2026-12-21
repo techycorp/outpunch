@@ -47,7 +47,7 @@ The server-side component. Responsibilities:
 **Deployment modes:**
 
 1. **Embedded** — imported as a library into your web app. You mount it as middleware or a route handler. This is the primary use case: outpunch runs in the same process as your web server.
-2. **Standalone** — runs as its own process with its own HTTP + WebSocket server. Your app reverse-proxies tunnel routes to it. Useful when you can't or don't want to embed it.
+2. **Standalone** (planned, [future.md](future.md#standalone-server-binary)) — runs as its own process with its own HTTP + WebSocket server. Your app reverse-proxies tunnel routes to it. Useful when you can't or don't want to embed it.
 
 ### Outpunch Client
 
@@ -164,9 +164,9 @@ To embed outpunch in a web app, you use a **server framework adapter** — a thi
 
 1. **Tunnel endpoint** — translate the framework's HTTP request/response to/from outpunch types
 2. **WebSocket upgrade** — use the framework's upgrade mechanism to establish a connection
-3. **WebSocket bridge** — pipe messages between the WebSocket stream and the core's message channels
+3. **WebSocket bridge** — pipe messages between the WebSocket stream and the core's `Connection` (`push_message` in, an `on_message` callback out)
 
-The core never touches a WebSocket type directly. The adapter bridges WebSocket I/O into the core's channels. This is what makes outpunch truly multi-language — any language's WebSocket library can feed messages into the same channel interface.
+The core never touches a WebSocket type directly. The adapter bridges WebSocket I/O into the core's `Connection`, which owns its channels. This is what makes outpunch truly multi-language — any language's WebSocket library can feed messages into the same channel interface.
 
 This applies at every level:
 
@@ -175,7 +175,7 @@ This applies at every level:
 - **Python**: adapter for ASGI (covers Django, FastAPI) or WSGI (covers Flask)
 - **Node.js**: adapter per framework (Express, Hono, Fastify)
 
-Standalone mode (outpunch as its own process, host app reverse-proxies to it) is always available as a framework-agnostic fallback. See [architecture.md](architecture.md) for implementation details.
+Standalone mode (outpunch as its own process, host app reverse-proxies to it) is planned as a framework-agnostic fallback ([future.md](future.md#standalone-server-binary)). See [architecture.md](architecture.md) for implementation details.
 
 ### Bindings
 

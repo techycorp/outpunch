@@ -10,7 +10,7 @@ pub struct Outcome {
     pub line: usize,
     pub method: String,
     pub path: String,
-    /// When the request was sent, ms after the tunnel was up.
+    /// When the request was sent, ms after the simulator started (the log lines' clock).
     pub sent_ms: u64,
     /// HTTP status, or None when the request itself failed (`error` says why).
     pub status: Option<u16>,

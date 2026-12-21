@@ -336,12 +336,7 @@ type ClientSocket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 async fn serve(timeout: Duration) -> std::net::SocketAddr {
-    serve_with(outpunch::server::ServerConfig {
-        secret: "test-secret".to_string(),
-        timeout,
-        ..outpunch::server::ServerConfig::default()
-    })
-    .await
+    serve_with(config(timeout)).await
 }
 
 async fn serve_with(config: outpunch::server::ServerConfig) -> std::net::SocketAddr {
@@ -645,7 +640,8 @@ async fn pinging_client_stays_registered() {
     let addr = serve_with(idle_config(Duration::from_millis(500))).await;
     let mut ws = authed_client(addr).await;
 
-    // Only pings, for four idle timeouts; each is answered with a pong, which we drain.
+    // Only pings, for four idle timeouts; each is answered with a pong, which the read loop below
+    // skips.
     for _ in 0..20 {
         ws.send(ClientMessage::Ping(vec![].into())).await.unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;

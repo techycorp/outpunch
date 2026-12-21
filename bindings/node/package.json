@@ -33,10 +33,7 @@
   },
   "scripts": {
     "artifacts": "napi artifacts",
-    "build": "napi build --release",
-    "build-debug": "napi build",
-    "build:js": "tsc",
-    "test": "vitest run"
+    "build:js": "tsc"
   },
   "devDependencies": {
     "@napi-rs/cli": "^3.5.1",

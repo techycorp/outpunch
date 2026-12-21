@@ -92,11 +92,11 @@ Short: glue between a web framework and the core.
 
 A thin translation layer between a web framework and the core. The adapter handles three things:
 
-1. **Tunnel endpoint** (`/tunnel/*path`) — translates the framework's HTTP request type into a `TunnelRequest`, calls the core, translates the `TunnelResponse` back into the framework's HTTP response type.
+1. **Tunnel endpoint** (`/tunnel/*path`) — translates the framework's HTTP request type into an `IncomingRequest`, calls the core, translates the `TunnelResponse` back into the framework's HTTP response type.
 2. **WebSocket upgrade** (`/ws`) — uses the framework's HTTP upgrade mechanism to establish a WebSocket connection.
-3. **WebSocket bridge** — a small loop that pipes messages between the WebSocket stream and the core's message channels.
+3. **WebSocket bridge** — a small loop that pipes WebSocket messages into the core's `push_message` and sends what the core hands its `on_message` callback back out.
 
-The core never touches a WebSocket type. The adapter bridges the WebSocket I/O to the core's channels. This is what makes outpunch multi-language — any language's WebSocket library can feed messages into the same channel interface.
+The core never touches a WebSocket type. The adapter bridges the WebSocket I/O to the core's `Connection`, which owns its channels. This is what makes outpunch multi-language — any language's WebSocket library can feed messages into the same channel interface.
 
 Each adapter is small and specific to one framework. Shipped: `outpunch-axum` (Rust/axum), the http.Server adapter and Vite plugin in the `outpunch` npm package (Node.js), `outpunch-ruby-rack` and `outpunch-ruby-rails` (Ruby). Planned: `outpunch-asgi` (Python), `outpunch-express` (Node.js) and others ([future.md](future.md#language-bindings)).
 
