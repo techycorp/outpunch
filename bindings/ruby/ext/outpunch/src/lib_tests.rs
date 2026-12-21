@@ -58,6 +58,8 @@ fn client_config_defaults() {
     assert_eq!(rust.forward_to, "http://localhost:8080");
     assert_eq!(rust.reconnect_delay.as_secs_f64(), 5.0);
     assert_eq!(rust.request_timeout.as_secs_f64(), 25.0);
+    assert_eq!(rust.ping_interval.as_secs_f64(), 30.0);
+    assert_eq!(rust.idle_timeout.as_secs_f64(), 75.0);
 }
 
 #[test]
