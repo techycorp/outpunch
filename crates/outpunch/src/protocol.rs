@@ -53,12 +53,23 @@ pub struct TunnelResponse {
 }
 
 /// Wire protocol: auth message sent from client to server.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
 pub struct AuthMessage {
     #[serde(rename = "type")]
     pub msg_type: String,
     pub token: String,
     pub service: String,
+}
+
+/// Prints every field but the token.
+impl std::fmt::Debug for AuthMessage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuthMessage")
+            .field("msg_type", &self.msg_type)
+            .field("token", &"<redacted>")
+            .field("service", &self.service)
+            .finish()
+    }
 }
 
 /// Wire protocol: auth success response from server to client.

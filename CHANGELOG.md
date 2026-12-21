@@ -39,8 +39,9 @@
 
 ### Fixed
 
-- **Rust: `ServerConfig` and `ClientConfig` no longer print the secret.** Their `Debug` output shows
-  `secret: "<redacted>"` and every other field.
+- **Rust: `ServerConfig`, `ClientConfig` and `AuthMessage` no longer print the secret.** Their `Debug`
+  output shows `secret: "<redacted>"` (`token` for `AuthMessage`, also inside `Message::Auth`) and
+  every other field.
 - **axum: a request body that fails to arrive is a 400, not a 413.** A broken request body stream
   now gets `400 could not read request body`; only a body over `max_body_size` gets `413 request body
   too large` (and its log line).
