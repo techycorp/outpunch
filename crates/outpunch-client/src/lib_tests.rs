@@ -1082,3 +1082,17 @@ fn debug_output_of_the_config_hides_the_secret() {
         assert!(printed.contains(shown), "{shown:?} missing from {printed}");
     }
 }
+
+#[test]
+fn debug_output_of_the_config_leaves_out_the_url_query() {
+    let config = ClientConfig {
+        server_url: "wss://example.test/ws?token=q-secret".to_string(),
+        ..ClientConfig::default()
+    };
+    let printed = format!("{config:?}");
+    assert!(!printed.contains("q-secret"), "{printed}");
+    assert!(
+        printed.contains("server_url: \"wss://example.test/ws\""),
+        "{printed}"
+    );
+}

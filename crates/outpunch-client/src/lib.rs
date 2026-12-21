@@ -86,11 +86,11 @@ impl Default for ClientConfig {
     }
 }
 
-/// Prints every field but the secret.
+/// Prints every field but the secret, and the server URL without its query string.
 impl fmt::Debug for ClientConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ClientConfig")
-            .field("server_url", &self.server_url)
+            .field("server_url", &loggable_url(&self.server_url))
             .field("secret", &"<redacted>")
             .field("service", &self.service)
             .field("forward_to", &self.forward_to)
