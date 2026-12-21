@@ -3,7 +3,7 @@
 //!
 //! - [`init_stderr`] (feature `stderr-logging`): prints events to stderr, for the binaries.
 //! - [`init_host`] (feature `host-logging`): hands each event to a host's logging as a [`Record`],
-//!   for the Python, Ruby and Node bindings.
+//!   for the bindings; only the Ruby binding uses it today.
 //!
 //! ```text
 //! 22:12:28.717511Z  INFO outpunch_client: request req=1df08b44 method=GET path=/hello status=200

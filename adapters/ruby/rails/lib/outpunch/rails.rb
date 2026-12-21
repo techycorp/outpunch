@@ -4,7 +4,7 @@ require "outpunch/rack"
 require "outpunch/rails/version"
 require "outpunch/rails/engine"
 
-# OutpunchRails — thin Rails wrapper around OutpunchRack.
+# OutpunchRails — thin Rails wrapper around Outpunch::Rack.
 #
 # Usage in config/initializers/outpunch.rb:
 #

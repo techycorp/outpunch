@@ -175,8 +175,8 @@ jobs:
           enable-cache: true
           cache-dependency-glob: bindings/python/uv.lock
           cache-suffix: py${{ matrix.python-version }}
-      # --reinstall-package rebuilds outpunch itself: uv's cache-keys for it don't cover crates/,
-      # so a cached build of the extension could otherwise outlive a core change.
+      # --reinstall-package rebuilds outpunch itself whatever uv's cache-keys say, so a cached
+      # build of the extension never outlives a core change.
       - name: Build and test
         working-directory: bindings/python
         run: |
@@ -268,6 +268,8 @@ jobs:
         run: |
           npm ci
           npx napi build --platform
+          # The committed loader and types ship to npm as they are; fail if the build changed them.
+          git diff --exit-code index.js index.d.ts
           npm run build:js
           npx vitest run tests/integration
 

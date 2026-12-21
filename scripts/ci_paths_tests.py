@@ -272,6 +272,7 @@ class Verdict(unittest.TestCase):
         needs = json.dumps({"changes": changes({}), **all_jobs("skipped")})
         run = subprocess.run([sys.executable, str(SCRIPT), "verdict"], input=needs, capture_output=True, text=True)
         self.assertEqual(run.returncode, 1)
+        self.assertIn("::error::changes: output rust=None, not true or false", run.stdout)
 
     def test_jobs_match_the_workflow(self) -> None:
         workflow = (SCRIPT.parent.parent / ".github/workflows/ci.yml").read_text()

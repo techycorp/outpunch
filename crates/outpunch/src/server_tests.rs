@@ -80,17 +80,7 @@ fn constant_time_eq_empty() {
 async fn handle_request_no_client_returns_502() {
     let server = OutpunchServer::new(test_config());
 
-    let resp = server
-        .handle_request(IncomingRequest {
-            service: "my-service".to_string(),
-            method: "GET".to_string(),
-            path: "test".to_string(),
-            query: HashMap::new(),
-            headers: HashMap::new(),
-            body: None,
-            body_encoding: None,
-        })
-        .await;
+    let resp = server.handle_request(plain_request("my-service")).await;
 
     assert_eq!(resp.status, 502);
     assert!(resp.body.as_ref().unwrap().contains("no client connected"));
@@ -118,17 +108,7 @@ async fn handle_request_timeout_returns_504() {
     tokio::spawn(async move { while outgoing_rx.recv().await.is_some() {} });
 
     let (logs, _guard) = capture::start();
-    let resp = server
-        .handle_request(IncomingRequest {
-            service: "my-service".to_string(),
-            method: "GET".to_string(),
-            path: "test".to_string(),
-            query: HashMap::new(),
-            headers: HashMap::new(),
-            body: None,
-            body_encoding: None,
-        })
-        .await;
+    let resp = server.handle_request(plain_request("my-service")).await;
 
     assert_eq!(resp.status, 504);
     assert!(resp.body.as_ref().unwrap().contains("timeout"));
@@ -178,13 +158,8 @@ async fn full_request_response_cycle() {
 
     let resp = server
         .handle_request(IncomingRequest {
-            service: "my-service".to_string(),
-            method: "GET".to_string(),
             path: "api/test".to_string(),
-            query: HashMap::new(),
-            headers: HashMap::new(),
-            body: None,
-            body_encoding: None,
+            ..plain_request("my-service")
         })
         .await;
 
@@ -199,20 +174,23 @@ async fn auth_valid_token_registers_service() {
     let server = OutpunchServer::new(test_config());
     let connection = server.create_connection();
     let mut outgoing_rx = collect_messages(&connection);
+    let run = tokio::spawn({
+        let connection = connection.clone();
+        async move { connection.run().await }
+    });
 
     connection
         .push_message(auth_json("test-secret", "my-service"))
         .await;
 
-    // Close to end the connection loop after auth
-    connection.close();
-
-    connection.run().await;
-
-    // Should have received auth_ok
+    // auth_ok is sent once the service is registered.
     let raw = outgoing_rx.recv().await.unwrap();
     let msg = protocol::parse_message(&raw).unwrap();
     assert!(matches!(msg, Message::AuthOk(_)));
+    assert!(server.is_connected("my-service").await);
+
+    connection.close();
+    run.await.unwrap();
 }
 
 #[tokio::test]
@@ -241,16 +219,25 @@ async fn auth_invalid_token_rejects() {
 async fn connection_cleanup_removes_service() {
     let server = OutpunchServer::new(test_config());
     let connection = server.create_connection();
-    let _outgoing_rx = collect_messages(&connection);
+    let mut outgoing_rx = collect_messages(&connection);
+    let run = tokio::spawn({
+        let connection = connection.clone();
+        async move { connection.run().await }
+    });
 
     connection
         .push_message(auth_json("test-secret", "my-service"))
         .await;
+    let raw = outgoing_rx.recv().await.unwrap();
+    assert!(matches!(
+        protocol::parse_message(&raw).unwrap(),
+        Message::AuthOk(_)
+    ));
+    assert!(server.is_connected("my-service").await);
 
     // Close to simulate disconnect
     connection.close();
-
-    connection.run().await;
+    run.await.unwrap();
 
     // After connection ends, service should be removed
     assert!(!server.is_connected("my-service").await);
@@ -311,19 +298,7 @@ async fn disconnect_mid_request_fails_fast_with_502() {
 
     let request_handle = tokio::spawn({
         let server = server.clone();
-        async move {
-            server
-                .handle_request(IncomingRequest {
-                    service: "my-service".to_string(),
-                    method: "GET".to_string(),
-                    path: "test".to_string(),
-                    query: HashMap::new(),
-                    headers: HashMap::new(),
-                    body: None,
-                    body_encoding: None,
-                })
-                .await
-        }
+        async move { server.handle_request(plain_request("my-service")).await }
     });
     let _ = outgoing_rx.recv().await.unwrap();
 
@@ -352,33 +327,13 @@ async fn stalled_service_does_not_block_other_services() {
 
     let stalled = tokio::spawn({
         let server = server.clone();
-        async move {
-            server
-                .handle_request(IncomingRequest {
-                    service: "stalled".to_string(),
-                    method: "GET".to_string(),
-                    path: "test".to_string(),
-                    query: HashMap::new(),
-                    headers: HashMap::new(),
-                    body: None,
-                    body_encoding: None,
-                })
-                .await
-        }
+        async move { server.handle_request(plain_request("stalled")).await }
     });
     tokio::time::sleep(Duration::from_millis(50)).await;
 
     let other = tokio::time::timeout(
         Duration::from_secs(1),
-        server.handle_request(IncomingRequest {
-            service: "other".to_string(),
-            method: "GET".to_string(),
-            path: "test".to_string(),
-            query: HashMap::new(),
-            headers: HashMap::new(),
-            body: None,
-            body_encoding: None,
-        }),
+        server.handle_request(plain_request("other")),
     )
     .await
     .expect("request to another service should not wait on the stalled one");
@@ -426,19 +381,7 @@ async fn client_cannot_answer_another_services_request() {
 
     let request_handle = tokio::spawn({
         let server = server.clone();
-        async move {
-            server
-                .handle_request(IncomingRequest {
-                    service: "victim".to_string(),
-                    method: "GET".to_string(),
-                    path: "test".to_string(),
-                    query: HashMap::new(),
-                    headers: HashMap::new(),
-                    body: None,
-                    body_encoding: None,
-                })
-                .await
-        }
+        async move { server.handle_request(plain_request("victim")).await }
     });
     let raw = victim_rx.recv().await.unwrap();
     let Message::Request(req) = protocol::parse_message(&raw).unwrap() else {
@@ -492,15 +435,7 @@ async fn connection_routes_response_to_pending_request() {
     let server_clone = server.clone();
     let request_handle = tokio::spawn(async move {
         server_clone
-            .handle_request(IncomingRequest {
-                service: "my-service".to_string(),
-                method: "GET".to_string(),
-                path: "test".to_string(),
-                query: HashMap::new(),
-                headers: HashMap::new(),
-                body: None,
-                body_encoding: None,
-            })
+            .handle_request(plain_request("my-service"))
             .await
     });
 
@@ -551,17 +486,7 @@ async fn handle_request_returns_502_when_client_channel_closed() {
     // Drop the receiver — simulates the bridge loop dying
     drop(outgoing_rx);
 
-    let resp = server
-        .handle_request(IncomingRequest {
-            service: "my-service".to_string(),
-            method: "GET".to_string(),
-            path: "test".to_string(),
-            query: HashMap::new(),
-            headers: HashMap::new(),
-            body: None,
-            body_encoding: None,
-        })
-        .await;
+    let resp = server.handle_request(plain_request("my-service")).await;
 
     assert_eq!(resp.status, 502);
     assert!(resp.body.as_ref().unwrap().contains("connection lost"));
@@ -569,12 +494,7 @@ async fn handle_request_returns_502_when_client_channel_closed() {
 
 #[tokio::test]
 async fn handle_request_returns_502_when_oneshot_sender_dropped() {
-    let config = ServerConfig {
-        secret: "test-secret".to_string(),
-        timeout: Duration::from_secs(5),
-        ..ServerConfig::default()
-    };
-    let server = OutpunchServer::new(config);
+    let server = OutpunchServer::new(test_config());
 
     let (outgoing_tx, mut outgoing_rx) = mpsc::channel(16);
     {
@@ -593,17 +513,7 @@ async fn handle_request_returns_502_when_oneshot_sender_dropped() {
         state.pending.clear();
     });
 
-    let resp = server
-        .handle_request(IncomingRequest {
-            service: "my-service".to_string(),
-            method: "GET".to_string(),
-            path: "test".to_string(),
-            query: HashMap::new(),
-            headers: HashMap::new(),
-            body: None,
-            body_encoding: None,
-        })
-        .await;
+    let resp = server.handle_request(plain_request("my-service")).await;
 
     assert_eq!(resp.status, 502);
     assert!(resp.body.as_ref().unwrap().contains("disconnected"));
@@ -639,13 +549,8 @@ async fn connection_ignores_malformed_messages() {
     let request_handle = tokio::spawn(async move {
         server_clone
             .handle_request(IncomingRequest {
-                service: "my-service".to_string(),
-                method: "GET".to_string(),
                 path: "still-works".to_string(),
-                query: HashMap::new(),
-                headers: HashMap::new(),
-                body: None,
-                body_encoding: None,
+                ..plain_request("my-service")
             })
             .await
     });
@@ -1084,19 +989,7 @@ async fn request_is_pending_until_its_caller_is_answered() {
 
     let caller = {
         let server = server.clone();
-        tokio::spawn(async move {
-            server
-                .handle_request(IncomingRequest {
-                    service: "my-service".to_string(),
-                    method: "GET".to_string(),
-                    path: "test".to_string(),
-                    query: HashMap::new(),
-                    headers: HashMap::new(),
-                    body: None,
-                    body_encoding: None,
-                })
-                .await
-        })
+        tokio::spawn(async move { server.handle_request(plain_request("my-service")).await })
     };
     let msg = outgoing_rx.recv().await.unwrap();
     assert!(server.is_pending(&msg));
@@ -1309,4 +1202,24 @@ async fn a_connection_that_never_authenticates_is_logged() {
         (event.level, event.field("reason")),
         (tracing::Level::INFO, Some("timeout"))
     );
+}
+
+#[test]
+fn debug_output_of_the_config_hides_the_secret() {
+    let config = ServerConfig {
+        secret: "s3cr3t-value".to_string(),
+        max_body_size: 4321,
+        ..ServerConfig::default()
+    };
+    let printed = format!("{config:?}");
+    assert!(!printed.contains("s3cr3t-value"), "{printed}");
+    for shown in [
+        "secret: \"<redacted>\"",
+        "timeout: 25s",
+        "max_body_size: 4321",
+        "auth_timeout: 10s",
+        "client_idle_timeout: 90s",
+    ] {
+        assert!(printed.contains(shown), "{shown:?} missing from {printed}");
+    }
 }

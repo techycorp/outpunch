@@ -245,6 +245,126 @@ async fn response_with_invalid_header_name_returns_500() {
     assert_eq!(axum_resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
 }
 
+/// The fields of every captured event, so a test can check nothing from a message leaked.
+fn all_field_values(logs: &capture::Captured) -> String {
+    logs.events()
+        .iter()
+        .flat_map(|e| e.fields.values().cloned())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[tokio::test]
+async fn invalid_base64_response_body_is_logged() {
+    let (logs, _guard) = capture::start();
+    let resp = TunnelResponse {
+        msg_type: "response".to_string(),
+        request_id: "abcdef1234567890".to_string(),
+        status: 200,
+        headers: HashMap::new(),
+        body: Some("not valid base64!!!".to_string()),
+        body_encoding: Some("base64".to_string()),
+    };
+
+    tunnel_response_to_axum(resp);
+
+    let event = logs.find("response body not valid base64; sent as is");
+    assert_eq!(
+        (event.level, event.field("req")),
+        (tracing::Level::WARN, Some("abcdef12"))
+    );
+    assert!(!all_field_values(&logs).contains("not valid base64!!!"));
+}
+
+#[tokio::test]
+async fn invalid_response_header_is_logged() {
+    let (logs, _guard) = capture::start();
+    let resp = TunnelResponse {
+        msg_type: "response".to_string(),
+        request_id: "abcdef1234567890".to_string(),
+        status: 200,
+        headers: HashMap::from([("x-bad".to_string(), "secret-value\n".to_string())]),
+        body: Some("ok".to_string()),
+        body_encoding: None,
+    };
+
+    let axum_resp = tunnel_response_to_axum(resp);
+
+    assert_eq!(axum_resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let event = logs.find("invalid response header; responding 500");
+    assert_eq!(
+        (event.level, event.field("req")),
+        (tracing::Level::WARN, Some("abcdef12"))
+    );
+    assert!(!all_field_values(&logs).contains("secret-value"));
+}
+
+#[tokio::test]
+async fn request_body_read_error_is_a_bad_request_not_too_large() {
+    let server = Arc::new(OutpunchServer::new(config(Duration::from_secs(1))));
+    let failing = futures_util::stream::iter([Err::<axum::body::Bytes, _>(std::io::Error::other(
+        "connection reset",
+    ))]);
+
+    let resp = handle_tunnel(
+        server,
+        "my-service".to_string(),
+        "upload".to_string(),
+        Method::POST,
+        None,
+        HeaderMap::new(),
+        Body::from_stream(failing),
+    )
+    .await;
+
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(resp.into_body(), 1024).await.unwrap();
+    assert_eq!(body.as_ref(), b"could not read request body");
+}
+
+const BODY_LIMIT: usize = 100;
+
+/// The status of a request whose body arrives in chunks of these sizes, to a server with
+/// `max_body_size` `BODY_LIMIT` and no client: 502 means the body was read and passed on.
+async fn status_for_body_chunks(sizes: &[usize]) -> StatusCode {
+    let server = Arc::new(OutpunchServer::new(outpunch::server::ServerConfig {
+        max_body_size: BODY_LIMIT,
+        ..config(Duration::from_secs(1))
+    }));
+    let chunks: Vec<Result<axum::body::Bytes, std::io::Error>> = sizes
+        .iter()
+        .map(|&n| Ok(axum::body::Bytes::from(vec![b'x'; n])))
+        .collect();
+    handle_tunnel(
+        server,
+        "my-service".to_string(),
+        "upload".to_string(),
+        Method::POST,
+        None,
+        HeaderMap::new(),
+        Body::from_stream(futures_util::stream::iter(chunks)),
+    )
+    .await
+    .status()
+}
+
+#[tokio::test]
+async fn request_body_of_exactly_the_limit_is_accepted() {
+    assert_eq!(
+        status_for_body_chunks(&[BODY_LIMIT]).await,
+        StatusCode::BAD_GATEWAY
+    );
+}
+
+#[tokio::test]
+async fn request_body_over_the_limit_across_chunks_is_too_large() {
+    let first = BODY_LIMIT / 2;
+    assert_eq!(
+        status_for_body_chunks(&[first, BODY_LIMIT + 1 - first]).await,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+}
+
 // The client reads nothing until every request is queued, so the pipe fills and the rest wait in
 // the adapter's queue; none may be lost there.
 #[tokio::test(start_paused = true)]
@@ -336,12 +456,7 @@ type ClientSocket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 async fn serve(timeout: Duration) -> std::net::SocketAddr {
-    serve_with(outpunch::server::ServerConfig {
-        secret: "test-secret".to_string(),
-        timeout,
-        ..outpunch::server::ServerConfig::default()
-    })
-    .await
+    serve_with(config(timeout)).await
 }
 
 async fn serve_with(config: outpunch::server::ServerConfig) -> std::net::SocketAddr {
@@ -645,7 +760,8 @@ async fn pinging_client_stays_registered() {
     let addr = serve_with(idle_config(Duration::from_millis(500))).await;
     let mut ws = authed_client(addr).await;
 
-    // Only pings, for four idle timeouts; each is answered with a pong, which we drain.
+    // Only pings, for four idle timeouts; each is answered with a pong, which the read loop below
+    // skips.
     for _ in 0..20 {
         ws.send(ClientMessage::Ping(vec![].into())).await.unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;

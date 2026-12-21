@@ -39,7 +39,7 @@ impl std::fmt::Display for TunnelError {
 
 impl std::error::Error for TunnelError {}
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ServerConfig {
     pub secret: String,
     pub timeout: Duration,
@@ -61,6 +61,19 @@ impl Default for ServerConfig {
             auth_timeout: Duration::from_secs(10),
             client_idle_timeout: Duration::from_secs(90),
         }
+    }
+}
+
+/// Prints every field but the secret.
+impl std::fmt::Debug for ServerConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerConfig")
+            .field("secret", &"<redacted>")
+            .field("timeout", &self.timeout)
+            .field("max_body_size", &self.max_body_size)
+            .field("auth_timeout", &self.auth_timeout)
+            .field("client_idle_timeout", &self.client_idle_timeout)
+            .finish()
     }
 }
 
@@ -505,7 +518,6 @@ impl Connection {
 
     /// Signal the connection to close. Causes `run()` to exit.
     pub fn close(&self) {
-        #[cfg_attr(not(feature = "trace"), allow(unused_variables))]
         let closed = self
             .inner
             .incoming_tx
@@ -565,7 +577,6 @@ impl Connection {
         // auth_ok is queued under the same lock, so a client that has it is already routable,
         // and it is the first message the client gets: no request can be queued before it.
         // The channel is still empty here, so try_send cannot fail for lack of room.
-        #[cfg_attr(not(feature = "trace"), allow(clippy::let_and_return))]
         let replaced = {
             let mut state = self.inner.server.state.lock().unwrap();
             let replaced = state.services.insert(
@@ -699,7 +710,6 @@ impl Connection {
             let _ = outgoing_tx.send(serde_json::to_string(&err).unwrap()).await;
             return None;
         };
-        #[cfg_attr(not(feature = "trace"), allow(clippy::question_mark))]
         let Some(raw) = raw else {
             trace_event!({"ev": "auth_end", "conn": self.inner.id});
             info!(conn = self.inner.id, reason = %"closed", "auth not completed");

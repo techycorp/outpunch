@@ -39,10 +39,18 @@
 
 ### Fixed
 
+- **Rust: `ServerConfig`, `ClientConfig` and `AuthMessage` no longer print the secret.** Their `Debug`
+  output shows `secret: "<redacted>"` (`token` for `AuthMessage`, also inside `Message::Auth`) and
+  every other field; `ClientConfig` shows `server_url` without its query string.
+- **axum: a request body that fails to arrive is a 400, not a 413.** A broken request body stream
+  now gets `400 could not read request body`; only a body over `max_body_size` gets `413 request body
+  too large` (and its log line).
+- **axum: a malformed response from the client is logged.** A body marked base64 that is not
+  base64 (still sent as is) and an invalid response header (still a 500) each log a warning with the
+  request id.
 - **Rails keeps a file extension in the forwarded path.** `/outpunch/svc/files/report.pdf` reached the
   forward `files/report.pdf`. A single-segment URL with an extension (`/outpunch/svc.json`) no longer
   matches the route; it used to reach service `svc` with the extension dropped.
-  forward `files/report.pdf`.
 - **Python and Ruby: a duration no tunnel can use raises an error instead of crashing.** A
   `reconnect_delay`, `request_timeout`, `ping_interval` or `idle_timeout` that is NaN, infinite,
   negative or too large made `run` and `run_connection` panic: Python got a `PanicException`, Ruby a
@@ -302,9 +310,9 @@ and the release workflow ignored the errors.
 | Package | Registry | Version |
 |---|---|---|
 | `outpunch`, `outpunch-axum`, `outpunch-client` | crates.io | 0.2.0 |
-| `outpunch` | npm | 0.2.0 (not published, see Unreleased) |
+| `outpunch` | npm | 0.2.0 (not published, see "Release notes for v0.4.0" under v0.5.0) |
 | `outpunch` | PyPI | 0.2.2 |
-| `outpunch` (native gem), `outpunch-rack`, `outpunch-rails` | RubyGems | 0.2.0 (not published, see Unreleased) |
+| `outpunch` (native gem), `outpunch-rack`, `outpunch-rails` | RubyGems | 0.2.0 (not published, see "Release notes for v0.4.0" under v0.5.0) |
 
 ### Breaking changes
 

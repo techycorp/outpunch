@@ -54,7 +54,7 @@ fn loggable_url(url: &str) -> &str {
     url.split('?').next().unwrap_or(url)
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ClientConfig {
     pub server_url: String,
     pub secret: String,
@@ -83,6 +83,22 @@ impl Default for ClientConfig {
             ping_interval: Duration::from_secs(30),
             idle_timeout: Duration::from_secs(75),
         }
+    }
+}
+
+/// Prints every field but the secret, and the server URL without its query string.
+impl fmt::Debug for ClientConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ClientConfig")
+            .field("server_url", &loggable_url(&self.server_url))
+            .field("secret", &"<redacted>")
+            .field("service", &self.service)
+            .field("forward_to", &self.forward_to)
+            .field("reconnect_delay", &self.reconnect_delay)
+            .field("request_timeout", &self.request_timeout)
+            .field("ping_interval", &self.ping_interval)
+            .field("idle_timeout", &self.idle_timeout)
+            .finish()
     }
 }
 

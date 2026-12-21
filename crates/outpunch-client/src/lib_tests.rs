@@ -76,7 +76,7 @@ async fn forward_request_get_returns_response() {
     let app = Router::new().route("/api/test", get(|| async { "hello from local" }));
     let base_url = start_local_server(app).await;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         ..ClientConfig::default()
@@ -111,7 +111,7 @@ async fn forward_request_sends_decoded_base64_body_bytes() {
         ..make_request("upload", HashMap::new())
     };
 
-    let resp = forward_request(&reqwest::Client::new(), &config, &req).await;
+    let resp = forward_request(&http_client(), &config, &req).await;
 
     assert_eq!(resp.status, 200);
     let echoed = BASE64.decode(resp.body.as_ref().unwrap()).unwrap();
@@ -123,7 +123,7 @@ async fn forward_request_preserves_request_id() {
     let app = Router::new().route("/test", get(|| async { "ok" }));
     let base_url = start_local_server(app).await;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         ..ClientConfig::default()
@@ -138,7 +138,7 @@ async fn forward_request_preserves_request_id() {
 
 #[tokio::test]
 async fn forward_request_returns_502_when_service_unreachable() {
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: "http://127.0.0.1:1".to_string(), // nothing listening
         ..ClientConfig::default()
@@ -166,7 +166,7 @@ async fn forward_request_returns_502_when_service_unreachable() {
 
 #[tokio::test]
 async fn forward_request_502_body_names_no_internal_address() {
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: "http://127.0.0.1:1".to_string(), // nothing listening
         ..ClientConfig::default()
@@ -219,7 +219,7 @@ const TRUNCATED_RESPONSE: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r
 #[tokio::test]
 async fn forward_request_returns_502_when_the_body_is_cut_off() {
     let base_url = start_raw_http_server(TRUNCATED_RESPONSE, false).await;
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         ..ClientConfig::default()
@@ -236,7 +236,7 @@ async fn forward_request_returns_502_when_the_body_is_cut_off() {
 #[tokio::test]
 async fn forward_request_returns_504_when_the_body_stalls() {
     let base_url = start_raw_http_server(TRUNCATED_RESPONSE, true).await;
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         request_timeout: Duration::from_millis(200),
@@ -260,7 +260,7 @@ async fn forward_request_returns_504_on_timeout() {
     );
     let base_url = start_local_server(app).await;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         request_timeout: Duration::from_millis(50),
@@ -284,7 +284,7 @@ async fn forward_request_post_with_body() {
     );
     let base_url = start_local_server(app).await;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         ..ClientConfig::default()
@@ -316,7 +316,7 @@ async fn forward_request_forwards_headers() {
     );
     let base_url = start_local_server(app).await;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         ..ClientConfig::default()
@@ -375,7 +375,7 @@ async fn forward_request_captures_response_headers() {
     );
     let base_url = start_local_server(app).await;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         ..ClientConfig::default()
@@ -396,7 +396,7 @@ async fn forward_request_handles_404() {
     let app = Router::new(); // no routes — everything 404s
     let base_url = start_local_server(app).await;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         ..ClientConfig::default()
@@ -567,66 +567,73 @@ async fn run_connection_handles_server_close_frame() {
     assert!(result.is_ok());
 }
 
-#[tokio::test]
-async fn run_connection_ignores_non_request_messages() {
-    // Server sends auth_ok, then garbage text, then closes
-    let ws_url = start_raw_ws_server(|mut socket| async move {
-        let _ = socket.recv().await;
-        socket
-            .send(AxumWsMsg::Text(r#"{"type":"auth_ok"}"#.into()))
-            .await
-            .unwrap();
-        // Send non-request messages
-        socket
-            .send(AxumWsMsg::Text("not json".into()))
-            .await
-            .unwrap();
-        socket
-            .send(AxumWsMsg::Text(r#"{"type":"auth_ok"}"#.into()))
-            .await
-            .unwrap();
-        // Close
-        socket.send(AxumWsMsg::Close(None)).await.unwrap();
+/// Runs a client against a server that sends `frames` after auth_ok, then a request for
+/// `/hello`, then closes. Returns the request id and status of the client's answer, or `None`
+/// if the connection ended first.
+async fn answer_after(frames: Vec<AxumWsMsg>) -> Option<(String, u16)> {
+    let local_url =
+        start_local_server(Router::new().route("/hello", get(|| async { "world" }))).await;
+    let (answer_tx, mut answer_rx) = tokio::sync::mpsc::unbounded_channel();
+    let ws_url = start_raw_ws_server(move |mut socket| {
+        let answer_tx = answer_tx.clone();
+        let frames = frames.clone();
+        async move {
+            let _ = socket.recv().await;
+            let _ = socket
+                .send(AxumWsMsg::Text(r#"{"type":"auth_ok"}"#.into()))
+                .await;
+            for frame in frames {
+                let _ = socket.send(frame).await;
+            }
+            let request = protocol::serialize_request(&make_request("hello", HashMap::new()));
+            let _ = socket.send(AxumWsMsg::Text(request.into())).await;
+            let answer = loop {
+                match socket.recv().await {
+                    Some(Ok(AxumWsMsg::Text(text))) => match protocol::parse_message(&text) {
+                        Ok(Message::Response(r)) => break Some((r.request_id, r.status)),
+                        _ => break None,
+                    },
+                    Some(Ok(AxumWsMsg::Ping(_) | AxumWsMsg::Pong(_))) => continue,
+                    _ => break None,
+                }
+            };
+            let _ = answer_tx.send(answer);
+            let _ = socket.send(AxumWsMsg::Close(None)).await;
+        }
     })
     .await;
 
     let config = ClientConfig {
         server_url: ws_url,
         secret: "s".to_string(),
-        service: "svc".to_string(),
+        service: "my-service".to_string(),
+        forward_to: local_url,
         ..ClientConfig::default()
     };
+    let (result, answer) = tokio::join!(run_connection(&config), answer_rx.recv());
+    assert!(result.is_ok(), "{result:?}");
+    answer.flatten()
+}
 
-    let result = run_connection(&config).await;
-    assert!(result.is_ok());
+#[tokio::test]
+async fn run_connection_ignores_non_request_messages() {
+    let frames = vec![
+        AxumWsMsg::Text("not json".into()),
+        AxumWsMsg::Text(r#"{"type":"auth_ok"}"#.into()),
+    ];
+    assert_eq!(
+        answer_after(frames).await,
+        Some(("test-req-id".to_string(), 200))
+    );
 }
 
 #[tokio::test]
 async fn run_connection_ignores_binary_frames() {
-    // Server sends auth_ok, then a binary frame, then closes
-    let ws_url = start_raw_ws_server(|mut socket| async move {
-        let _ = socket.recv().await;
-        socket
-            .send(AxumWsMsg::Text(r#"{"type":"auth_ok"}"#.into()))
-            .await
-            .unwrap();
-        socket
-            .send(AxumWsMsg::Binary(vec![0xFF, 0xFE].into()))
-            .await
-            .unwrap();
-        socket.send(AxumWsMsg::Close(None)).await.unwrap();
-    })
-    .await;
-
-    let config = ClientConfig {
-        server_url: ws_url,
-        secret: "s".to_string(),
-        service: "svc".to_string(),
-        ..ClientConfig::default()
-    };
-
-    let result = run_connection(&config).await;
-    assert!(result.is_ok());
+    let frames = vec![AxumWsMsg::Binary(vec![0xFF, 0xFE].into())];
+    assert_eq!(
+        answer_after(frames).await,
+        Some(("test-req-id".to_string(), 200))
+    );
 }
 
 #[tokio::test]
@@ -1022,7 +1029,7 @@ async fn each_request_is_logged_once_with_its_path_and_status_but_not_its_query(
     let conn_handle = tokio::spawn(async move { run_connection(&config).await });
 
     let http_url = ws_url.replace("ws://", "http://").replace("/ws", "");
-    wait_for_tunnel(&format!("{http_url}/tunnel/my-service/api/hello")).await;
+    wait_for_tunnel(&format!("{http_url}/tunnel/my-service/ready")).await;
     let resp = reqwest::get(format!(
         "{http_url}/tunnel/my-service/api/hello?token=q-secret"
     ))
@@ -1033,19 +1040,16 @@ async fn each_request_is_logged_once_with_its_path_and_status_but_not_its_query(
     let logged: Vec<_> = logs
         .events()
         .into_iter()
-        .filter(|e| e.message() == "request")
+        .filter(|e| e.message() == "request" && e.field("path") == Some("/api/hello"))
         .collect();
-    let last = logged.last().expect("no request event");
-    assert_eq!(last.level, tracing::Level::INFO);
+    assert_eq!(logged.len(), 1, "{logged:#?}");
+    let event = &logged[0];
+    assert_eq!(event.level, tracing::Level::INFO);
     assert_eq!(
-        (
-            last.field("method"),
-            last.field("path"),
-            last.field("status")
-        ),
-        (Some("GET"), Some("/api/hello"), Some("200"))
+        (event.field("method"), event.field("status")),
+        (Some("GET"), Some("200"))
     );
-    assert!(last.field("duration_ms").is_some());
+    assert!(event.field("duration_ms").is_some());
     assert!(
         logs.events()
             .iter()
@@ -1054,4 +1058,41 @@ async fn each_request_is_logged_once_with_its_path_and_status_but_not_its_query(
         logs.events()
     );
     conn_handle.abort();
+}
+
+#[test]
+fn debug_output_of_the_config_hides_the_secret() {
+    let config = ClientConfig {
+        secret: "s3cr3t-value".to_string(),
+        service: "svc".to_string(),
+        ..ClientConfig::default()
+    };
+    let printed = format!("{config:?}");
+    assert!(!printed.contains("s3cr3t-value"), "{printed}");
+    for shown in [
+        "server_url: \"ws://localhost:3000/ws\"",
+        "secret: \"<redacted>\"",
+        "service: \"svc\"",
+        "forward_to: \"http://localhost:8080\"",
+        "reconnect_delay: 5s",
+        "request_timeout: 25s",
+        "ping_interval: 30s",
+        "idle_timeout: 75s",
+    ] {
+        assert!(printed.contains(shown), "{shown:?} missing from {printed}");
+    }
+}
+
+#[test]
+fn debug_output_of_the_config_leaves_out_the_url_query() {
+    let config = ClientConfig {
+        server_url: "wss://example.test/ws?token=q-secret".to_string(),
+        ..ClientConfig::default()
+    };
+    let printed = format!("{config:?}");
+    assert!(!printed.contains("q-secret"), "{printed}");
+    assert!(
+        printed.contains("server_url: \"wss://example.test/ws\""),
+        "{printed}"
+    );
 }

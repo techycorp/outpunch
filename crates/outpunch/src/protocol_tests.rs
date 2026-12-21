@@ -270,3 +270,22 @@ fn incoming_with_body(body: Option<&str>, encoding: Option<&str>) -> IncomingReq
         body_encoding: encoding.map(str::to_string),
     }
 }
+
+#[test]
+fn debug_output_of_an_auth_message_hides_the_token() {
+    let auth = AuthMessage {
+        msg_type: "auth".to_string(),
+        token: "t0k3n-value".to_string(),
+        service: "svc".to_string(),
+    };
+    for printed in [format!("{auth:?}"), format!("{:?}", Message::Auth(auth))] {
+        assert!(!printed.contains("t0k3n-value"), "{printed}");
+        for shown in [
+            "msg_type: \"auth\"",
+            "token: \"<redacted>\"",
+            "service: \"svc\"",
+        ] {
+            assert!(printed.contains(shown), "{shown:?} missing from {printed}");
+        }
+    }
+}
