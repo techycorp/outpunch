@@ -26,6 +26,10 @@ export interface IncomingRequest {
   body?: string
   /** `"base64"` when `body` is base64 of bytes that are not UTF-8. */
   bodyEncoding?: string
+  /** The path after the service as the caller sent it, percent-encoding intact, no leading slash. */
+  rawPath?: string
+  /** The query string after `?` as the caller sent it; absent when there is none or it is empty. */
+  rawQuery?: string
 }
 
 export interface ServerConfig {
