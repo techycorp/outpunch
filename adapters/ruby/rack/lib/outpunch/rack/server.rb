@@ -8,7 +8,7 @@ module Outpunch
   module Rack
     # Ruby-facing wrapper around the native outpunch core server.
     class Server
-      HOP_BY_HOP = %w[HOST CONNECTION UPGRADE].freeze
+      HOP_BY_HOP = %w[HOST CONNECTION UPGRADE TRANSFER-ENCODING].freeze
 
       # client_idle_timeout: seconds a connected client may send nothing (not even a WebSocket
       # ping) before it is treated as gone; clients ping every 30 s by default.
@@ -71,10 +71,12 @@ module Outpunch
 
       # Extract and normalize HTTP headers from a Rack env hash.
       def extract_proxy_headers(headers)
+        # Rack keeps the body's Content-Type outside the HTTP_ keys. Content-Length is not
+        # forwarded: the client computes it from the body it sends.
         headers
           .to_h
-          .select { |k, _| k.to_s.start_with?("HTTP_") }
-          .transform_keys { |k| k.to_s.sub("HTTP_", "").tr("_", "-") }
+          .select { |k, _| k.to_s.start_with?("HTTP_") || k.to_s == "CONTENT_TYPE" }
+          .transform_keys { |k| k.to_s.delete_prefix("HTTP_").tr("_", "-") }
           .reject { |k, _| HOP_BY_HOP.include?(k) }
       end
 
