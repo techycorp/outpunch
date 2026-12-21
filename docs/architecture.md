@@ -224,9 +224,9 @@ let config = ClientConfig {
 
 Runs forever, calling `run_connection(&config)` in a loop. Each connection:
 
-1. Connects to the server via tokio-tungstenite (TLS through rustls)
+1. Connects to the server via tokio-tungstenite (TLS through rustls), giving up after `idle_timeout`
 2. Sends the auth message with token and service name
-3. Waits for `auth_ok` (or returns on rejection)
+3. Waits for `auth_ok` (or returns on rejection); steps 2 and 3 together give up after `idle_timeout`
 4. Loops: receives a `TunnelRequest`, forwards it to the local service via reqwest, sends the `TunnelResponse` back; pings every `ping_interval` and gives up after `idle_timeout` without hearing from the server
 5. When the connection ends, `run` waits `reconnect_delay` and goes to step 1
 

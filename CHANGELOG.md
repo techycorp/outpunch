@@ -60,6 +60,14 @@
   attachment`, so browsers downloaded HTML and JSON. The upstream headers are now copied as sent.
 - **The tunnel client returns the local service's redirects** instead of following them, so callers
   see the `Location` and `Set-Cookie` of a 302.
+- **The tunnel client no longer turns a broken local response into a 200.** A response cut off
+  mid-body now gives a 502 (a 504 when it stalls past the request timeout) instead of a 200 with an
+  empty body, and a 502's body no longer names the local service's address, path or query string.
+- **The tunnel client logs a broken server connection as an error.** A connection that ends without
+  a close frame is logged as `reason=error` with its error, not as `server_closed`. In Python and
+  Ruby, `run_connection` now raises `RuntimeError` for it instead of returning normally.
+- **The tunnel client no longer hangs on a server that accepts and then says nothing.** Connecting
+  and authenticating each give up after the idle timeout (75 s by default) and reconnect.
 - **Python: Ctrl-C stops `outpunch.run()`.** It used to block through SIGINT, so Ctrl-C did nothing.
   Called on the main thread, `run()` now checks for signals every 100 ms; on Ctrl-C it closes the
   tunnel's connection, aborts in-flight forwarded requests, and raises `KeyboardInterrupt` (or
