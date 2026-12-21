@@ -33,6 +33,8 @@
   `outpunch_client::init_stderr_logging`; `Connection::id()` and `Connection::service()`;
   `outpunch_client::ConnectionError`; `protocol::short_id`.
 
+- **Node: `engines` declares the Node versions the package runs on**, `^18.17.0 || >=20.3.0`: the
+  addon needs Node-API 9. npm warns when installing on an older Node.
 - **`just sim`**: a local simulator (`crates/outpunch-sim`, not published) that runs a server, a
   client and a stand-in service, replays traffic from a file with failure events, and shows every
   log live and in files.
