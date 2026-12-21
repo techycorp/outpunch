@@ -322,6 +322,49 @@ async fn request_body_read_error_is_a_bad_request_not_too_large() {
     assert_eq!(body.as_ref(), b"could not read request body");
 }
 
+const BODY_LIMIT: usize = 100;
+
+/// The status of a request whose body arrives in chunks of these sizes, to a server with
+/// `max_body_size` `BODY_LIMIT` and no client: 502 means the body was read and passed on.
+async fn status_for_body_chunks(sizes: &[usize]) -> StatusCode {
+    let server = Arc::new(OutpunchServer::new(outpunch::server::ServerConfig {
+        max_body_size: BODY_LIMIT,
+        ..config(Duration::from_secs(1))
+    }));
+    let chunks: Vec<Result<axum::body::Bytes, std::io::Error>> = sizes
+        .iter()
+        .map(|&n| Ok(axum::body::Bytes::from(vec![b'x'; n])))
+        .collect();
+    handle_tunnel(
+        server,
+        "my-service".to_string(),
+        "upload".to_string(),
+        Method::POST,
+        None,
+        HeaderMap::new(),
+        Body::from_stream(futures_util::stream::iter(chunks)),
+    )
+    .await
+    .status()
+}
+
+#[tokio::test]
+async fn request_body_of_exactly_the_limit_is_accepted() {
+    assert_eq!(
+        status_for_body_chunks(&[BODY_LIMIT]).await,
+        StatusCode::BAD_GATEWAY
+    );
+}
+
+#[tokio::test]
+async fn request_body_over_the_limit_across_chunks_is_too_large() {
+    let first = BODY_LIMIT / 2;
+    assert_eq!(
+        status_for_body_chunks(&[first, BODY_LIMIT + 1 - first]).await,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+}
+
 // The client reads nothing until every request is queued, so the pipe fills and the rest wait in
 // the adapter's queue; none may be lost there.
 #[tokio::test(start_paused = true)]
