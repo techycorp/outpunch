@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use pyo3::exceptions::PyRuntimeError;
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
@@ -74,18 +74,26 @@ impl ClientConfig {
 }
 
 impl ClientConfig {
-    fn to_rust(&self) -> outpunch_client::ClientConfig {
-        outpunch_client::ClientConfig {
+    fn to_rust(&self) -> Result<outpunch_client::ClientConfig, String> {
+        Ok(outpunch_client::ClientConfig {
             server_url: self.server_url.clone(),
             secret: self.secret.clone(),
             service: self.service.clone(),
             forward_to: self.forward_to.clone(),
-            reconnect_delay: Duration::from_secs_f64(self.reconnect_delay),
-            request_timeout: Duration::from_secs_f64(self.request_timeout),
-            ping_interval: Duration::from_secs_f64(self.ping_interval),
-            idle_timeout: Duration::from_secs_f64(self.idle_timeout),
-        }
+            reconnect_delay: seconds("reconnect_delay", self.reconnect_delay)?,
+            request_timeout: seconds("request_timeout", self.request_timeout)?,
+            ping_interval: seconds("ping_interval", self.ping_interval)?,
+            idle_timeout: seconds("idle_timeout", self.idle_timeout)?,
+        })
     }
+}
+
+/// `value` seconds of the setting `name`, or why no Duration holds it (NaN, infinite, negative or
+/// too large).
+fn seconds(name: &str, value: f64) -> Result<Duration, String> {
+    Duration::try_from_secs_f64(value).map_err(|e| {
+        format!("{name} must be a finite, non-negative number of seconds, got {value:?}: {e}")
+    })
 }
 
 /// Run the tunnel client forever, reconnecting on failure.
@@ -94,7 +102,7 @@ impl ClientConfig {
 /// connection is closed; in-flight forwarded requests are aborted.
 #[pyfunction]
 fn run(py: Python<'_>, config: &ClientConfig) -> PyResult<()> {
-    let rust_config = config.to_rust();
+    let rust_config = config.to_rust().map_err(PyValueError::new_err)?;
     let interval = signal_check_interval(is_main_thread(py)?);
     py.detach(|| {
         // Multi-threaded by default (TOKIO_BUILDER): https://github.com/PyO3/pyo3-async-runtimes/blob/6320af5dcb62e5b4d1556fdb5ed81fb06a4fadf0/src/tokio.rs
@@ -167,7 +175,7 @@ async fn until_signalled<E>(
 /// Run a single connection attempt. Returns a Python awaitable.
 #[pyfunction]
 fn run_connection<'py>(py: Python<'py>, config: &ClientConfig) -> PyResult<Bound<'py, PyAny>> {
-    let rust_config = config.to_rust();
+    let rust_config = config.to_rust().map_err(PyValueError::new_err)?;
     pyo3_async_runtimes::tokio::future_into_py(py, async move {
         outpunch_client::run_connection(&rust_config)
             .await

@@ -1,4 +1,22 @@
-from outpunch import ClientConfig
+import math
+
+import pytest
+
+from outpunch import ClientConfig, run_connection
+
+BAD_SECONDS = [
+    pytest.param(math.nan, id="nan"),
+    pytest.param(math.inf, id="infinity"),
+    pytest.param(-1.0, id="negative"),
+    pytest.param(1e300, id="too-large"),
+]
+
+
+@pytest.mark.parametrize("value", BAD_SECONDS)
+async def test_run_connection_must_raise_value_error_for_a_duration_no_tunnel_can_use(value: float) -> None:
+    c = ClientConfig(server_url="ws://127.0.0.1:9/ws", secret="s", service="svc", ping_interval=value)
+    with pytest.raises(ValueError, match="ping_interval"):
+        await run_connection(c)
 
 
 def test_config_defaults():
