@@ -91,7 +91,12 @@ module TunnelHarness
     end
 
     def include?(pattern)
-      @lock.synchronize { @lines.any? { |line| line.match?(pattern) } }
+      !first_match(pattern).nil?
+    end
+
+    # The MatchData of the first line matching `pattern`, or nil.
+    def first_match(pattern)
+      @lock.synchronize { @lines.lazy.filter_map { |line| line.match(pattern) }.first }
     end
   end
 

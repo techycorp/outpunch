@@ -203,7 +203,8 @@ RSpec.describe Outpunch::Rack::Connection do
         requests.each(&:join)
 
         expect(eventually { !server.connected?("svc") }).to be true
-        # The stalled write began after `started` and had 0.5 s to finish.
+        # A lower bound only: it mostly reflects the 0.5 s request timeout the requests wait out.
+        # The unit spec "waits out the rest of the write timeout" covers Rack's write deadline.
         expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be >= 0.5
         Outpunch.flush_log
         expect(log.string).to match(

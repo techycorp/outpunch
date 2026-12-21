@@ -14,12 +14,15 @@ RSpec.describe "connection lifecycle and concurrency", :tunnel do
 
   it "does not let a stale disconnect remove a newer connection" do
     old = authed_client(port, service: "svc", token: secret)
+    authenticated = /client authenticated conn=(\d+) service=svc/
+    expect(eventually { log.include?(authenticated) }).to be true
+    old_id = log.first_match(authenticated)[1]
     authed_client(port, service: "svc", token: secret)
 
     old.close
     expect(old.closed?).to be true
     # Logged once the old connection's cleanup has run.
-    expect(eventually { log.include?(/connection closed conn=\d+ service=svc/) }).to be true
+    expect(eventually { log.include?(/connection closed conn=#{old_id} service=svc /) }).to be true
 
     expect(server.connected?("svc")).to be true
   end
