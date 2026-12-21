@@ -166,8 +166,8 @@ The Rails specs' dummy app loads the defaults of the Rails it runs on. They stub
 (`connected?`, `handle_request`), so the WebSocket path (hijack, the connection) runs only in the
 Rack adapter's own specs, on Rack 3.2 and Puma, never under Rails; on Rack 2 only what the Rails
 specs reach runs (the middleware passing requests on, header extraction, response shaping). Not
-covered: Rails 7.1, 7.2 and 8.0, which the gemspec's `railties >= 7.0` allows, and any Rails
-after 8.1 (no upper bound). `python scripts/version.py bump` refreshes both Rails lockfiles.
+covered: Rails 7.1, 7.2 and 8.0, which the gemspec's `railties >= 7.0, < 9` allows, and any Rails
+8 after 8.1; Rails 9, the next untested major, is refused by that upper bound. `python scripts/version.py bump` refreshes both Rails lockfiles.
 
 ## Outside Systems
 

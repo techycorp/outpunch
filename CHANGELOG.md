@@ -20,6 +20,8 @@
   `configuration.logger`. Server events (auth, registration, eviction, close) are now visible in Ruby
   apps; before, only the client's events printed, to stderr. The logger's level decides what outpunch
   emits.
+- **Rails: `outpunch-ruby-rails` requires `railties < 9`.** The bound was `>= 7.0` with no upper
+  limit; CI covers Rails 7.0 and 8.1, so Rails 9 is refused until it is tested.
 
 ### Added
 
