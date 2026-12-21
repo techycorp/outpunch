@@ -674,3 +674,52 @@ async fn pinging_client_stays_registered() {
     assert!(started.elapsed() < Duration::from_secs(5));
     status.abort();
 }
+
+// --- request bodies ---
+
+/// POSTs `body` through the tunnel and returns the request the client receives.
+async fn tunneled_request(body: Vec<u8>) -> protocol::TunnelRequest {
+    use tokio_tungstenite::tungstenite::Message as ClientMessage;
+
+    let addr = serve(Duration::from_secs(10)).await;
+    let mut ws = authed_client(addr).await;
+    let post = tokio::spawn(async move {
+        reqwest::Client::new()
+            .post(format!("http://{addr}/tunnel/my-service/upload"))
+            .body(body)
+            .send()
+            .await
+    });
+    let Some(Ok(ClientMessage::Text(text))) = ws.next().await else {
+        panic!("no request reached the client");
+    };
+    post.abort();
+    match protocol::parse_message(&text).unwrap() {
+        protocol::Message::Request(req) => req,
+        other => panic!("expected a request, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn non_utf8_request_body_is_sent_as_base64() {
+    let req = tunneled_request(vec![0xff, 0xfe, 0x00]).await;
+    assert_eq!(req.body.as_deref(), Some("//4A"));
+    assert_eq!(req.body_encoding.as_deref(), Some("base64"));
+}
+
+#[tokio::test]
+async fn utf8_request_body_is_sent_as_text() {
+    let req = tunneled_request("héllo".as_bytes().to_vec()).await;
+    assert_eq!(req.body.as_deref(), Some("héllo"));
+    assert_eq!(req.body_encoding, None);
+}
+
+#[tokio::test]
+async fn request_content_length_is_not_forwarded() {
+    let req = tunneled_request(vec![0xff, 0xfe, 0x00]).await;
+    assert!(
+        !req.headers.contains_key("content-length"),
+        "{:?}",
+        req.headers
+    );
+}

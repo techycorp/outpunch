@@ -88,6 +88,7 @@ async fn handle_request_no_client_returns_502() {
             query: HashMap::new(),
             headers: HashMap::new(),
             body: None,
+            body_encoding: None,
         })
         .await;
 
@@ -125,6 +126,7 @@ async fn handle_request_timeout_returns_504() {
             query: HashMap::new(),
             headers: HashMap::new(),
             body: None,
+            body_encoding: None,
         })
         .await;
 
@@ -182,6 +184,7 @@ async fn full_request_response_cycle() {
             query: HashMap::new(),
             headers: HashMap::new(),
             body: None,
+            body_encoding: None,
         })
         .await;
 
@@ -317,6 +320,7 @@ async fn disconnect_mid_request_fails_fast_with_502() {
                     query: HashMap::new(),
                     headers: HashMap::new(),
                     body: None,
+                    body_encoding: None,
                 })
                 .await
         }
@@ -357,6 +361,7 @@ async fn stalled_service_does_not_block_other_services() {
                     query: HashMap::new(),
                     headers: HashMap::new(),
                     body: None,
+                    body_encoding: None,
                 })
                 .await
         }
@@ -372,6 +377,7 @@ async fn stalled_service_does_not_block_other_services() {
             query: HashMap::new(),
             headers: HashMap::new(),
             body: None,
+            body_encoding: None,
         }),
     )
     .await
@@ -429,6 +435,7 @@ async fn client_cannot_answer_another_services_request() {
                     query: HashMap::new(),
                     headers: HashMap::new(),
                     body: None,
+                    body_encoding: None,
                 })
                 .await
         }
@@ -492,6 +499,7 @@ async fn connection_routes_response_to_pending_request() {
                 query: HashMap::new(),
                 headers: HashMap::new(),
                 body: None,
+                body_encoding: None,
             })
             .await
     });
@@ -551,6 +559,7 @@ async fn handle_request_returns_502_when_client_channel_closed() {
             query: HashMap::new(),
             headers: HashMap::new(),
             body: None,
+            body_encoding: None,
         })
         .await;
 
@@ -592,6 +601,7 @@ async fn handle_request_returns_502_when_oneshot_sender_dropped() {
             query: HashMap::new(),
             headers: HashMap::new(),
             body: None,
+            body_encoding: None,
         })
         .await;
 
@@ -635,6 +645,7 @@ async fn connection_ignores_malformed_messages() {
                 query: HashMap::new(),
                 headers: HashMap::new(),
                 body: None,
+                body_encoding: None,
             })
             .await
     });
@@ -705,6 +716,7 @@ fn plain_request(service: &str) -> IncomingRequest {
         query: HashMap::new(),
         headers: HashMap::new(),
         body: None,
+        body_encoding: None,
     }
 }
 
@@ -1081,6 +1093,7 @@ async fn request_is_pending_until_its_caller_is_answered() {
                     query: HashMap::new(),
                     headers: HashMap::new(),
                     body: None,
+                    body_encoding: None,
                 })
                 .await
         })

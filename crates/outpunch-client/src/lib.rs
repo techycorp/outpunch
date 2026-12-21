@@ -332,7 +332,7 @@ pub async fn forward_request(
     }
 
     if let Some(body) = &req.body {
-        http_req = http_req.body(body.clone());
+        http_req = http_req.body(protocol::decode_body(body, req.body_encoding.as_deref()));
     }
 
     match fetch(http_req.timeout(config.request_timeout)).await {
