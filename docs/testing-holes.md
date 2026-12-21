@@ -92,3 +92,14 @@ exhaustively (9 runs, liveness included). Neither their results nor their durati
 measured: no TLC run has happened since the baseline was added (2026-12-21). `DrainDeath.cfg`'s
 liveness run may take over an hour, so the job's timeout is 350 minutes; the first weekly run
 measures it.
+
+## Raw Request Target Under Puma (unverified)
+
+`adapters/ruby/rails/app/controllers/outpunch/tunnel_controller.rb`, `raw_path`
+
+The Rails request specs build the request with Rack's mock environment, whose `PATH_INFO` is the
+undecoded path, and the controller reads it through Rails' `ORIGINAL_FULLPATH`. That Puma also leaves
+`PATH_INFO` and `QUERY_STRING` undecoded was seen once, by hand, with Puma 6.6.1 on 2026-12-21
+(`/outpunch/svc/files/a%2Fb/..%2Fx//y/?q=a%26b&a[]=1` arrived as sent); no test runs the adapter
+under Puma. The client's climb check also rests on how local services read a path (one decoding,
+`/` and `\` as separators); a service that decodes twice is not covered.

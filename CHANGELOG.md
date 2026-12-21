@@ -4,6 +4,12 @@
 
 ### Changed
 
+- **`request` messages carry `raw_path` and `raw_query`.** Rust: `IncomingRequest` and
+  `TunnelRequest` gain `raw_path` and `raw_query` (`Option<String>`), so struct literals must set
+  them. Node: `handleRequest` accepts `rawPath` and `rawQuery`. Ruby: `Outpunch::Server#handle_request`
+  takes them as optional 7th and 8th arguments, `Outpunch::Rack::Server#handle_request` as `raw_path:`
+  and `raw_query:` keywords, and the Rails hook payload holds them. The decoded `path` and `query`
+  are still sent.
 - **The copyright holder is TechyCorp.** The MIT license's notice now reads "Copyright (c) 2026
   TechyCorp"; the license itself is unchanged.
 - **Logging follows `docs/logging.md`.** The Rust crates log through `tracing`; the client CLI and the
@@ -39,6 +45,17 @@
 
 ### Fixed
 
+- **Local services receive the URL exactly as the caller sent it.** Node and Rails decoded the query
+  and the client joined it back unencoded, so `?q=a%26b` arrived as `q=a&b` and a value with `#`,
+  `=` or `%` was corrupted; axum and Rails decoded `%2F` in the path; axum dropped `?flag` and
+  repeated keys; Rails flattened `a[]=1&a[]=2`. Every adapter now sends the raw path and query
+  string, and the client appends them to `forward_to` unchanged
+  ([ADR 0005](docs/decisions/0005-raw-request-target-on-the-wire.md) (raw request target)).
+- **A path can no longer climb out of `forward_to`'s path.** `..%2F`, `%2e%2e/`, `..%5c` and plain
+  `../` that would reach above a `forward_to` such as `http://host/base` get a 400 from the client and
+  are not forwarded; `a/../b` still is. Mixed versions: a new client behind an old server applies the
+  check to the decoded path and forwards the decoded query as before; an old client behind a new
+  server ignores the raw fields and keeps the old behaviour, so upgrade clients to get both fixes.
 - **Rust: `ServerConfig`, `ClientConfig` and `AuthMessage` no longer print the secret.** Their `Debug`
   output shows `secret: "<redacted>"` (`token` for `AuthMessage`, also inside `Message::Auth`) and
   every other field; `ClientConfig` shows `server_url` without its query string.

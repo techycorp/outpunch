@@ -108,8 +108,10 @@ Server → Client:  {
   "request_id": "550e8400-e29b-41d4-a716-446655440000",
   "service": "my-service",
   "method": "POST",
-  "path": "api/do-thing",
-  "query": {"foo": "bar"},
+  "path": "api/do thing",
+  "query": {"foo": "a&b"},
+  "raw_path": "api/do%20thing",
+  "raw_query": "foo=a%26b",
   "headers": {"Authorization": "Bearer eyJ...", "Content-Type": "application/json"},
   "body": "...",
   "body_encoding": "base64"
@@ -124,6 +126,24 @@ Client → Server:  {
   "body_encoding": "base64"
 }
 ```
+
+The URL travels in its raw form ([ADR 0005](decisions/0005-raw-request-target-on-the-wire.md)
+(raw request target)). `raw_path` is the path after `/tunnel/<service>/` exactly as the caller sent it,
+percent-encoding intact and with no leading slash (`""` when there is none); `raw_query` is the query
+string after `?` exactly as sent, left out when there is none or it is empty. Every adapter sends both.
+The client builds the local URL as `forward_to` (without its trailing `/`), `/`, `raw_path`, then
+`?` and `raw_query` when there is one, re-encoding and decoding nothing; its HTTP client resolves `.`
+and `..` segments by the URL standard. `path` (decoded) and `query` (decoded, one value per key) still
+travel for clients that predate the raw fields, and a client uses them when a server sends no
+`raw_path`; adapters also send no `raw_path` when dot segments or an encoded service name make the
+target disagree with the service it was routed to.
+
+The client refuses a path whose `..` segments climb above `forward_to`'s path: it answers 400
+(`{"error":"path climbs above the service root"}`) and forwards nothing. It reads the path as a local
+service might: each segment percent-decoded once (so `..%2F`, `%2e%2e/` and `..%5c` count), `/` and
+`\` both separators, tabs and line breaks dropped, anything after `;` ignored, empty segments not
+counted. Dot segments that stay inside (`a/../b`) are forwarded. The check applies to `raw_path` and
+to the decoded `path` alike.
 
 Bodies are JSON strings. A request body that is valid UTF-8 is sent as text with no `body_encoding`;
 any other request body is sent as base64 with `"body_encoding": "base64"`, and the client decodes it
