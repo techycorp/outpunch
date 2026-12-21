@@ -141,7 +141,9 @@ RSpec.describe "Outpunch logging" do
   describe "delivery by the background thread (no flush_log)" do
     let(:hand_off) { HandOffLogger.new }
 
-    it "writes events to the logger" do
+    it "writes events to the logger as they are queued, not at the next poll" do
+      # With an hour between polls, only the queue's wake-up can deliver within next_line's limit.
+      stub_const("Outpunch::LOG_POLL_S", 3600.0)
       Outpunch.logger = hand_off
       conn, runner, = auth("log-secret")
 
