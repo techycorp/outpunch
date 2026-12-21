@@ -1055,3 +1055,26 @@ async fn each_request_is_logged_once_with_its_path_and_status_but_not_its_query(
     );
     conn_handle.abort();
 }
+
+#[test]
+fn debug_output_of_the_config_hides_the_secret() {
+    let config = ClientConfig {
+        secret: "s3cr3t-value".to_string(),
+        service: "svc".to_string(),
+        ..ClientConfig::default()
+    };
+    let printed = format!("{config:?}");
+    assert!(!printed.contains("s3cr3t-value"), "{printed}");
+    for shown in [
+        "server_url: \"ws://localhost:3000/ws\"",
+        "secret: \"<redacted>\"",
+        "service: \"svc\"",
+        "forward_to: \"http://localhost:8080\"",
+        "reconnect_delay: 5s",
+        "request_timeout: 25s",
+        "ping_interval: 30s",
+        "idle_timeout: 75s",
+    ] {
+        assert!(printed.contains(shown), "{shown:?} missing from {printed}");
+    }
+}

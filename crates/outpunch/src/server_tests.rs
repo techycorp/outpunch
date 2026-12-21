@@ -1191,3 +1191,23 @@ async fn a_connection_that_never_authenticates_is_logged() {
         (tracing::Level::INFO, Some("timeout"))
     );
 }
+
+#[test]
+fn debug_output_of_the_config_hides_the_secret() {
+    let config = ServerConfig {
+        secret: "s3cr3t-value".to_string(),
+        max_body_size: 4321,
+        ..ServerConfig::default()
+    };
+    let printed = format!("{config:?}");
+    assert!(!printed.contains("s3cr3t-value"), "{printed}");
+    for shown in [
+        "secret: \"<redacted>\"",
+        "timeout: 25s",
+        "max_body_size: 4321",
+        "auth_timeout: 10s",
+        "client_idle_timeout: 90s",
+    ] {
+        assert!(printed.contains(shown), "{shown:?} missing from {printed}");
+    }
+}
