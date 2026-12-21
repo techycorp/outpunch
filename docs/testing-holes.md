@@ -59,6 +59,31 @@ TLS.
 
 `crates/outpunch-axum/src/lib_tests.rs`
 
+The outpunch-axum slow-reader tests open about 700 loopback connections and push tens of MB per run.
+Several copies of the suite running at once on one macOS machine run out of local ports
+(EADDRNOTAVAIL, os error 49) or kernel buffer memory (ENOBUFS, 55), and the uploads fail (34/60 runs
+with six concurrent copies; 0/20 with one copy under heavy CPU load, 2026-12-13). Run one copy at a
+time; this is a machine limit, not a defect.
+
+## RunDropOther.cfg's Added Invariants (unverified)
+
+`spec/RunDropOther.cfg`
+
+`NoTimeoutAfterDisconnect` and `NoPendingOnFinishedConn` were added to this config (2026-12-21) by
+reading only, from a hand trace of `RunDropped` and `Cleanup` in `spec/Tunnel.tla`; TLC has not run
+it since. Only `just tla-all` checks it (about 3 hours for this config alone), which no weekly job
+runs, so it stays unverified until someone runs that locally.
+
+## Mutation Check Baselines (unverified)
+
+`scripts/tla/mutants`, run weekly by `.github/workflows/slow.yml`'s `tla` job
+
+Before planting its bugs, the mutation check runs each mutated config's unmutated model
+exhaustively (9 runs, liveness included). Neither their results nor their duration have been
+measured: no TLC run has happened since the baseline was added (2026-12-21). `DrainDeath.cfg`'s
+liveness run may take over an hour, so the job's timeout is 350 minutes; the first weekly run
+measures it.
+
 `slow_reading_client_does_not_lose_requests` and `timed_out_requests_are_not_delivered_later` run on
 in-memory pipes under a paused clock ([testing.md](testing.md#failure-and-edge-case-tests)), so
 neither exercises the kernel's socket buffers any more (unverified there: backpressure from a real TCP
