@@ -39,7 +39,7 @@ impl std::fmt::Display for TunnelError {
 
 impl std::error::Error for TunnelError {}
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ServerConfig {
     pub secret: String,
     pub timeout: Duration,
@@ -61,6 +61,19 @@ impl Default for ServerConfig {
             auth_timeout: Duration::from_secs(10),
             client_idle_timeout: Duration::from_secs(90),
         }
+    }
+}
+
+/// Prints every field but the secret.
+impl std::fmt::Debug for ServerConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerConfig")
+            .field("secret", &"<redacted>")
+            .field("timeout", &self.timeout)
+            .field("max_body_size", &self.max_body_size)
+            .field("auth_timeout", &self.auth_timeout)
+            .field("client_idle_timeout", &self.client_idle_timeout)
+            .finish()
     }
 }
 

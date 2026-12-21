@@ -109,6 +109,8 @@ The catalog. An event not listed here is added here first.
 | debug | `dropped request whose caller was already answered` | `req` |
 | debug | `socket write failed` | `conn`, `error` (the socket was already gone; the connection closes) |
 | info | `request body too large` | `service`, `limit` |
+| warn | `response body not valid base64; sent as is` | `req` (axum: the client marked the body base64) |
+| warn | `invalid response header; responding 500` | `req` (axum: a header name or value from the client is not valid HTTP) |
 
 ### Client (`outpunch-client`)
 

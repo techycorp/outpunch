@@ -67,17 +67,19 @@ async fn handle_tunnel(
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    let body_bytes = match axum::body::to_bytes(body, server.max_body_size()).await {
-        Ok(b) => b,
-        Err(_) => {
-            info!(
-                service = %service,
-                limit = server.max_body_size(),
-                "request body too large"
-            );
+    let limit = server.max_body_size();
+    let mut body_bytes = Vec::new();
+    let mut chunks = body.into_data_stream();
+    while let Some(chunk) = chunks.next().await {
+        let Ok(chunk) = chunk else {
+            return (StatusCode::BAD_REQUEST, "could not read request body").into_response();
+        };
+        if body_bytes.len() + chunk.len() > limit {
+            info!(service = %service, limit, "request body too large");
             return (StatusCode::PAYLOAD_TOO_LARGE, "request body too large").into_response();
         }
-    };
+        body_bytes.extend_from_slice(&chunk);
+    }
 
     let (body, body_encoding) = protocol::encode_body(&body_bytes);
 
@@ -229,11 +231,13 @@ fn tunnel_response_to_axum(resp: outpunch::protocol::TunnelResponse) -> Response
     use base64::engine::general_purpose::STANDARD as BASE64;
 
     let status = StatusCode::from_u16(resp.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    let req = protocol::short_id(&resp.request_id);
 
     let body_bytes = match (resp.body, resp.body_encoding.as_deref()) {
-        (Some(encoded), Some("base64")) => BASE64
-            .decode(&encoded)
-            .unwrap_or_else(|_| encoded.into_bytes()),
+        (Some(encoded), Some("base64")) => BASE64.decode(&encoded).unwrap_or_else(|_| {
+            warn!(req = %req, "response body not valid base64; sent as is");
+            encoded.into_bytes()
+        }),
         (Some(plain), _) => plain.into_bytes(),
         (None, _) => Vec::new(),
     };
@@ -245,6 +249,7 @@ fn tunnel_response_to_axum(resp: outpunch::protocol::TunnelResponse) -> Response
     }
 
     builder.body(Body::from(body_bytes)).unwrap_or_else(|_| {
+        warn!(req = %req, "invalid response header; responding 500");
         Response::builder()
             .status(StatusCode::INTERNAL_SERVER_ERROR)
             .body(Body::from("internal error"))
