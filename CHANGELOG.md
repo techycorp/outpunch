@@ -35,6 +35,9 @@
 
 - **Node: `engines` declares the Node versions the package runs on**, `^18.17.0 || >=20.3.0`: the
   addon needs Node-API 9. npm warns when installing on an older Node.
+- **Node: vite is an optional peer dependency (`^8.0.2`).** `outpunch/vite`'s types import vite,
+  which was only a development dependency. Installing outpunch still does not install vite; npm now
+  refuses a vite outside Vite 8 beside it.
 - **`just sim`**: a local simulator (`crates/outpunch-sim`, not published) that runs a server, a
   client and a stand-in service, replays traffic from a file with failure events, and shows every
   log live and in files.

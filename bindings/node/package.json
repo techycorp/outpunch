@@ -48,5 +48,13 @@
   },
   "engines": {
     "node": "^18.17.0 || >=20.3.0"
+  },
+  "peerDependencies": {
+    "vite": "^8.0.2"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
   }
 }

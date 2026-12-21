@@ -10,4 +10,10 @@ describe('package.json', () => {
   it('engines must name the oldest Node that loads the addon', () => {
     expect(manifest.engines?.node).toBe('^18.17.0 || >=20.3.0');
   });
+
+  // dist/vite.d.ts imports vite's types; only users of `outpunch/vite` need vite installed.
+  it('vite must be an optional peer, on the major the plugin is tested with', () => {
+    expect(manifest.peerDependencies?.vite).toBe(manifest.devDependencies.vite);
+    expect(manifest.peerDependenciesMeta?.vite).toStrictEqual({ optional: true });
+  });
 });
