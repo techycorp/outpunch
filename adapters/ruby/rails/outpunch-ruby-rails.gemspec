@@ -16,7 +16,7 @@ Gem::Specification.new do |spec|
   spec.required_ruby_version = ">= 3.1"
 
   spec.add_dependency "outpunch-ruby-rack", Outpunch::Rails::VERSION
-  spec.add_dependency "railties", ">= 7.0"
+  spec.add_dependency "railties", ">= 7.0", "< 9"
 
   spec.add_development_dependency "rspec-rails", "~> 6.0"
   spec.add_development_dependency "rails", "~> 7.0"
