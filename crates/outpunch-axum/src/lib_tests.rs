@@ -312,8 +312,9 @@ async fn timed_out_requests_are_not_delivered_later() {
     // wrote it before then: one frame for each read up to TIMEOUT (one at 0, then one per PACE),
     // plus the frames already written and not yet read at that moment, which is what the buffers
     // between them hold: the pipe's whole frames and one partial frame, one partial frame in the
-    // client's read buffer, and one frame in the server's WebSocket sink. 17 + 7 = 24 of 100;
-    // without the check all 100 arrive.
+    // client's read buffer, and one frame in the server's WebSocket sink. PIPE_BYTES / BODY_BYTES
+    // (4) is an upper bound on the pipe's whole frames: with frame overhead only 3 fit.
+    // 17 + 7 = 24 of 100; without the check all 100 arrive.
     let reads_before_timeout = (TIMEOUT.as_millis() / PACE.as_millis()) as usize + 1;
     let buffered = PIPE_BYTES / BODY_BYTES + 3;
     assert!(received > 0, "no request reached the client at all");
