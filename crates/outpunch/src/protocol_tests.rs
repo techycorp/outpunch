@@ -241,7 +241,12 @@ fn encode_body_of_non_utf8_is_base64() {
 
 #[test]
 fn decode_body_reverses_encode_body() {
-    let samples: [&[u8]; 4] = [b"plain text", "héllo".as_bytes(), &[0xff, 0xfe, 0x00], &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]];
+    let samples: [&[u8]; 4] = [
+        b"plain text",
+        "héllo".as_bytes(),
+        &[0xff, 0xfe, 0x00],
+        &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a],
+    ];
     for bytes in samples {
         let (body, encoding) = encode_body(bytes);
         let decoded = body.map(|b| decode_body(&b, encoding.as_deref()));
