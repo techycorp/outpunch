@@ -17,5 +17,6 @@ test-system: build-debug
 	npm run build:js
 	npx vitest run tests/system
 
+# Fast tier, one line per test
 test-verbose: build-debug
-	npx vitest run --reporter=verbose
+	npx vitest run tests/integration --reporter=verbose
