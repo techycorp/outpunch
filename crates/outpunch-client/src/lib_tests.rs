@@ -165,6 +165,91 @@ async fn forward_request_returns_502_when_service_unreachable() {
 }
 
 #[tokio::test]
+async fn forward_request_502_body_names_no_internal_address() {
+    let client = reqwest::Client::new();
+    let config = ClientConfig {
+        forward_to: "http://127.0.0.1:1".to_string(), // nothing listening
+        ..ClientConfig::default()
+    };
+    let req = make_request(
+        "internal/admin",
+        HashMap::from([("token".into(), "q-secret".into())]),
+    );
+
+    let resp = forward_request(&client, &config, &req).await;
+
+    assert_eq!(resp.status, 502);
+    let body = resp.body.unwrap();
+    assert!(body.contains("local service error"), "{body}");
+    for internal in ["127.0.0.1:1", "internal/admin", "q-secret"] {
+        assert!(!body.contains(internal), "{internal} in {body}");
+    }
+}
+
+/// A local service that reads one request head, writes `response` as raw bytes, then closes the
+/// connection or, with `hold`, keeps it open.
+async fn start_raw_http_server(response: &'static [u8], hold: bool) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            tokio::spawn(async move {
+                let mut head = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = stream.read(&mut buf).await.unwrap();
+                    assert!(n > 0, "the client closed before its request head ended");
+                    head.extend_from_slice(&buf[..n]);
+                }
+                stream.write_all(response).await.unwrap();
+                if hold {
+                    std::future::pending::<()>().await;
+                }
+            });
+        }
+    });
+    format!("http://127.0.0.1:{}", addr.port())
+}
+
+/// Headers promising a 100-byte body, and only 5 bytes of it.
+const TRUNCATED_RESPONSE: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nshort";
+
+#[tokio::test]
+async fn forward_request_returns_502_when_the_body_is_cut_off() {
+    let base_url = start_raw_http_server(TRUNCATED_RESPONSE, false).await;
+    let client = reqwest::Client::new();
+    let config = ClientConfig {
+        forward_to: base_url,
+        ..ClientConfig::default()
+    };
+    let req = make_request("test", HashMap::new());
+
+    let resp = forward_request(&client, &config, &req).await;
+
+    assert_eq!(resp.status, 502);
+    let body = resp.body.unwrap();
+    assert!(body.contains("local service error"), "{body}");
+}
+
+#[tokio::test]
+async fn forward_request_returns_504_when_the_body_stalls() {
+    let base_url = start_raw_http_server(TRUNCATED_RESPONSE, true).await;
+    let client = reqwest::Client::new();
+    let config = ClientConfig {
+        forward_to: base_url,
+        request_timeout: Duration::from_millis(200),
+        ..ClientConfig::default()
+    };
+    let req = make_request("test", HashMap::new());
+
+    let resp = forward_request(&client, &config, &req).await;
+
+    assert_eq!(resp.status, 504);
+}
+
+#[tokio::test]
 async fn forward_request_returns_504_on_timeout() {
     let app = Router::new().route(
         "/slow",
@@ -602,6 +687,89 @@ async fn authenticate_fails_on_unexpected_message_type() {
             .unwrap_err()
             .to_string()
             .contains("unexpected message during auth")
+    );
+}
+
+#[tokio::test]
+async fn run_connection_returns_the_error_when_the_server_connection_breaks() {
+    use tokio::io::AsyncWriteExt;
+    // A raw TCP server: authenticate, then send half a text frame and drop the socket.
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+        let _ = ws.next().await;
+        ws.send(WsMessage::text(r#"{"type":"auth_ok"}"#))
+            .await
+            .unwrap();
+        ws.get_mut().write_all(&[0x81, 0x05, b'h']).await.unwrap();
+    });
+    let config = ClientConfig {
+        server_url: format!("ws://127.0.0.1:{}/ws", addr.port()),
+        secret: "s".to_string(),
+        service: "svc".to_string(),
+        ..ClientConfig::default()
+    };
+
+    let result = run_connection(&config).await;
+
+    let err = result.expect_err("a broken connection ended as a clean close");
+    assert!(err.downcast_ref::<ConnectionError>().is_none(), "{err}");
+}
+
+/// Runs one connection with a short idle timeout. The outer limit only guards against a hang.
+async fn run_connection_with_short_idle(
+    server_url: String,
+) -> Result<Result<(), Box<dyn std::error::Error + Send + Sync>>, tokio::time::error::Elapsed> {
+    let config = ClientConfig {
+        server_url,
+        secret: "s".to_string(),
+        service: "svc".to_string(),
+        idle_timeout: Duration::from_millis(300),
+        ..ClientConfig::default()
+    };
+    tokio::time::timeout(Duration::from_secs(10), run_connection(&config)).await
+}
+
+#[tokio::test]
+async fn run_connection_gives_up_on_a_server_that_never_answers_the_handshake() {
+    // Accepts the TCP connection and holds it without writing a byte.
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let (_held, _) = listener.accept().await.unwrap();
+        std::future::pending::<()>().await;
+    });
+
+    let result = run_connection_with_short_idle(format!("ws://127.0.0.1:{}/ws", addr.port())).await;
+
+    assert!(
+        matches!(
+            &result,
+            Ok(Err(e)) if matches!(e.downcast_ref(), Some(ConnectionError::Connect(_)))
+        ),
+        "{result:?}"
+    );
+}
+
+#[tokio::test]
+async fn run_connection_gives_up_on_a_server_that_never_answers_auth() {
+    let ws_url = start_raw_ws_server(|mut socket| async move {
+        let _ = socket.recv().await;
+        std::future::pending::<()>().await;
+        drop(socket);
+    })
+    .await;
+
+    let result = run_connection_with_short_idle(ws_url).await;
+
+    assert!(
+        matches!(
+            &result,
+            Ok(Err(e)) if matches!(e.downcast_ref(), Some(ConnectionError::ServerSilent(_)))
+        ),
+        "{result:?}"
     );
 }
 

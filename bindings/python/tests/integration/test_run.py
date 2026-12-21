@@ -54,8 +54,9 @@ async def test_run_connection_must_raise_runtime_error_with_the_client_error_tex
 # deliver the cancel, and a loop-blocking run_connection fails the dropped check below.
 async def test_cancelling_the_task_awaiting_run_connection_must_close_its_connection():
     with HoldingServer() as server:
-        # The client waits for its auth reply without a timeout, so a run_connection that blocks
-        # this loop would hang the test; the drop ends the connection and gives the loop back.
+        # The client waits for its auth reply up to its idle timeout, an hour here, so a
+        # run_connection that blocks this loop would hang the test; the drop at BOUND_S ends the
+        # connection and gives the loop back.
         bound = threading.Timer(BOUND_S, server.drop)
         bound.start()
         try:
