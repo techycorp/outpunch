@@ -106,9 +106,9 @@ not guaranteed.
 - a) accept: keep the request-id tag, lose strict ordering
 - b) queue them with native events: keep ordering, lose the request-id tag
 
-Decision: a. No binding guarantees this order: Python and Node also deliver native events
-through a queue (a drain thread, a threadsafe function), while host-side events are written
-directly.
+Decision: a. No binding guarantees this order: only Ruby routes native events to the host's
+logging (Python prints them to stderr, Node does not print them; docs/logging.md), while
+host-side events are written directly.
 
 ### Q3. A stalled client is logged twice — resolved: a
 

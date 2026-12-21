@@ -17,7 +17,8 @@ pub struct TlsServer {
     pub ca_pem: String,
 }
 
-/// Serve one WebSocket connection at a time: read the auth message, answer `auth_ok`, close.
+/// Serve WebSocket connections, each on its own task: read the auth message, answer `auth_ok`,
+/// close.
 pub async fn spawn() -> TlsServer {
     spawn_with_versions(rustls::DEFAULT_VERSIONS).await
 }

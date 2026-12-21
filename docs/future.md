@@ -223,10 +223,6 @@ Close": adapters cannot pass the core a reason when they close a connection.
   `## [Unreleased]` with links at the bottom; `README.md`'s License section says only "MIT".
 - [`ci-ok`](glossary.md#ci-ok) is not a required status check: `master` has no branch protection
   and no rulesets. Recommended: require `ci-ok` on `master`.
-- The Python package's local uv build doesn't rebuild when `crates/` or the root `Cargo.lock`
-  change: its `cache-keys` (`bindings/python/pyproject.toml`) cover only the binding's own files. CI
-  forces a rebuild with `uv sync --reinstall-package outpunch`; locally, run the same after a core
-  change.
 - Move the outpunch-axum tests that still use loopback TCP and the wall clock onto the in-memory,
   paused-clock harness (`Network` in `lib_tests.rs`): `client_that_stops_reading_is_disconnected`
   (F7, stopped reader), `socket_of_a_finished_connection_closes_even_if_the_client_never_reads` (F6,

@@ -197,8 +197,7 @@ async fn rejects_invalid_auth_token() {
         .await
         .unwrap();
 
-    // Server may send auth_error then close, or just close.
-    // Either way, the service should not be registered.
+    // The server answers auth_error, then closes.
     let mut got_auth_error = false;
     while let Some(msg) = stream.next().await {
         match msg {

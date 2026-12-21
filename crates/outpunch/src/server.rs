@@ -505,7 +505,6 @@ impl Connection {
 
     /// Signal the connection to close. Causes `run()` to exit.
     pub fn close(&self) {
-        #[cfg_attr(not(feature = "trace"), allow(unused_variables))]
         let closed = self
             .inner
             .incoming_tx
@@ -565,7 +564,6 @@ impl Connection {
         // auth_ok is queued under the same lock, so a client that has it is already routable,
         // and it is the first message the client gets: no request can be queued before it.
         // The channel is still empty here, so try_send cannot fail for lack of room.
-        #[cfg_attr(not(feature = "trace"), allow(clippy::let_and_return))]
         let replaced = {
             let mut state = self.inner.server.state.lock().unwrap();
             let replaced = state.services.insert(
@@ -699,7 +697,6 @@ impl Connection {
             let _ = outgoing_tx.send(serde_json::to_string(&err).unwrap()).await;
             return None;
         };
-        #[cfg_attr(not(feature = "trace"), allow(clippy::question_mark))]
         let Some(raw) = raw else {
             trace_event!({"ev": "auth_end", "conn": self.inner.id});
             info!(conn = self.inner.id, reason = %"closed", "auth not completed");

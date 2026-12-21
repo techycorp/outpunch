@@ -76,7 +76,7 @@ async fn forward_request_get_returns_response() {
     let app = Router::new().route("/api/test", get(|| async { "hello from local" }));
     let base_url = start_local_server(app).await;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         ..ClientConfig::default()
@@ -111,7 +111,7 @@ async fn forward_request_sends_decoded_base64_body_bytes() {
         ..make_request("upload", HashMap::new())
     };
 
-    let resp = forward_request(&reqwest::Client::new(), &config, &req).await;
+    let resp = forward_request(&http_client(), &config, &req).await;
 
     assert_eq!(resp.status, 200);
     let echoed = BASE64.decode(resp.body.as_ref().unwrap()).unwrap();
@@ -123,7 +123,7 @@ async fn forward_request_preserves_request_id() {
     let app = Router::new().route("/test", get(|| async { "ok" }));
     let base_url = start_local_server(app).await;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         ..ClientConfig::default()
@@ -138,7 +138,7 @@ async fn forward_request_preserves_request_id() {
 
 #[tokio::test]
 async fn forward_request_returns_502_when_service_unreachable() {
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: "http://127.0.0.1:1".to_string(), // nothing listening
         ..ClientConfig::default()
@@ -166,7 +166,7 @@ async fn forward_request_returns_502_when_service_unreachable() {
 
 #[tokio::test]
 async fn forward_request_502_body_names_no_internal_address() {
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: "http://127.0.0.1:1".to_string(), // nothing listening
         ..ClientConfig::default()
@@ -219,7 +219,7 @@ const TRUNCATED_RESPONSE: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r
 #[tokio::test]
 async fn forward_request_returns_502_when_the_body_is_cut_off() {
     let base_url = start_raw_http_server(TRUNCATED_RESPONSE, false).await;
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         ..ClientConfig::default()
@@ -236,7 +236,7 @@ async fn forward_request_returns_502_when_the_body_is_cut_off() {
 #[tokio::test]
 async fn forward_request_returns_504_when_the_body_stalls() {
     let base_url = start_raw_http_server(TRUNCATED_RESPONSE, true).await;
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         request_timeout: Duration::from_millis(200),
@@ -260,7 +260,7 @@ async fn forward_request_returns_504_on_timeout() {
     );
     let base_url = start_local_server(app).await;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         request_timeout: Duration::from_millis(50),
@@ -284,7 +284,7 @@ async fn forward_request_post_with_body() {
     );
     let base_url = start_local_server(app).await;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         ..ClientConfig::default()
@@ -316,7 +316,7 @@ async fn forward_request_forwards_headers() {
     );
     let base_url = start_local_server(app).await;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         ..ClientConfig::default()
@@ -375,7 +375,7 @@ async fn forward_request_captures_response_headers() {
     );
     let base_url = start_local_server(app).await;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         ..ClientConfig::default()
@@ -396,7 +396,7 @@ async fn forward_request_handles_404() {
     let app = Router::new(); // no routes — everything 404s
     let base_url = start_local_server(app).await;
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let config = ClientConfig {
         forward_to: base_url,
         ..ClientConfig::default()
