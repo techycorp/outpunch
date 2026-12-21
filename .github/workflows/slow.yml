@@ -17,7 +17,7 @@ env:
 
 jobs:
   # Only the mutation and trace checks (about 35 s). The full model run (`just tla-all`) takes about
-  # 5 hours on all cores of a laptop: past a runner's limits and the free minutes, so it stays local.
+  # 5 hours on all cores of a laptop: past a runner's limits, so it stays local.
   tla:
     runs-on: ubuntu-latest
     timeout-minutes: 30
