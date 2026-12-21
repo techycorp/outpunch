@@ -65,6 +65,14 @@ The happy path is easy. Failure modes are where production breaks:
 - Server shuts down cleanly while requests are in-flight (no test yet)
 - WebSocket connection drops and reconnects under load (no test yet)
 
+Tests whose outcome depends on timing or backpressure run without a real network or clock: in
+`outpunch-axum`'s `lib_tests.rs`, `Network` serves the router over in-memory `tokio::io::duplex` pipes
+(64 KiB each way) and the test runs under a paused clock (`#[tokio::test(start_paused = true)]`), so
+timeouts and pacing happen in virtual time and the result does not depend on the machine's load.
+`slow_reading_client_does_not_lose_requests` and `timed_out_requests_are_not_delivered_later` use it;
+the axum tests that still use loopback TCP and the wall clock are in
+[testing-holes.md](testing-holes.md#axum-tests-on-loopback-tcp-and-the-wall-clock).
+
 ## Property and Fuzz Tests
 
 For a protocol library where stability matters. Planned, not built: `crates/outpunch/src/protocol_tests.rs`
