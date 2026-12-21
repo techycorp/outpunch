@@ -70,8 +70,8 @@ Tests whose outcome depends on timing or backpressure run without a real network
 `outpunch-axum`'s `lib_tests.rs`, `Network` serves the router over in-memory `tokio::io::duplex` pipes
 (64 KiB each way) and the test runs under a paused clock (`#[tokio::test(start_paused = true)]`), so
 timeouts and pacing happen in virtual time and the result does not depend on the machine's load.
-`slow_reading_client_does_not_lose_requests` and `timed_out_requests_are_not_delivered_later` use it;
-the axum tests that still use loopback TCP and the wall clock are in
+`slow_reading_client_does_not_lose_requests`, `timed_out_requests_are_not_delivered_later` and
+`socket_of_a_finished_connection_closes_even_if_the_client_never_reads` use it; the axum tests that still use loopback TCP and the wall clock are in
 [testing-holes.md](testing-holes.md#axum-tests-on-loopback-tcp-and-the-wall-clock).
 
 ## Property and Fuzz Tests
