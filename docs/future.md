@@ -90,7 +90,7 @@ The server only works as a single instance, because connected clients and pendin
 
 ## Ruby on Windows
 
-The Ruby gems are unsupported on Windows. In CI (MSYS2/UCRT, Ruby 3.1 to 3.3) the native gem's spec run exits with code 1 after about 17 examples and prints no error, which suggests a crash in the native extension (likely the GVL-release path). Diagnose it, then add `windows-latest` back to the `ruby-test` CI matrix.
+The Ruby gems are unsupported on Windows. In CI (MSYS2/UCRT, Ruby 3.1 to 3.3) the native gem's spec run exits with code 1 after about 17 examples and prints no error, which suggests a crash in the native extension (likely the GVL-release path). Diagnose it, then add Windows to the weekly workflow (`slow.yml`).
 
 ## Ruby Client in a Forked Child on macOS
 

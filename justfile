@@ -73,8 +73,10 @@ slow-tla-all: tla-all slow-tla
 slow-ignored:
 	cargo test -p outpunch -p outpunch-axum -- --ignored
 
+# Platform gem build and smoke test, source gem smoke test (the weekly workflow also boots the Rack and Rails adapters)
 slow-ruby-gems:
 	bash bindings/ruby/scripts/build-platform-gem.sh 3.3
+	bash bindings/ruby/scripts/platform-gem-smoke-test.sh bindings/ruby/pkg/outpunch-ruby-*-x86_64-linux.gem 3.3.5
 	bash bindings/ruby/scripts/source-gem-smoke-test.sh
 
 slow-all: slow-tla-all slow-system-node slow-license slow-ruby-gems

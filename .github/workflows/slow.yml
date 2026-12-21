@@ -1,13 +1,13 @@
 name: Slow tiers
 
 # The slow tiers (docs/testing.md, "Tiers"): system and packaging checks, the TLA+ models, and the
-# fast suites on Windows and macOS. Weekly (macOS monthly, as it costs 10x) and on request, never on
-# push or pull request: per-change CI (ci.yml) is the fast tier on Linux only.
+# fast suites on macOS and Windows. Weekly and on request, never on push or pull request: per-change
+# CI (ci.yml) is the fast tier on Linux only. The repo is public, so runner minutes are free; if it
+# goes private, macOS counts 10x (docs/testing.md, "Tiers").
 on:
   schedule:
-    - cron: "17 4 * * 1" # weekly: Linux and Windows
-    - cron: "17 5 1 * *" # monthly, the 1st: also the macOS jobs (10x minutes each)
-  workflow_dispatch: # everything, macOS included
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,6 +23,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable branch, 2026-11-15
         with:
           toolchain: stable
@@ -37,6 +40,7 @@ jobs:
       - run: python spec/trace/check_traces.py
 
   license-shipped:
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -57,6 +61,7 @@ jobs:
         run: python scripts/license.py check
 
   node-system:
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -83,6 +88,7 @@ jobs:
         run: bash scripts/package-smoke-test.sh
 
   ruby-platform-gem:
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -101,26 +107,15 @@ jobs:
           cp bindings/ruby/pkg/outpunch-ruby-*-x86_64-linux.gem adapters/ruby/rack/*.gem adapters/ruby/rails/*.gem adapter-smoke/
           bash bindings/ruby/scripts/platform-gem-adapters-smoke-test.sh adapter-smoke 3.3
 
+  # macOS because the source gem compiles the extension on the user's machine, and only a macOS
+  # runner has Apple's toolchain.
   ruby-source-gem:
+    timeout-minutes: 60
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: oxidize-rb/actions/setup-ruby-and-rust@ec90b4aa48795518d79be3f5cc478d1d7ccd02a8 # v1.5.0
-        with:
-          ruby-version: "3.3"
-          bundler-cache: false
-          cargo-cache: false
-      - run: bash bindings/ruby/scripts/source-gem-smoke-test.sh
-
-  # macOS because the source gem compiles the extension on the user's machine, and only a macOS
-  # runner has Apple's toolchain.
-  ruby-source-gem-macos:
-    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 5 1 * *'
-    runs-on: macos-latest
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: oxidize-rb/actions/setup-ruby-and-rust@ec90b4aa48795518d79be3f5cc478d1d7ccd02a8 # v1.5.0
@@ -131,10 +126,14 @@ jobs:
       - run: bash bindings/ruby/scripts/source-gem-smoke-test.sh
 
   # The fast suites on the operating systems per-change CI skips: the native extensions are built and
-  # loaded per platform, so only a runner of that platform can test them. macOS runs monthly, with
-  # one Python and one Ruby; the binding jobs there build the core too, so Rust has no macOS job.
-  rust-windows:
-    runs-on: windows-latest
+  # loaded per platform, so only a runner of that platform can test them.
+  rust-platforms:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable branch, 2026-11-15
@@ -145,11 +144,13 @@ jobs:
           save-if: false
       - run: cargo test
 
-  python-windows:
-    runs-on: windows-latest
+  python-platforms:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
+        os: [macos-latest, windows-latest]
         python-version: ["3.10", "3.14"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -166,36 +167,18 @@ jobs:
           uv sync --group dev --reinstall-package outpunch
           uv run pytest tests/ -v
 
-  python-macos:
-    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 5 1 * *'
+  ruby-macos:
     runs-on: macos-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.14"]
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: ${{ matrix.python-version }}
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable branch, 2026-11-15
-        with:
-          toolchain: stable
-      - uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
-      - name: Build and test
-        working-directory: bindings/python
-        run: |
-          uv sync --group dev --reinstall-package outpunch
-          uv run pytest tests/ -v
-
-  ruby-macos:
-    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 5 1 * *'
-    runs-on: macos-latest
+        ruby-version: ["3.1", "3.3"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: oxidize-rb/actions/setup-ruby-and-rust@ec90b4aa48795518d79be3f5cc478d1d7ccd02a8 # v1.5.0
         with:
-          ruby-version: "3.3"
+          ruby-version: ${{ matrix.ruby-version }}
           bundler-cache: true
           working-directory: bindings/ruby
           cargo-cache: false
@@ -216,8 +199,14 @@ jobs:
           bundle install
           bundle exec rspec
 
-  node-windows:
-    runs-on: windows-latest
+  # The integration and system suites, and on macOS the installed-package smoke test.
+  node-platforms:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -237,28 +226,8 @@ jobs:
           npm ci
           npx napi build --platform
           npm run build:js
-          npx vitest run tests/integration
-
-  node-macos:
-    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 5 1 * *'
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: bindings/node/package-lock.json
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable branch, 2026-11-15
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: false
-      - name: Build and test
+          npx vitest run
+      - name: Installed package loads through require and import
+        if: runner.os != 'Windows'
         working-directory: bindings/node
-        run: |
-          npm ci
-          npx napi build --platform
-          npm run build:js
-          npx vitest run tests/integration
+        run: bash scripts/package-smoke-test.sh

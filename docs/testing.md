@@ -105,9 +105,9 @@ The local gate (`just check`) and per-change CI run the fast tier only; slow tie
 | Slow: models | TLA+ mutation and trace checks (`just slow-tla`) | weekly workflow |
 | Slow: models, all | every TLA+ model, about 5 hours on all cores (`just slow-tla-all`) | local only: past a runner's limits |
 | Slow: findings | `#[ignore]`d reproductions of open findings (`just slow-ignored`) | local only: fail until fixed |
-| Slow: platforms | the fast suites on Windows (weekly) and macOS (monthly, one Python, one Ruby, the Node suite, the Ruby source gem) | weekly workflow; only a runner of the platform can build and load its native extension, and macOS costs 10x the minutes of Linux |
+| Slow: platforms | the fast suites on macOS and Windows (Node also its system suite, and its installed-package smoke test on macOS) | weekly workflow; only a runner of the platform can build and load its native extension |
 
-[`slow.yml`](../.github/workflows/slow.yml) runs on a weekly cron (Linux and Windows jobs), a monthly cron (the 1st, adding the macOS jobs) and `workflow_dispatch` (everything), never on push or pull request. Estimated Actions minutes (private repo, free plan, 2,000 a month, macOS counted 10x): per-change CI about 70 minutes for a run of every suite and about 30 on average, so 20 runs a month is about 600; the weekly run about 120 (53 Linux, 68 Windows-weighted), about 5 a month with the monthly one, so about 640; the monthly macOS jobs about 300 (source gem 80, Python 60, Ruby 80, Node 80). Total about 1,550 a month. These are estimates, not measurements: check the first runs' billed time and correct them here.
+[`slow.yml`](../.github/workflows/slow.yml) runs on a weekly cron and `workflow_dispatch`, never on push or pull request. The repo is public, so GitHub-hosted runner minutes are free and cost nothing today. If it goes private (free plan: 2,000 minutes a month, macOS counted 10x, Windows 2x), the estimates are: per-change CI about 70 raw minutes for a run of every suite, about 30 on average, so 20 runs a month is about 600; the weekly run about 53 Linux, 68 Windows-weighted and 500 macOS-weighted minutes, about 620, so 2,700 a month. Then macOS would have to drop to monthly or a smaller matrix. These are estimates, not measurements: check the first runs' billed time and correct them here.
 
 ## Layout
 

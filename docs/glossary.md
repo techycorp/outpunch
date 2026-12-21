@@ -96,7 +96,7 @@ Short: a set of CI jobs a change can turn on.
 
 A label such as "python" or "ruby" that decides which test jobs CI runs for a change.
 
-One of `rust`, `python`, `node`, `ruby`, `license`, `release` and `scripts`, picked from the changed paths by `scripts/ci_paths.py`; docs, `spec/` and agent instructions pick none.
+One of `rust`, `python`, `node`, `ruby`, `release` and `scripts`, picked from the changed paths by `scripts/ci_paths.py`; docs, `spec/` and agent instructions pick none.
 
 ### Tunnel Client
 
