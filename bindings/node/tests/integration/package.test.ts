@@ -11,9 +11,11 @@ describe('package.json', () => {
     expect(manifest.engines?.node).toBe('^18.17.0 || >=20.3.0');
   });
 
-  // dist/vite.d.ts imports vite's types; only users of `outpunch/vite` need vite installed.
-  it('vite must be an optional peer, on the major the plugin is tested with', () => {
-    expect(manifest.peerDependencies?.vite).toBe(manifest.devDependencies.vite);
+  // dist/vite.d.ts imports vite's types; only users of `outpunch/vite` need vite installed. The
+  // range spans the majors whose plugin API (configureServer, middlewares, httpServer) the plugin
+  // uses, so projects on Vite 5-7 still install; tests run on the devDependency's Vite 8 only.
+  it('vite must be an optional peer spanning Vite 5 to 8', () => {
+    expect(manifest.peerDependencies?.vite).toBe('>=5.0.0 <9');
     expect(manifest.peerDependenciesMeta?.vite).toStrictEqual({ optional: true });
   });
 });

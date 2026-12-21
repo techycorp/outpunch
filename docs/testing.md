@@ -167,7 +167,8 @@ The Rails specs' dummy app loads the defaults of the Rails it runs on. They stub
 Rack adapter's own specs, on Rack 3.2 and Puma, never under Rails; on Rack 2 only what the Rails
 specs reach runs (the middleware passing requests on, header extraction, response shaping). Not
 covered: Rails 7.1, 7.2 and 8.0, which the gemspec's `railties >= 7.0, < 9` allows, and any Rails
-8 after 8.1; Rails 9, the next untested major, is refused by that upper bound. `python scripts/version.py bump` refreshes both Rails lockfiles.
+8 after 8.1; Rails 9, the next untested major, is refused by that upper bound.
+`python scripts/version.py bump` refreshes both Rails lockfiles.
 
 ## Outside Systems
 
