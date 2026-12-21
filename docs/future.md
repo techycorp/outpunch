@@ -76,6 +76,12 @@ and have the client drop requests that arrive after it. Needs a protocol change 
 
 The client forwards every tunneled request to the local service at once, with no cap. Add an optional `max_concurrent` setting so a burst can't overload a small local service.
 
+## CLI Request Timeout Flag
+
+The `outpunch-client` binary has no `--request-timeout` (nor `OUTPUNCH_REQUEST_TIMEOUT`), so its
+forwarded requests always use `ClientConfig`'s default of 25 s; the Python and Ruby clients can set
+`request_timeout`. Add the flag beside `--idle-timeout`, its default taken from `ClientConfig::default()`.
+
 ## Precompiled Ruby Gems for More Platforms
 
 `outpunch-ruby` ships precompiled for `x86_64-linux` only (since v0.5.4), with the source gem as the fallback. Everywhere else, installing it needs a Rust toolchain. Add more platform gems (e.g. `aarch64-linux`, `arm64-darwin`) with rb-sys's cross-compilation tooling.
