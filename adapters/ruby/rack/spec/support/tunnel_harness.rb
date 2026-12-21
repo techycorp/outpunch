@@ -77,6 +77,24 @@ module TunnelHarness
     end
   end
 
+  # A logger for Outpunch.logger that keeps every line, debug included.
+  class CapturedLog
+    def initialize
+      @lines = []
+      @lock = Mutex.new
+    end
+
+    def level = 0
+
+    def add(_severity, line)
+      @lock.synchronize { @lines << line }
+    end
+
+    def include?(pattern)
+      @lock.synchronize { @lines.any? { |line| line.match?(pattern) } }
+    end
+  end
+
   def start_tunnel_server(server, without_hijack_io: false)
     app = ::Rack::Builder.new do
       use WithoutHijackIo if without_hijack_io
