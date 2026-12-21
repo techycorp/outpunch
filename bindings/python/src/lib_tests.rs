@@ -12,7 +12,7 @@ fn to_rust_converts_durations() {
         12.0,
         40.0,
     );
-    let rust = config.to_rust();
+    let rust = config.to_rust().unwrap();
     assert_eq!(rust.reconnect_delay, Duration::from_millis(2500));
     assert_eq!(rust.ping_interval, Duration::from_secs(12));
     assert_eq!(rust.idle_timeout, Duration::from_secs(40));
@@ -31,11 +31,53 @@ fn to_rust_copies_all_fields() {
         30.0,
         75.0,
     );
-    let rust = config.to_rust();
+    let rust = config.to_rust().unwrap();
     assert_eq!(rust.server_url, "wss://example.com/ws");
     assert_eq!(rust.secret, "my-secret");
     assert_eq!(rust.service, "my-app");
     assert_eq!(rust.forward_to, "http://localhost:9000");
+}
+
+/// Seconds no Duration holds: NaN, infinite, negative, too large.
+const BAD_SECONDS: [f64; 5] = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0, f64::MAX];
+
+#[test]
+fn seconds_rejects_values_no_duration_holds() {
+    for value in BAD_SECONDS {
+        let error = seconds("ping_interval", value).expect_err(&format!("accepted {value}"));
+        assert!(error.contains("ping_interval"), "{error}");
+    }
+}
+
+#[test]
+fn seconds_converts_finite_non_negative_values() {
+    assert_eq!(seconds("x", 0.0), Ok(Duration::ZERO));
+    assert_eq!(seconds("x", 2.5), Ok(Duration::from_millis(2500)));
+}
+
+#[test]
+fn to_rust_rejects_a_bad_value_in_each_duration_field() {
+    let fields: [(&str, fn(&mut ClientConfig, f64)); 4] = [
+        ("reconnect_delay", |c, v| c.reconnect_delay = v),
+        ("request_timeout", |c, v| c.request_timeout = v),
+        ("ping_interval", |c, v| c.ping_interval = v),
+        ("idle_timeout", |c, v| c.idle_timeout = v),
+    ];
+    for (name, set) in fields {
+        let mut config = ClientConfig::new(
+            "ws://x".to_string(),
+            "s".to_string(),
+            "svc".to_string(),
+            "http://localhost:8080".to_string(),
+            5.0,
+            25.0,
+            30.0,
+            75.0,
+        );
+        set(&mut config, f64::NAN);
+        let error = config.to_rust().expect_err(&format!("accepted NaN {name}"));
+        assert!(error.contains(name), "{error}");
+    }
 }
 
 #[test]

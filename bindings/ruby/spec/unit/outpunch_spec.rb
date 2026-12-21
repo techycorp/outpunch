@@ -102,4 +102,19 @@ RSpec.describe Outpunch::ClientConfig do
       expect(config.inspect).not_to include("supersecret")
     end
   end
+
+  describe "durations no tunnel can use" do
+    let(:config) do
+      Outpunch::ClientConfig.new("ws://127.0.0.1:9/ws", "secret", "svc", nil, nil, nil)
+    end
+
+    [Float::NAN, Float::INFINITY, -1.0, 1e300].each do |value|
+      it "raises ArgumentError for #{value} and leaves the config usable" do
+        config.ping_interval = value
+        expect { Outpunch.run_connection(config) }.to raise_error(ArgumentError, /ping_interval/)
+        config.ping_interval = 10.0
+        expect(config.ping_interval).to eq(10.0)
+      end
+    end
+  end
 end
