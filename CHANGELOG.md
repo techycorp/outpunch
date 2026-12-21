@@ -42,6 +42,10 @@
 - **Rails keeps a file extension in the forwarded path.** `/outpunch/svc/files/report.pdf` reached the
   local service as `files/report`: the routes moved the extension to Rails' format parameter. They now
   forward `files/report.pdf`.
+- **Ruby (Rails 8): the request body reaches the local service.** On Rails 8 the controller read the
+  body after Rails had parsed the parameters, which leaves the stream at its end, so a form-encoded
+  POST was forwarded with an empty body and the `max_body_size` check never saw it. The controller now
+  rewinds the stream first. The adapter specs also run on Rails 8.1 / Rack 3.2, mordor's versions.
 - **Every server adapter enforces the maximum body size, and answers 413 past it.** Node's
   `maxBodySize` option did nothing (the adapter buffered any body); it now stops reading, answers
   `413 request body too large` and closes the connection. Rails read any body in full; its controller now reads

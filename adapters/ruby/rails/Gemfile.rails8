@@ -1,0 +1,17 @@
+# frozen_string_literal: true
+
+# The second dependency set: Rails 8.1 on Rack 3 (docs/testing.md, "Framework versions"). Selected with
+# BUNDLE_GEMFILE=Gemfile.rails8 (`just test-rails8`). The gem itself comes in by path, not
+# `gemspec`, whose development dependencies pin Rails 7.0.
+
+source "https://rubygems.org"
+
+gem "outpunch-ruby-rails", path: "."
+gem "outpunch-ruby-rack", path: "../rack"
+gem "outpunch-ruby", path: "../../../bindings/ruby"
+
+gem "rspec", "~> 3.12"
+
+gem "rails", "~> 8.1.0"
+
+gem "rspec-rails", "~> 8.0"

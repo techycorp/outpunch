@@ -21,10 +21,12 @@ test-client:
 # Slow tiers are the slow-* recipes; the weekly workflow (.github/workflows/slow.yml) runs them.
 check: test-scripts lint test
 
-# Tests of the repo's own scripts (the CI path mapping and the package files check)
+# Tests of the repo's own scripts (the CI path mapping, the package files check, the TLA+ mutation check with a fake TLC)
 test-scripts:
 	python scripts/ci_paths_tests.py
 	python scripts/package_files_tests.py
+	python scripts/version_tests.py
+	python scripts/tla/mutants_tests.py
 
 # Build or pack every published package and check it ships the root LICENSE
 license-check:
@@ -64,7 +66,7 @@ slow-system-node:
 # Build or pack every published package and check it ships the root LICENSE
 slow-license: license-check
 
-# Mutation and trace checks (about 35 s); run weekly on GitHub
+# Mutation and trace checks (duration unmeasured: the mutation check's unmutated baselines are exhaustive runs); run weekly on GitHub
 slow-tla: tla-mutants tla-traces
 
 # Every model (about 5 hours on all cores); local only
