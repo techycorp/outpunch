@@ -31,11 +31,19 @@ RSpec.describe Outpunch::Rack::Connection do
   end
 
   describe "#write to a client that stopped reading" do
-    # A socket that never becomes writable.
+    # A socket that reports itself writable but never takes a byte; records each wait's timeout.
     let(:full_socket) do
       Class.new do
+        attr_reader :waits
+
+        def initialize = @waits = []
         def write_nonblock(_data, exception:) = :wait_writable
-        def wait_writable(_timeout) = nil
+
+        def wait_writable(timeout)
+          @waits << timeout
+          self
+        end
+
         def closed? = false
         def close; end
       end.new
@@ -45,14 +53,18 @@ RSpec.describe Outpunch::Rack::Connection do
 
     after { Outpunch.logger = nil }
 
-    it "closes the connection and logs it once the write timeout passes" do
+    it "waits out the rest of the write timeout, then closes the connection and logs it" do
       Outpunch.logger = Logger.new(log)
       stalled = described_class.new(native, write_timeout: 2.5)
       stalled.instance_variable_set(:@io, full_socket)
+      # The write starts at 100.0 (deadline 102.5), waits at 101.0, and finds the deadline
+      # passed at 103.0.
+      allow(stalled).to receive(:monotonic_now).and_return(100.0, 101.0, 103.0)
 
       stalled.write("frame")
       Outpunch.flush_log
 
+      expect(full_socket.waits).to eq([1.5])
       expect(native).to have_received(:close)
       expect(log.string).to match(
         /WARN -- : outpunch_rack: client stopped reading; closing connection conn=7 service=svc wait_s=2$/
@@ -186,10 +198,13 @@ RSpec.describe Outpunch::Rack::Connection do
         expect(server.connected?("svc")).to be true
 
         body = "x" * (256 * 1024)
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         requests = Array.new(100) { request_thread(server, "svc", method: "POST", body: body) }
         requests.each(&:join)
 
         expect(eventually { !server.connected?("svc") }).to be true
+        # The stalled write began after `started` and had 0.5 s to finish.
+        expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be >= 0.5
         Outpunch.flush_log
         expect(log.string).to match(
           /WARN -- : outpunch_(rack|ruby): client stopped reading; closing connection conn=\d+ service=svc wait_s=\d+$/

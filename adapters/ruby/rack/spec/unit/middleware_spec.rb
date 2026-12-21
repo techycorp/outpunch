@@ -19,6 +19,19 @@ RSpec.describe Outpunch::Rack::Middleware do
     [conn, runs]
   end
 
+  # The arguments of the next #run, or nil if none comes within `timeout` seconds. Polls:
+  # Queue#pop(timeout:) needs Ruby 3.2.
+  def next_run(runs, timeout = 5)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+    loop do
+      return runs.pop(true)
+    rescue ThreadError
+      return nil if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+      sleep 0.01
+    end
+  end
+
   describe "#call" do
     context "with a WebSocket upgrade request to /ws" do
       it "hijacks the connection" do
@@ -26,8 +39,8 @@ RSpec.describe Outpunch::Rack::Middleware do
         hijacked = false
 
         middleware.call(websocket_upgrade_env(on_hijack: -> { hijacked = true }))
-        runs.pop
 
+        expect(next_run(runs)).not_to be_nil
         expect(hijacked).to be true
       end
 
@@ -37,7 +50,7 @@ RSpec.describe Outpunch::Rack::Middleware do
         socket, _peer = UNIXSocket.pair
 
         expect { ::Rack::Lint.new(middleware).call(websocket_upgrade_env(socket: socket)) }.not_to raise_error
-        runs.pop
+        expect(next_run(runs)).not_to be_nil
       end
 
       it "runs the connection on the socket the hijack returned" do
@@ -47,7 +60,7 @@ RSpec.describe Outpunch::Rack::Middleware do
 
         middleware.call(env)
 
-        expect(runs.pop).to eq([env, socket])
+        expect(next_run(runs)).to eq([env, socket])
       end
     end
 
