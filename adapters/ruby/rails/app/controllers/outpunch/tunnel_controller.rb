@@ -21,6 +21,8 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
 
     # Reads one byte past the limit from the input stream; Rails parameter parsing and the app server may still buffer more.
     limit = OutpunchRails.configuration.max_body_size
+    # Parameter parsing above may already have read the stream (Rails 8 leaves it at the end).
+    request.body&.rewind
     body = request.body&.read(limit + 1) || ""
     return render_error(413, "Request body too large") if body.bytesize > limit
 

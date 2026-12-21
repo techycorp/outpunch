@@ -70,6 +70,8 @@ jobs:
         run: python scripts/ci_paths_tests.py
       - name: Package files check
         run: python scripts/package_files_tests.py
+      - name: Version script
+        run: python scripts/version_tests.py
       - name: TLA+ mutation check (fake TLC)
         run: python scripts/tla/mutants_tests.py
 
@@ -218,6 +220,15 @@ jobs:
           bundle exec rspec
       - name: Test outpunch-ruby-rails
         working-directory: adapters/ruby/rails
+        run: |
+          bundle install
+          bundle exec rspec
+      # The second dependency set, Rails 8.1 on Rack 3 (Gemfile.rails8); Rails 8 needs Ruby 3.2.
+      - name: Test outpunch-ruby-rails on Rails 8.1
+        if: matrix.ruby-version != '3.1'
+        working-directory: adapters/ruby/rails
+        env:
+          BUNDLE_GEMFILE: Gemfile.rails8
         run: |
           bundle install
           bundle exec rspec

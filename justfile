@@ -25,6 +25,7 @@ check: test-scripts lint test
 test-scripts:
 	python scripts/ci_paths_tests.py
 	python scripts/package_files_tests.py
+	python scripts/version_tests.py
 	python scripts/tla/mutants_tests.py
 
 # Build or pack every published package and check it ships the root LICENSE
