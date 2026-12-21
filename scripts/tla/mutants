@@ -71,17 +71,25 @@ def expected_by_config(blocks: list[dict[str, str]]) -> dict[tuple[str, str], li
 
 
 def run_tlc(spec: Path, cfg: Path) -> str:
-    """TLC's output for a spec and config (scripts/tla/tlc)."""
-    return subprocess.run([str(HERE / "tlc"), str(spec), str(cfg)], capture_output=True, text=True).stdout
+    """TLC's output, stdout and stderr, for a spec and config (scripts/tla/tlc)."""
+    cmd = [str(HERE / "tlc"), str(spec), str(cfg)]
+    return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
 
 
 def run_in(d: Path, spec_text: str, spec_name: str, cfg_text: str, cfg_name: str, tlc: Callable[[Path, Path], str]) -> str:
-    """TLC's output for a spec and config written to their own directory."""
+    """TLC's output for a spec and config written to their own directory, kept there as tlc.out."""
     d.mkdir(parents=True, exist_ok=True)
     spec, cfg = d / spec_name, d / cfg_name
     spec.write_text(spec_text)
     cfg.write_text(cfg_text)
-    return tlc(spec, cfg)
+    out = tlc(spec, cfg)
+    (d / "tlc.out").write_text(out)
+    return out
+
+
+def tail(out_file: Path, n: int = 20) -> str:
+    """Where a run's output is kept, and its last `n` lines, indented under a FAIL line."""
+    return "\n".join([f"      output: {out_file}", *(f"      {line}" for line in out_file.read_text().splitlines()[-n:])])
 
 
 def check(mutations: Path, tlc: Callable[[Path, Path], str] = run_tlc, work: Path = WORK) -> int:
@@ -100,13 +108,16 @@ def check(mutations: Path, tlc: Callable[[Path, Path], str] = run_tlc, work: Pat
             survivors += 1
             continue
         key = (b["spec"], b["cfg"])
-        if key not in baselines:
+        first = key not in baselines
+        if first:
             base_cfg, _ = only(Path(b["cfg"]).read_text(), expected[key])
             out = run_in(work / f"base{i}", spec_text, Path(b["spec"]).name, base_cfg, f"baseline{i}.cfg", tlc)
             baselines[key] = "No error has been found" in out
         if not baselines[key]:
             names = ", ".join(expected[key])
             print(f"FAIL  baseline: unmutated {b['spec']} does not pass {names} under {b['cfg']}; mutant not run: {b['name']}")
+            if first:
+                print(tail(work / f"base{i}" / "tlc.out"))
             survivors += 1
             continue
         cfg_text, temporal = only(Path(b["cfg"]).read_text(), [b["expect"]])

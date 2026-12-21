@@ -40,18 +40,23 @@ def violated(name: str) -> str:
 
 
 class FakeTlc:
-    """TLC as a function of the spec text: the mutated spec (holding `Bad`) gets `mutant`, the original `base`."""
+    """TLC as a function of the spec text: the mutated spec (holding `Bad`) gets `mutant`, the original `base`,
+    or `broken` when its config holds `broken_marker`."""
 
-    def __init__(self, base: str, mutant: str) -> None:
+    def __init__(self, base: str, mutant: str, broken_marker: str = "", broken: str = "") -> None:
         self.base = base
         self.mutant = mutant
+        self.broken_marker = broken_marker
+        self.broken = broken
         self.calls: list[tuple[str, str]] = []
 
     def __call__(self, spec: Path, cfg: Path) -> str:
-        spec_text = spec.read_text()
+        spec_text, cfg_text = spec.read_text(), cfg.read_text()
         # Records each run for the assertions on what was checked, in order.
-        self.calls.append((spec_text, cfg.read_text()))
-        return self.mutant if "Bad" in spec_text else self.base
+        self.calls.append((spec_text, cfg_text))
+        if "Bad" in spec_text:
+            return self.mutant
+        return self.broken if self.broken_marker and self.broken_marker in cfg_text else self.base
 
     def specs(self) -> list[str]:
         return [spec for spec, _ in self.calls]
@@ -69,9 +74,9 @@ class Mutants(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def mutations(self, *mutations: tuple[str, str]) -> Path:
+    def mutations(self, mutations: tuple[tuple[str, str], ...], cfgs: dict[str, Path]) -> Path:
         blocks = (
-            f"## name: {name}\n## spec: {self.spec}\n## cfg: {self.cfg}\n## expect: {expect}\n"
+            f"## name: {name}\n## spec: {self.spec}\n## cfg: {cfgs.get(name, self.cfg)}\n## expect: {expect}\n"
             "--- old\nGood == TRUE\n--- new\nGood == Bad\n===\n"
             for name, expect in mutations
         )
@@ -79,10 +84,13 @@ class Mutants(unittest.TestCase):
         _ = path.write_text("Header line.\n\n" + "\n".join(blocks))
         return path
 
-    def run_check(self, tlc: FakeTlc, *mutations: tuple[str, str]) -> tuple[int, list[str]]:
+    def run_check(
+        self, tlc: FakeTlc, *mutations: tuple[str, str], cfgs: dict[str, Path] | None = None
+    ) -> tuple[int, list[str]]:
+        """Exit code and printed lines; `cfgs` maps a mutant's name to a config other than M.cfg."""
         out = io.StringIO()
         with redirect_stdout(out):
-            code = mutants.check(self.mutations(*mutations), tlc=tlc, work=self.root / "work")
+            code = mutants.check(self.mutations(mutations, cfgs or {}), tlc=tlc, work=self.root / "work")
         return code, out.getvalue().splitlines()
 
 
@@ -101,11 +109,31 @@ class Baseline(Mutants):
         tlc = FakeTlc(base=violated("Inv"), mutant=violated("Inv"))
         code, lines = self.run_check(tlc, ("m", "Inv"))
         expected = f"FAIL  baseline: unmutated {self.spec} does not pass Inv under {self.cfg}; mutant not run: m"
-        self.assertEqual((code, lines, tlc.specs()), (1, [expected], [SPEC]))
+        self.assertEqual((code, lines[:1], tlc.specs()), (1, [expected], [SPEC]))
 
     def test_a_baseline_that_does_not_finish_exits_1(self) -> None:
         code, lines = self.run_check(FakeTlc(base="Error: parse error\n", mutant=violated("Inv")), ("m", "Inv"))
-        self.assertEqual((code, [line.startswith("FAIL  baseline:") for line in lines]), (1, [True]))
+        self.assertEqual((code, lines[0].startswith("FAIL  baseline:")), (1, True))
+
+    def test_a_failed_baseline_keeps_tlc_output_and_prints_its_last_20_lines(self) -> None:
+        output = "".join(f"line {n}\n" for n in range(1, 31))
+        code, lines = self.run_check(FakeTlc(base=output, mutant=violated("Inv")), ("m", "Inv"))
+        kept = self.root / "work" / "base1" / "tlc.out"
+        self.assertEqual(
+            (code, lines[1:], kept.read_text() if kept.exists() else None),
+            (1, [f"      output: {kept}", *(f"      line {n}" for n in range(11, 31))], output),
+        )
+
+    def test_a_failed_baseline_skips_only_its_own_configs_mutants(self) -> None:
+        broken_cfg = self.root / "Broken.cfg"
+        _ = broken_cfg.write_text(CFG.replace("N = 2", "N = 3"))
+        tlc = FakeTlc(base=PASS, mutant=violated("Inv"), broken_marker="N = 3", broken=violated("Inv"))
+        code, lines = self.run_check(tlc, ("m1", "Inv"), ("m2", "Inv"), cfgs={"m1": broken_cfg})
+        failed = f"FAIL  baseline: unmutated {self.spec} does not pass Inv under {broken_cfg}; mutant not run: m1"
+        self.assertEqual(
+            (code, [line for line in lines if not line.startswith("      ")], tlc.specs()),
+            (1, [failed, "ok    caught by Inv: m2"], [SPEC, SPEC, MUTATED]),
+        )
 
     def test_the_baseline_runs_the_unmutated_spec_under_the_mutants_config(self) -> None:
         tlc = FakeTlc(base=PASS, mutant=violated("Inv"))
