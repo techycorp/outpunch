@@ -45,7 +45,8 @@ Real network, real WebSocket connections, real HTTP. Server and client as separa
 
 - Full round-trip: HTTP request → server → WS → client → local service → response back
 - Multiple concurrent requests through the tunnel
-- Multiple services multiplexed on one connection
+- Multiple services multiplexed on one connection (planned: today a connection serves one service,
+  [future.md](future.md#multiple-services-per-client))
 - Binary/large body handling
 - All HTTP methods (GET, POST, PUT, PATCH, DELETE)
 - Query parameter forwarding
@@ -181,9 +182,10 @@ docstring lists the groups and their jobs.
   a `Cargo.toml` or `pyproject.toml` names exists as UTF-8 text. That is what such a change can
   break.
 - A binding's or adapter's other files, its manifest and include list among them, turn on its
-  language, `license-shipped` (builds or packs every package and checks each ships the root
-  `LICENSE`) and `release-guard` (versions agree, the release path suppresses no errors,
+  language and `release-guard` (versions agree, the release path suppresses no errors,
   shellcheck, no OpenSSL), plus Rust for the Python and Node bindings' Rust files.
+  `license-shipped` (builds or packs every package and checks each ships the root `LICENSE`) runs
+  only in the weekly workflow.
 - `crates/`, `Cargo.toml`, `Cargo.lock`, the justfile, `scripts/`, `.github/`, the mise and
   toolchain pins, and any path the mapping doesn't name turn on everything.
 

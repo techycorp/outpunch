@@ -287,9 +287,9 @@ and the release workflow ignored the errors.
 | Package | Registry | Version |
 |---|---|---|
 | `outpunch`, `outpunch-axum`, `outpunch-client` | crates.io | 0.2.0 |
-| `outpunch` | npm | 0.2.0 (not published, see Unreleased) |
+| `outpunch` | npm | 0.2.0 (not published, see "Release notes for v0.4.0" under v0.5.0) |
 | `outpunch` | PyPI | 0.2.2 |
-| `outpunch` (native gem), `outpunch-rack`, `outpunch-rails` | RubyGems | 0.2.0 (not published, see Unreleased) |
+| `outpunch` (native gem), `outpunch-rack`, `outpunch-rails` | RubyGems | 0.2.0 (not published, see "Release notes for v0.4.0" under v0.5.0) |
 
 ### Breaking changes
 

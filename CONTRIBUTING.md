@@ -1,3 +1,3 @@
 # Contributing
 
-Pull requests welcome. Run `just test-all` before submitting.
+Pull requests welcome. Run `just check` before submitting.

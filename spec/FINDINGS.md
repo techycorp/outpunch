@@ -175,7 +175,7 @@ virtual time: with the fix 22 arrive, within the 24 that the reads before the ti
 allow, and every other request is logged as dropped; with the check disabled all 100 arrive (2026-12-20). Ruby:
 `bindings/ruby/spec/integration/server_spec.rb`, "does not hand out a request whose caller already timed out", passes
 with the fix and fails without it. Node: `bindings/node/tests/integration/server.test.ts`, "timed-out requests must not
-be delivered to a client that reads again later", the scenario axum's test used before 2026-12-20: fails with 200 of 200 on the
+be delivered to a client that reads slowly", the scenario axum's test used before 2026-12-20: fails with 200 of 200 on the
 old adapter, passes with the fix (3 of 3 runs).
 
 ### The problem
