@@ -6,7 +6,7 @@ Results are in [FINDINGS.md](FINDINGS.md). What the runs actually do, with the s
 
 | Model | What it models | Status |
 |---|---|---|
-| `Tunnel.tla` | The server core, `crates/outpunch/src/server.rs` | Built code; trace-validated against 16 core unit tests |
+| `Tunnel.tla` | The server core, `crates/outpunch/src/server.rs` | Built code; trace-validated against 19 core unit tests |
 | `AxumBridge.tla` | One connection through the axum adapter and the core's outgoing path | Built code |
 | `RubyGvl.tla` | The Ruby binding's GVL and interrupt call protocol (`bindings/ruby/ext`) | Built code |
 | `MultiClient.tla` | Several clients per service with instance IDs and eviction ([notes/multi-client.md](notes/multi-client.md)) | Design only, not built |
@@ -14,9 +14,9 @@ Results are in [FINDINGS.md](FINDINGS.md). What the runs actually do, with the s
 ## Running
 
 ```sh
-just tla-all       # every model in spec/models.txt, checked against its expected outcome (~50 min, all cores)
+just tla-all       # every model in spec/models.txt, checked against its expected outcome (~5 h, all cores)
 just tla-mutants   # known bugs in spec/mutations.txt, each must be caught (~20 s)
-just tla-traces    # trace validation: 16 core unit-test executions must be behaviors of Tunnel.tla (~15 s)
+just tla-traces    # trace validation: 19 core unit-test executions must be behaviors of Tunnel.tla (~15 s)
 just tla           # spec/Tunnel.cfg only; `just tla <cfg> [TLC args]` for another Tunnel config
 ```
 
@@ -157,10 +157,10 @@ When a change touches modeled behavior, in the same commit:
 ## Limits
 
 - Bounded: exhaustive checks cover at most 3 connections and 2 requests; larger instances are sampled.
-- Trace validation covers 16 core tests that use only the public API (listed in
-  `spec/trace/check_traces.py`) on a single-threaded runtime, including a timeout and a cancellation. Not
-  traced: send failures, drain death and dropped `run()` (F3, F4 have no passing executions yet), tests
-  that edit internal state (fake service handles), and the adapters. A trace shows one execution is
+- Trace validation covers 19 core tests that use only the public API (listed in
+  `spec/trace/check_traces.py`) on a single-threaded runtime, including a timeout, a cancellation, a
+  dropped `run()` (F3), a dead drain task (F4) and an idle eviction (F8). Not traced: send failures,
+  tests that edit internal state (fake service handles), and the adapters. A trace shows one execution is
   allowed by the model, not that all are.
 - `MultiClient.tla` keeps its own copy of the request lifecycle; changes to `Tunnel.tla` are not carried
   over automatically.

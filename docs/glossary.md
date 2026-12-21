@@ -36,11 +36,27 @@ Short: the framework-agnostic tunnel library.
 
 The `outpunch` library crate. Contains all tunnel logic: protocol types, message serialization, pending request tracking, connection state, authentication. Has zero web framework dependencies and zero WebSocket library dependencies — it works entirely with its own plain types (`TunnelRequest`, `TunnelResponse`, etc. built from `String`, `HashMap`, `u16`) and communicates through tokio message channels.
 
+### Drain Task
+
+Short: the task that hands outgoing messages to the adapter.
+
+A background task each connection runs to pass the messages the core sends to the client on to the adapter, which writes them to the socket.
+
+Spawned by `Connection::run` in `crates/outpunch/src/server.rs`; it calls the `on_message` callback for each message on the outgoing channel, and its `CloseOnDrop` guard closes the connection if it ends early (F4 in [spec/FINDINGS.md](../spec/FINDINGS.md)).
+
 ### Embedded Mode
 
 Short: outpunch mounted inside the host app.
 
 The host app imports an adapter crate and mounts outpunch's routes into its own server. Single process, no extra port. Requires an adapter for the host app's framework.
+
+### Finding
+
+Short: a defect found in the design or code, numbered F1, F2, ...
+
+A problem the formal models, a review or production turned up, recorded with its evidence, fix and status.
+
+An entry in [spec/FINDINGS.md](../spec/FINDINGS.md), each with a reproducing test and, where modeled, a TLC config and a mutation in `spec/mutations.txt` that undoes its fix.
 
 ### Incoming Request
 
@@ -62,6 +78,14 @@ Short: requests waiting for their response.
 
 The core's central coordination structure. Maps `request_id` to a waiting HTTP handler. When an HTTP request enters the tunnel, the core parks a handler in the map and sends the request over the WebSocket. When a response arrives, the core matches the `request_id` to the waiting handler and delivers the response. Handles timeouts, cleanup, and concurrent access. This is the primary reason the core exists as a shared Rust component.
 
+### Requirement
+
+Short: a numbered rule the server core must follow, R1, R2, ...
+
+A rule about the tunnel's behavior, written down with where it comes from, that the formal models and tests check.
+
+An entry in [spec/REQUIREMENTS.md](../spec/REQUIREMENTS.md); [spec/README.md](../spec/README.md), "Requirement coverage", says how each is checked.
+
 ### Server Framework Adapter
 
 Short: glue between a web framework and the core.
@@ -74,7 +98,7 @@ A thin translation layer between a web framework and the core. The adapter handl
 
 The core never touches a WebSocket type. The adapter bridges the WebSocket I/O to the core's channels. This is what makes outpunch multi-language — any language's WebSocket library can feed messages into the same channel interface.
 
-Each adapter is small and specific to one framework. Examples: `outpunch-axum` (Rust/axum), `outpunch-ruby-rack` (Ruby), `outpunch-asgi` (Python), `outpunch-express` (Node.js).
+Each adapter is small and specific to one framework. Shipped: `outpunch-axum` (Rust/axum), the http.Server adapter and Vite plugin in the `outpunch` npm package (Node.js), `outpunch-ruby-rack` and `outpunch-ruby-rails` (Ruby). Planned: `outpunch-asgi` (Python), `outpunch-express` (Node.js) and others ([future.md](future.md#language-bindings)).
 
 ### Stand-in
 
@@ -90,19 +114,21 @@ Short: outpunch as its own process.
 
 Outpunch runs as its own process with its own HTTP + WebSocket server. The host app reverse-proxies `/tunnel/*` to it. Framework-agnostic — works with any stack.
 
+Planned: no standalone server binary ships yet ([future.md](future.md#standalone-server-binary)); `crates/outpunch-axum/examples/server.rs` is a minimal one for development.
+
 ### Suite Group
 
 Short: a set of CI jobs a change can turn on.
 
 A label such as "python" or "ruby" that decides which test jobs CI runs for a change.
 
-One of `rust`, `python`, `node`, `ruby`, `release` and `scripts`, picked from the changed paths by `scripts/ci_paths.py`; docs, `spec/` and agent instructions pick none.
+One of `rust`, `python`, `node`, `ruby`, `release`, `packaging` and `scripts`, picked from the changed paths by `scripts/ci_paths.py`; docs, `spec/`, agent instructions and an unpublished package's README pick none, and a `LICENSE` or a published package's README picks only `packaging`.
 
 ### Tunnel Client
 
 Short: the process on the private network.
 
-The outpunch client binary. Runs on the private network, connects outbound via WebSocket to the server, receives proxied HTTP requests, forwards them to local services, and sends responses back. No framework compatibility concerns — it's always a standalone process.
+The outpunch client: the `outpunch-client` binary, or the same Rust library run from Python or Ruby through their bindings. Runs on the private network, connects outbound via WebSocket to the server, receives proxied HTTP requests, forwards them to local services, and sends responses back. No framework compatibility concerns.
 
 ### Tunnel Request
 

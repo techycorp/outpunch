@@ -1,7 +1,7 @@
 # How the Model Checking Works
 
 What actually happens when `just tla-all` runs, what the "millions of states" are, and how each kind of
-check (model checking, witnesses, mutants, trace validation, vendor tests) contributes. Numbers are from
+check (model checking, witnesses, mutants, trace validation, tests of the models' assumptions) contributes. Numbers are from
 the runs on 2026-11-06, on this repo's models. The findings themselves are in [FINDINGS.md](FINDINGS.md).
 
 ## The one-sentence version
@@ -195,7 +195,7 @@ A pass means: within the model's bounds, no ordering of steps, however unlikely,
 That covers interleavings no test would ever hit by chance. It does not mean:
 
 - that larger instances are fine (only sampled, by simulation);
-- that the Rust matches the model beyond the 16 traced executions;
+- that the Rust matches the model beyond the 19 traced executions;
 - that requirements nobody wrote down hold. The model only checks the properties in
   [REQUIREMENTS.md](REQUIREMENTS.md).
 

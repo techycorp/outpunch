@@ -29,6 +29,7 @@ jobs:
       node: ${{ steps.groups.outputs.node }}
       ruby: ${{ steps.groups.outputs.ruby }}
       release: ${{ steps.groups.outputs.release }}
+      packaging: ${{ steps.groups.outputs.packaging }}
       scripts: ${{ steps.groups.outputs.scripts }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -67,6 +68,8 @@ jobs:
           python-version: "3.12"
       - name: CI path mapping
         run: python scripts/ci_paths_tests.py
+      - name: Package files check
+        run: python scripts/package_files_tests.py
 
   rust-test:
     needs: changes
@@ -123,6 +126,19 @@ jobs:
         run: shellcheck .github/scripts/*.sh bindings/node/scripts/*.sh bindings/ruby/scripts/*.sh
       - name: No OpenSSL in the dependency tree
         run: bash .github/scripts/check-no-openssl.sh Cargo.lock bindings/ruby/Cargo.lock
+
+  # What a LICENSE-only or package-README-only change can break, checked without a build.
+  package-files:
+    needs: changes
+    if: needs.changes.outputs.packaging == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Every LICENSE copy matches the root and every named readme exists
+        run: python scripts/package_files.py
 
   # Every supported Python on Linux; other operating systems run weekly (slow.yml).
   python-test:
@@ -241,6 +257,7 @@ jobs:
       - rust-test
       - rust-lint
       - release-guard
+      - package-files
       - python-test
       - ruby-test
       - node-test
