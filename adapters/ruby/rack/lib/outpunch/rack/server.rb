@@ -35,16 +35,21 @@ module Outpunch
       end
 
       # Send a request through the tunnel and block until response or timeout.
+      # raw_path: the path after the service as the caller sent it (percent-encoding intact, no
+      # leading slash); raw_query: the query string after "?" as sent. Clients that know them
+      # forward these instead of the decoded path and query.
       # Raises Outpunch::NotConnectedError (a RuntimeError) when no client is connected
       # and Outpunch::TunnelTimeoutError (a Timeout::Error) on timeout.
-      def handle_request(service:, method:, path:, query:, headers:, body:)
+      def handle_request(service:, method:, path:, query:, headers:, body:, raw_path: nil, raw_query: nil)
         @native.handle_request(
           service.to_s,
           method.to_s,
           path.to_s,
           stringify(query),
           stringify(headers),
-          body&.to_s
+          body&.to_s,
+          raw_path&.to_s,
+          raw_query.to_s.empty? ? nil : raw_query.to_s
         )
       end
 
