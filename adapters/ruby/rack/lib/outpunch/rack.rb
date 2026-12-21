@@ -11,7 +11,7 @@ module Outpunch
   module Rack
     class Configuration
       attr_accessor :secret, :timeout, :client_idle_timeout, :base_controller, :authorize_service, :hooks,
-                    :route_prefix
+                    :route_prefix, :max_body_size
       # Where outpunch's log events go: a Logger (or anything with #add and #level); nil leaves
       # Outpunch.logger as it is (stderr unless set elsewhere; Rails.logger under the Rails engine);
       # false sends them to stderr.
@@ -23,6 +23,7 @@ module Outpunch
         @base_controller = "ActionController::API"
         @hooks = Outpunch::Rack::Hooks
         @route_prefix = "/outpunch"
+        @max_body_size = Server::DEFAULT_MAX_BODY_SIZE
       end
     end
 
@@ -47,7 +48,8 @@ module Outpunch
         @server ||= Server.new(
           secret: configuration.secret,
           timeout: configuration.timeout,
-          client_idle_timeout: configuration.client_idle_timeout
+          client_idle_timeout: configuration.client_idle_timeout,
+          max_body_size: configuration.max_body_size
         )
       end
 

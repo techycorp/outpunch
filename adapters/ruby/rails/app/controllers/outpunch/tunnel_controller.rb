@@ -19,6 +19,11 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
       return render_error(502, "Service '#{service_name}' offline")
     end
 
+    # Reads one byte past the limit from the input stream; Rails parameter parsing and the app server may still buffer more.
+    limit = OutpunchRails.configuration.max_body_size
+    body = request.body&.read(limit + 1) || ""
+    return render_error(413, "Request body too large") if body.bytesize > limit
+
     request_id = SecureRandom.uuid
     payload = {
       request_id: request_id,
@@ -26,7 +31,7 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
       path: service_path,
       query: request.query_parameters,
       headers: OutpunchRails.extract_proxy_headers(request.headers),
-      body: request.body&.read || ""
+      body: body
     }
 
     run_hook(:before_proxy, service_name, service_path, payload)
@@ -84,21 +89,17 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
     end
   end
 
-  def render_tunnel_result(result)
-    if result[:body_encoding] == "base64"
-      content_disposition = result[:headers]["content-disposition"] || "attachment"
-      disposition = content_disposition.start_with?("attachment") ? "attachment" : "inline"
-      filename = content_disposition[/filename="?([^";]+)"?/, 1]
+  # Headers that describe the hop to the local service, not the response Rails sends.
+  SKIPPED_RESPONSE_HEADERS = %w[connection keep-alive transfer-encoding content-length].freeze
 
-      send_data result[:body],
-                type: result[:headers]["content-type"] || "application/octet-stream",
-                disposition: disposition,
-                filename: filename,
-                status: result[:status]
-    else
-      result[:headers]&.each { |key, value| response.set_header(key, value) }
-      render body: result[:body], status: result[:status]
+  def render_tunnel_result(result)
+    (result[:headers] || {}).each do |key, value|
+      next if SKIPPED_RESPONSE_HEADERS.include?(key.downcase)
+
+      # Rails' cookie handling looks up "Set-Cookie" by its canonical spelling.
+      response.headers[key.split("-").map(&:capitalize).join("-")] = value
     end
+    render body: result[:body], status: result[:status]
   end
 
   def render_error(status, message)

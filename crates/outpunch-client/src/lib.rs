@@ -67,7 +67,7 @@ pub struct ClientConfig {
     pub ping_interval: Duration,
     /// How long the client waits without receiving anything (a pong or any other frame)
     /// before it treats the connection as dead and reconnects. Must be longer than
-    /// ping_interval.
+    /// ping_interval. Also the limit on connecting and on authenticating, each.
     pub idle_timeout: Duration,
 }
 
@@ -136,15 +136,29 @@ pub async fn run_connection(
         service = %config.service,
         "connecting"
     );
-    let (ws_stream, _) =
-        connect_async_tls_with_config(&config.server_url, None, false, Some(tls::connector()?))
-            .await
-            .map_err(|e| ConnectionError::Connect(e.to_string()))?;
+    // Connecting and authenticating each get the idle timeout, so a server that accepts the
+    // connection and then says nothing sends the client back to the reconnect loop.
+    let connect =
+        connect_async_tls_with_config(&config.server_url, None, false, Some(tls::connector()?));
+    let (ws_stream, _) = tokio::time::timeout(config.idle_timeout, connect)
+        .await
+        .map_err(|_| {
+            ConnectionError::Connect(format!(
+                "no handshake response in {}s",
+                config.idle_timeout.as_secs()
+            ))
+        })?
+        .map_err(|e| ConnectionError::Connect(e.to_string()))?;
     let (mut ws_sink, mut ws_stream) = ws_stream.split();
 
-    authenticate(&mut ws_sink, &mut ws_stream, config).await?;
+    tokio::time::timeout(
+        config.idle_timeout,
+        authenticate(&mut ws_sink, &mut ws_stream, config),
+    )
+    .await
+    .map_err(|_| ConnectionError::ServerSilent(config.idle_timeout))??;
 
-    let http_client = reqwest::Client::new();
+    let http_client = http_client();
     let mut ping_interval = tokio::time::interval(config.ping_interval);
     ping_interval.tick().await; // discard immediate first tick
     // Anything from the server (a pong answering our ping, a request) proves the connection
@@ -167,7 +181,8 @@ pub async fn run_connection(
             msg = ws_stream.next() => {
                 let msg = match msg {
                     Some(Ok(m)) => m,
-                    _ => break,
+                    Some(Err(e)) => return Err(e.into()),
+                    None => break,
                 };
                 // Any message counts, a pong included. Tested, against the axum adapter:
                 // lib_tests.rs::heartbeat_continues_while_a_slow_request_is_in_flight
@@ -284,6 +299,15 @@ async fn authenticate(
     }
 }
 
+/// The HTTP client for the local service.
+fn http_client() -> reqwest::Client {
+    // Redirects go back to the caller, with their Location and Set-Cookie.
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .expect("reqwest client builds with default settings")
+}
+
 pub fn forward_url(forward_to: &str, req: &TunnelRequest) -> String {
     let base = forward_to.trim_end_matches('/');
     if req.query.is_empty() {
@@ -308,29 +332,18 @@ pub async fn forward_request(
     }
 
     if let Some(body) = &req.body {
-        http_req = http_req.body(body.clone());
+        http_req = http_req.body(protocol::decode_body(body, req.body_encoding.as_deref()));
     }
 
-    match http_req.timeout(config.request_timeout).send().await {
-        Ok(resp) => {
-            let status = resp.status().as_u16();
-            let headers: HashMap<String, String> = resp
-                .headers()
-                .iter()
-                .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.to_string(), v.to_string())))
-                .collect();
-
-            let body_bytes = resp.bytes().await.unwrap_or_default();
-
-            TunnelResponse {
-                msg_type: "response".to_string(),
-                request_id: req.request_id.clone(),
-                status,
-                headers,
-                body: Some(BASE64.encode(&body_bytes)),
-                body_encoding: Some("base64".to_string()),
-            }
-        }
+    match fetch(http_req.timeout(config.request_timeout)).await {
+        Ok((status, headers, body)) => TunnelResponse {
+            msg_type: "response".to_string(),
+            request_id: req.request_id.clone(),
+            status,
+            headers,
+            body: Some(body),
+            body_encoding: Some("base64".to_string()),
+        },
         Err(e) if e.is_timeout() => {
             warn!(
                 req = %short_id(&req.request_id),
@@ -341,12 +354,8 @@ pub async fn forward_request(
             protocol::error_response(&req.request_id, 504, "local service timeout")
         }
         Err(e) => {
-            let response = protocol::error_response(
-                &req.request_id,
-                502,
-                &format!("local service error: {e}"),
-            );
-            // without_url: the URL can carry the request's query string, which is never logged.
+            // without_url: the URL names the local service and carries the request's query
+            // string; neither goes to the caller or the logs.
             let error = e.without_url().to_string();
             warn!(
                 req = %short_id(&req.request_id),
@@ -354,9 +363,27 @@ pub async fn forward_request(
                 error = error.as_str(),
                 "local service failed"
             );
-            response
+            protocol::error_response(
+                &req.request_id,
+                502,
+                &format!("local service error: {error}"),
+            )
         }
     }
+}
+
+/// Sends the request and reads the whole response: its status, headers and base64 body.
+async fn fetch(
+    http_req: reqwest::RequestBuilder,
+) -> Result<(u16, HashMap<String, String>, String), reqwest::Error> {
+    let resp = http_req.send().await?;
+    let status = resp.status().as_u16();
+    let headers = resp
+        .headers()
+        .iter()
+        .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.to_string(), v.to_string())))
+        .collect();
+    Ok((status, headers, BASE64.encode(resp.bytes().await?)))
 }
 
 #[cfg(test)]

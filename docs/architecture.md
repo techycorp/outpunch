@@ -151,7 +151,9 @@ The adapter-facing API is `OutpunchServer::new`, `server.handle_request` (or `tr
 
 ### `OutpunchServer::new(config)`
 
-Creates the server with a shared secret, the request timeout (25 s), the auth timeout (10 s), the client idle timeout (90 s) and the maximum body size; `ServerConfig::default()` holds the defaults.
+Creates the server with a shared secret, the request timeout (25 s), the auth timeout (10 s), the client idle timeout (90 s) and the maximum body size (10 MB); `ServerConfig::default()` holds the defaults.
+
+The core does not read HTTP bodies, so each adapter enforces the maximum body size itself: it reads at most that many bytes (plus one) from the request stream and answers 413 past it, forwarding nothing. Rails parameter parsing and the app server in front of the Rails adapter may still buffer a larger body before the controller runs. The setting is `max_body_size` in `ServerConfig` (axum), `maxBodySize` in the Node adapter's options, and `max_body_size` in the Rack configuration, which the Rails controller applies.
 
 ```rust
 let server = OutpunchServer::new(ServerConfig {
@@ -222,9 +224,9 @@ let config = ClientConfig {
 
 Runs forever, calling `run_connection(&config)` in a loop. Each connection:
 
-1. Connects to the server via tokio-tungstenite (TLS through rustls)
+1. Connects to the server via tokio-tungstenite (TLS through rustls), giving up after `idle_timeout`
 2. Sends the auth message with token and service name
-3. Waits for `auth_ok` (or returns on rejection)
+3. Waits for `auth_ok` (or returns on rejection); steps 2 and 3 together give up after `idle_timeout`
 4. Loops: receives a `TunnelRequest`, forwards it to the local service via reqwest, sends the `TunnelResponse` back; pings every `ping_interval` and gives up after `idle_timeout` without hearing from the server
 5. When the connection ends, `run` waits `reconnect_delay` and goes to step 1
 

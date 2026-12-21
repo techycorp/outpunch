@@ -74,13 +74,26 @@ RSpec.describe Outpunch::Rack::Server do
   end
 
   describe "#extract_proxy_headers" do
+    it "forwards the Content-Type Rack keeps outside the HTTP_ keys" do
+      rack_env = ::Rack::MockRequest.env_for(
+        "/outpunch/svc/x", method: "POST", input: "{}",
+        "CONTENT_TYPE" => "application/json", "HTTP_ACCEPT" => "text/html"
+      )
+
+      result = server.extract_proxy_headers(rack_env)
+
+      expect(result["CONTENT-TYPE"]).to eq("application/json")
+      expect(result["ACCEPT"]).to eq("text/html")
+      expect(result).not_to have_key("CONTENT-LENGTH")
+    end
+
     it "extracts and transforms HTTP_ headers" do
       headers = {
         "HTTP_AUTHORIZATION" => "Bearer token",
-        "HTTP_CONTENT_TYPE"  => "application/json",
         "HTTP_HOST"          => "example.com",
         "HTTP_CONNECTION"    => "keep-alive",
         "HTTP_UPGRADE"       => "websocket",
+        "HTTP_TRANSFER_ENCODING" => "chunked",
         "OTHER"              => "ignored"
       }
 
@@ -88,7 +101,6 @@ RSpec.describe Outpunch::Rack::Server do
 
       expect(result).to eq(
         "AUTHORIZATION" => "Bearer token",
-        "CONTENT-TYPE"  => "application/json"
       )
     end
   end

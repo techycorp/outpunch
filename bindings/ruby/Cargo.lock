@@ -1046,6 +1046,7 @@ dependencies = [
 name = "outpunch"
 version = "0.6.0"
 dependencies = [
+ "base64",
  "serde",
  "serde_json",
  "tokio",
