@@ -1035,6 +1035,42 @@ fn make_request(path: &str, query: HashMap<String, String>) -> TunnelRequest {
     }
 }
 
+/// Through the axum adapter and a running client: the local service gets the URL exactly as the
+/// caller sent it, and a path that climbs out of forward_to's path never reaches it.
+#[tokio::test]
+async fn the_local_service_receives_the_callers_url_through_the_axum_adapter() {
+    let ws_url = start_outpunch_server("test-secret").await;
+    let (local_url, targets) = start_target_recording_server().await;
+    let config = ClientConfig {
+        server_url: ws_url.clone(),
+        secret: "test-secret".to_string(),
+        service: "my-service".to_string(),
+        forward_to: format!("{local_url}/base"),
+        ..ClientConfig::default()
+    };
+    let conn_handle = tokio::spawn(async move { run_connection(&config).await });
+    let http_url = ws_url.replace("ws://", "http://").replace("/ws", "");
+    wait_for_tunnel(&format!("{http_url}/tunnel/my-service/ready")).await;
+    targets.lock().unwrap().clear();
+
+    let sent = reqwest::get(format!(
+        "{http_url}/tunnel/my-service/files/a%2Fb?q=a%26b&x=1&x=2&flag&e=%3D%23%25"
+    ))
+    .await
+    .unwrap();
+    let climbing = reqwest::get(format!("{http_url}/tunnel/my-service/..%2F..%2Fsecret"))
+        .await
+        .unwrap();
+
+    assert_eq!(sent.status(), 200);
+    assert_eq!(climbing.status(), 400);
+    assert_eq!(
+        *targets.lock().unwrap(),
+        ["/base/files/a%2Fb?q=a%26b&x=1&x=2&flag&e=%3D%23%25"]
+    );
+    conn_handle.abort();
+}
+
 #[tokio::test]
 async fn run_connection_does_not_serialize_requests_behind_slow_one() {
     let ws_url = start_outpunch_server("test-secret").await;
