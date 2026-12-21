@@ -243,6 +243,8 @@ jobs:
         run: |
           npm ci
           npx napi build --platform
+          # The committed loader and types ship to npm as they are; fail if the build changed them.
+          git diff --exit-code index.js index.d.ts
           npm run build:js
           npx vitest run tests/integration
 
