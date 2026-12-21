@@ -62,7 +62,7 @@ An entry in [spec/FINDINGS.md](../spec/FINDINGS.md), each with a reproducing tes
 
 Short: what an adapter hands the core.
 
-What the adapter passes to the core: service, method, path, query, headers, body. No `request_id` — the core generates that. This is the boundary type between the adapter and the core.
+What the adapter passes to the core: service, method, path, query, headers, body, body encoding (`base64` for a body that is not UTF-8). No `request_id` — the core generates that. This is the boundary type between the adapter and the core.
 
 ### nmax
 
