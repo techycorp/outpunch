@@ -7,6 +7,12 @@ build:
 
 test:
 	cargo test
+	just test-host-logging
+
+# The core's host-logging code and tests: no root workspace member turns the feature on (only the
+# Ruby extension does, in its own workspace)
+test-host-logging:
+	cargo test -p outpunch --features host-logging
 
 test-core:
 	cargo test -p outpunch
@@ -50,6 +56,7 @@ fmt-check:
 
 clippy:
 	cargo clippy -- -D warnings
+	cargo clippy -p outpunch --features host-logging -- -D warnings
 
 lint: fmt-check clippy
 

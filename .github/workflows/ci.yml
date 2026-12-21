@@ -86,6 +86,8 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - run: cargo test
+      # No root member turns on host-logging; only the Ruby extension does, in its own workspace.
+      - run: cargo test -p outpunch --features host-logging
 
   rust-lint:
     needs: changes
@@ -102,6 +104,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - run: cargo fmt --check
       - run: cargo clippy -- -D warnings
+      - run: cargo clippy -p outpunch --features host-logging -- -D warnings
 
   release-guard:
     needs: changes
@@ -202,6 +205,12 @@ jobs:
           workspaces: bindings/ruby -> target
           key: rb${{ matrix.ruby-version }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
+      # The extension's own Cargo workspace, which rust-test and rust-lint don't cover.
+      - name: Rust unit tests and clippy of the extension
+        working-directory: bindings/ruby
+        run: |
+          cargo test
+          cargo clippy -- -D warnings
       # The Rack and Rails adapters load the native gem, so compile it first.
       - name: Build and test outpunch-ruby (native gem)
         working-directory: bindings/ruby
