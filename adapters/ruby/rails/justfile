@@ -12,3 +12,8 @@ test:
 
 test-verbose:
     {{ruby}} bundle exec rspec --format documentation
+
+# The specs on the second dependency set: Rails 8.1, Rack 3 (Gemfile.rails8)
+test-rails8:
+    BUNDLE_GEMFILE=Gemfile.rails8 {{ruby}} bundle install
+    BUNDLE_GEMFILE=Gemfile.rails8 {{ruby}} bundle exec rspec
