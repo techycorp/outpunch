@@ -81,7 +81,7 @@ it OK, but its raw output isn't in the repo.
 Recommendation: a.
 
 Decision (the user, 2026-12-13, relayed by nmax-director): as Q4's rule. The manifest entry is
-deleted; `extconf.rb`'s comment states the fact, and CI's ruby-platform-gem job, which builds the
+deleted; `extconf.rb`'s comment states the fact, and the weekly workflow's ruby-platform-gem job, which builds the
 platform gem in that image, is the evidence.
 
 ## Host logging, Ruby step (merged to master; all resolved)

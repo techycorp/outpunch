@@ -75,13 +75,13 @@ class GroupsForPath(unittest.TestCase):
                 "bindings/python/uv.lock",
                 "bindings/python/tests/integration/test_run_gil.py",
             ],
-            frozenset({"python", "license", "release"}),
+            frozenset({"python", "release"}),
         )
 
     def test_python_binding_rust_also_runs_rust(self) -> None:
         self.assert_groups(
             ["bindings/python/src/lib.rs", "bindings/python/src/lib_tests.rs", "bindings/python/Cargo.toml"],
-            frozenset({"python", "rust", "license", "release"}),
+            frozenset({"python", "rust", "release"}),
         )
 
     def test_node_binding_runs_node(self) -> None:
@@ -92,13 +92,13 @@ class GroupsForPath(unittest.TestCase):
                 "bindings/node/package-lock.json",
                 "bindings/node/npm/darwin-x64/package.json",
             ],
-            frozenset({"node", "license", "release"}),
+            frozenset({"node", "release"}),
         )
 
     def test_node_binding_rust_also_runs_rust(self) -> None:
         self.assert_groups(
             ["bindings/node/src/lib.rs", "bindings/node/build.rs", "bindings/node/Cargo.toml"],
-            frozenset({"node", "rust", "license", "release"}),
+            frozenset({"node", "rust", "release"}),
         )
 
     def test_ruby_binding_and_adapters_run_ruby(self) -> None:
@@ -111,7 +111,7 @@ class GroupsForPath(unittest.TestCase):
                 "adapters/ruby/rack/lib/outpunch/rack.rb",
                 "adapters/ruby/rails/spec/unit/engine_spec.rb",
             ],
-            frozenset({"ruby", "license", "release"}),
+            frozenset({"ruby", "release"}),
         )
 
     def test_shared_inputs_run_everything(self) -> None:
@@ -139,7 +139,7 @@ class GroupsFor(unittest.TestCase):
     def test_a_change_runs_the_union_of_its_paths(self) -> None:
         self.assertEqual(
             groups_for(["docs/testing.md", "bindings/python/tests/unit/test_client.py", "bindings/node/js/vite.ts"]),
-            frozenset({"python", "node", "license", "release"}),
+            frozenset({"python", "node", "release"}),
         )
 
     def test_a_doc_only_change_runs_nothing(self) -> None:
@@ -161,7 +161,7 @@ class Render(unittest.TestCase):
     def test_one_line_per_group_in_github_output_format(self) -> None:
         self.assertEqual(
             render(frozenset({"python", "release"})),
-            "rust=false\npython=true\nnode=false\nruby=false\nlicense=false\nrelease=true\npackaging=false\nscripts=false",
+            "rust=false\npython=true\nnode=false\nruby=false\nrelease=true\npackaging=false\nscripts=false",
         )
 
     def test_every_group_is_rendered(self) -> None:
@@ -213,7 +213,7 @@ class DiffNames(unittest.TestCase):
         _ = out.write_text("earlier=1\n")
         run = subprocess.run([sys.executable, str(SCRIPT), "diff", f"{before}..{after}", str(out)], capture_output=True)
         self.assertEqual(run.returncode, 0)
-        self.assertEqual(out.read_text(), "earlier=1\n" + render(frozenset({"node", "license", "release"})) + "\n")
+        self.assertEqual(out.read_text(), "earlier=1\n" + render(frozenset({"node", "release"})) + "\n")
 
     def test_the_diff_command_exits_non_zero_when_it_cannot_write(self) -> None:
         missing = str(self.repo / "no" / "such" / "out")

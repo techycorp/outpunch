@@ -10,12 +10,11 @@ list, or a range git can't diff, runs everything. `verdict` exits 1 unless the c
 every group to true or false and each suite job succeeded, or was skipped with its group off.
 Standard library only, like version.py and license.py.
 
-Groups and the CI jobs they gate (.github/workflows/ci.yml):
+Groups and the CI jobs they gate (.github/workflows/ci.yml; the slow tiers run in slow.yml):
     rust       rust-test, rust-lint
     python     python-test
     node       node-test
-    ruby       ruby-test, ruby-platform-gem, ruby-source-gem
-    license    license-shipped
+    ruby       ruby-test
     release    release-guard
     packaging  package-files
     scripts    scripts-test
@@ -33,7 +32,7 @@ from pathlib import Path, PurePosixPath
 
 from license import PACKAGE_DIRS as PUBLISHED_PACKAGE_DIRS
 
-GROUPS = ("rust", "python", "node", "ruby", "license", "release", "packaging", "scripts")
+GROUPS = ("rust", "python", "node", "ruby", "release", "packaging", "scripts")
 EVERYTHING = frozenset(GROUPS)
 NOTHING: frozenset[str] = frozenset()
 
@@ -53,8 +52,8 @@ RUST_BINDINGS = {"bindings/python/": "python", "bindings/node/": "node"}
 BINDINGS = {**RUST_BINDINGS, "bindings/ruby/": "ruby", "adapters/ruby/": "ruby"}
 
 # A package directory's files decide what that package ships and how it is released:
-# license-shipped builds every package, release-guard checks versions and the release scripts.
-PACKAGED = frozenset({"license", "release"})
+# release-guard checks versions and the release scripts.
+PACKAGED = frozenset({"release"})
 
 # A LICENSE copy, or a README a published package ships: no suite reads them, and what they can
 # break, scripts/package_files.py checks without a build.
@@ -110,12 +109,9 @@ JOBS = {
     "rust-test": "rust",
     "rust-lint": "rust",
     "release-guard": "release",
-    "license-shipped": "license",
     "package-files": "packaging",
     "python-test": "python",
     "ruby-test": "ruby",
-    "ruby-platform-gem": "ruby",
-    "ruby-source-gem": "ruby",
     "node-test": "node",
 }
 

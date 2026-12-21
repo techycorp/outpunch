@@ -86,7 +86,7 @@ The server only works as a single instance, because connected clients and pendin
 
 ## Ruby on Windows
 
-The Ruby gems are unsupported on Windows. In CI (MSYS2/UCRT, Ruby 3.1 to 3.3) the native gem's spec run exits with code 1 after about 17 examples and prints no error, which suggests a crash in the native extension (likely the GVL-release path). Diagnose it, then add `windows-latest` back to the `ruby-test` CI matrix.
+The Ruby gems are unsupported on Windows. In CI (MSYS2/UCRT, Ruby 3.1 to 3.3) the native gem's spec run exits with code 1 after about 17 examples and prints no error, which suggests a crash in the native extension (likely the GVL-release path). Diagnose it, then add Windows to the weekly workflow (`slow.yml`).
 
 ## Ruby Client in a Forked Child on macOS
 
@@ -139,7 +139,7 @@ interleavings the specs can't reach.
 
 ## Formal Model Checks in CI
 
-`just tla-traces` (about 15 s) and a fast subset of `spec/models.txt` should run in CI, so a change to
+`just tla-traces` (about 15 s) and `just tla-mutants` run weekly (`.github/workflows/slow.yml`); a fast subset of `spec/models.txt` should join them, and traces should run per change, so a change to
 `crates/outpunch/src/server.rs` that the model does not allow fails the build. `just tla-all` takes
 about 5 hours on all cores (most of it `RunDropOther.cfg` and `DrainDeath.cfg`), so it needs splitting into a fast CI set and a slow nightly set.
 
