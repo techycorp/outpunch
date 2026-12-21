@@ -90,6 +90,20 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     end
   end
 
+  describe "path forwarding" do
+    it "keeps a file extension in the path" do
+      forwarded = nil
+      connect_tunnel do |kwargs|
+        forwarded = kwargs[:path]
+        { "status" => 200, "body" => "ok", "headers" => {} }
+      end
+
+      get "/outpunch/#{service_name}/files/report.pdf"
+
+      expect(forwarded).to eq("files/report.pdf")
+    end
+  end
+
   describe "query parameter forwarding" do
     it "forwards query parameters" do
       forwarded = nil

@@ -16,8 +16,9 @@ module Outpunch
       initializer "outpunch_rails.routes" do
         prefix = OutpunchRails.configuration.route_prefix
         ::Rails.application.routes.prepend do
-          match "#{prefix}/:service_name/*service_path", to: "outpunch/tunnel#proxy", via: :all
-          match "#{prefix}/:service_name",               to: "outpunch/tunnel#proxy", via: :all
+          # format: false keeps a trailing ".pdf" in the path instead of moving it to params[:format].
+          match "#{prefix}/:service_name/*service_path", to: "outpunch/tunnel#proxy", via: :all, format: false
+          match "#{prefix}/:service_name",               to: "outpunch/tunnel#proxy", via: :all, format: false
         end
       end
     end
