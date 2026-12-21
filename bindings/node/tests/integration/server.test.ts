@@ -682,8 +682,10 @@ test('timed-out requests must not be delivered to a client that reads slowly', a
   const ws = await connectAndAuth(port, 's', 'svc');
 
   let received = 0;
+  let slow = true;
   ws.on('message', (data) => {
     if (JSON.parse(data.toString()).type === 'request') received++;
+    if (!slow) return;
     ws.pause();
     setTimeout(() => ws.resume(), 25);
   });
@@ -695,10 +697,13 @@ test('timed-out requests must not be delivered to a client that reads slowly', a
     ),
   );
   expect(statuses.every((s) => s === 504)).toBe(true);
+  // Every request has timed out: from here the client reads at full speed, so without the check
+  // all 200 arrive well within the wait below.
+  slow = false;
   await new Promise((r) => setTimeout(r, 2000));
 
   // Requests written before their timeout still arrive: about 20 in 500 ms at this pace, plus what
-  // the socket buffers hold (about 60 on macOS CI). Without the check, all 200 arrive.
+  // the socket buffers hold (about 60 on macOS CI).
   expect(received).toBeGreaterThan(0);
   expect(received).toBeLessThan(requests / 2);
   ws.close();
