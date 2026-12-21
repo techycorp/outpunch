@@ -134,7 +134,7 @@ The outpunch client: the `outpunch-client` binary, or the same Rust library run 
 
 Short: a request on the wire, server to client.
 
-The wire protocol type sent over the WebSocket from server to client. Contains: `request_id`, `service`, `method`, `path`, `query`, `headers`, `body`. Built by the core from an `IncomingRequest` plus a generated `request_id`. Adapters never see this type.
+The wire protocol type sent over the WebSocket from server to client. Contains: `request_id`, `service`, `method`, `path`, `query`, `headers`, `body`, and `body_encoding` when the body is base64. Built by the core from an `IncomingRequest` plus a generated `request_id`. Adapters never see this type.
 
 ### Tunnel Response
 
