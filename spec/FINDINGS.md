@@ -170,8 +170,9 @@ passes.
 Status: **fixed** in the axum adapter, the Ruby binding and the Node adapter. The memory side is now F7.
 Found by TLC (`spec/AxumBridge.tla`: `AxumLate.cfg` violated `NoLateWrite`); reproduced by `timed_out_requests_are_not_delivered_later` in `crates/outpunch-axum/src/lib_tests.rs`.
 Before the fix it failed with all 200 requests reaching the client after every caller got 504 (4 of 4
-runs); it allows up to a quarter, since requests already in the socket buffers may still arrive. With the
-fix it passes (4 of 4 runs), and fails again with 200 of 200 when the check is disabled. Ruby:
+runs). It now runs 100 requests on in-memory pipes under a paused clock, reading one frame per 30 ms of
+virtual time: with the fix 22 arrive, within the 24 that the reads before the timeout plus the buffers
+allow, and every other request is logged as dropped; with the check disabled all 100 arrive (2026-12-20). Ruby:
 `bindings/ruby/spec/integration/server_spec.rb`, "does not hand out a request whose caller already timed out", passes
 with the fix and fails without it. Node: `bindings/node/tests/integration/server.test.ts`, "timed-out requests must not
 be delivered to a client that reads again later", the same scenario as axum: fails with 200 of 200 on the
