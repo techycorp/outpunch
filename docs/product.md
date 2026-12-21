@@ -111,7 +111,8 @@ Server → Client:  {
   "path": "api/do-thing",
   "query": {"foo": "bar"},
   "headers": {"Authorization": "Bearer eyJ...", "Content-Type": "application/json"},
-  "body": "..."
+  "body": "...",
+  "body_encoding": "base64"
 }
 
 Client → Server:  {
@@ -123,6 +124,12 @@ Client → Server:  {
   "body_encoding": "base64"
 }
 ```
+
+Bodies are JSON strings. A request body that is valid UTF-8 is sent as text with no `body_encoding`;
+any other request body is sent as base64 with `"body_encoding": "base64"`, and the client decodes it
+before forwarding. The adapters do not forward the caller's `Content-Length`; the client's HTTP library
+sets it from the body it sends. The client sends the local service's response bodies as base64; its
+own error responses (502, 504) are plain JSON text.
 
 ### Heartbeat
 
