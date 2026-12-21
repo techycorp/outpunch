@@ -39,6 +39,12 @@
 
 ### Fixed
 
+- **Every server adapter enforces the maximum body size, and answers 413 past it.** Node's
+  `maxBodySize` option did nothing (the adapter buffered any body); it now stops reading, answers
+  `413 request body too large` and closes the connection. Rails read any body in full; it now reads
+  at most the limit, set by the new Rack configuration's `max_body_size` (default 10 MB), and
+  answers `413` with a JSON error. axum answered 400 instead of 413. An oversized body is never
+  forwarded to the tunnel client.
 - **Python: Ctrl-C stops `outpunch.run()`.** It used to block through SIGINT, so Ctrl-C did nothing.
   Called on the main thread, `run()` now checks for signals every 100 ms; on Ctrl-C it closes the
   tunnel's connection, aborts in-flight forwarded requests, and raises `KeyboardInterrupt` (or

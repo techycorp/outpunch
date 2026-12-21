@@ -151,7 +151,9 @@ The adapter-facing API is `OutpunchServer::new`, `server.handle_request` (or `tr
 
 ### `OutpunchServer::new(config)`
 
-Creates the server with a shared secret, the request timeout (25 s), the auth timeout (10 s), the client idle timeout (90 s) and the maximum body size; `ServerConfig::default()` holds the defaults.
+Creates the server with a shared secret, the request timeout (25 s), the auth timeout (10 s), the client idle timeout (90 s) and the maximum body size (10 MB); `ServerConfig::default()` holds the defaults.
+
+The core does not read HTTP bodies, so each adapter enforces the maximum body size itself: it reads at most that many bytes (plus one) and answers 413 past it, forwarding nothing. The setting is `max_body_size` in `ServerConfig` (axum), `maxBodySize` in the Node adapter's options, and `max_body_size` in the Rack configuration, which the Rails controller applies.
 
 ```rust
 let server = OutpunchServer::new(ServerConfig {
