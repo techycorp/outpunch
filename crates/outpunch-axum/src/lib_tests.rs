@@ -672,39 +672,44 @@ async fn client_that_stops_reading_is_disconnected() {
 
 // F6 in spec/FINDINGS.md (spec/AxumStalled.cfg): once a connection is over, a write task
 // blocked on a client that never reads is aborted and the socket closed, without waiting for
-// the request timeout (F7). Seen from the client: its sends start failing (the server's socket
-// is gone, so its kernel resets the connection).
-#[tokio::test]
+// the request timeout (F7). Seen from the client: its sends fail (the server's end of the pipe
+// is gone).
+#[tokio::test(start_paused = true)]
 async fn socket_of_a_finished_connection_closes_even_if_the_client_never_reads() {
+    use tokio::io::AsyncReadExt;
     use tokio_tungstenite::tungstenite::Message as ClientMessage;
 
-    let addr = serve(Duration::from_secs(30)).await;
-    let mut stalled = authed_client(addr).await;
+    const REQUESTS: usize = 100;
+    const TIMEOUT: Duration = Duration::from_secs(30);
+    // Past the adapter's 100 ms flush wait, well short of the write timeout (TIMEOUT), which
+    // would also close the socket.
+    const AFTER_THE_END: Duration = Duration::from_secs(1);
 
-    // Fill the socket so the write task blocks, then end the connection by replacing it.
-    let uploads = tokio::spawn(upload_all(addr, 100));
-    tokio::time::sleep(Duration::from_millis(1000)).await;
-    let _newer = authed_client(addr).await;
-    assert!(uploads.await.unwrap().iter().all(|&s| s == 502));
+    let net = Network::serve(config(TIMEOUT));
+    let mut stalled = duplex_client(&net, WebSocketConfig::default()).await;
 
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
-    let mut failed = false;
-    while tokio::time::Instant::now() < deadline {
-        let sent = tokio::time::timeout(
-            Duration::from_millis(200),
-            stalled.send(ClientMessage::text("x".repeat(1024))),
-        )
-        .await;
-        if matches!(sent, Ok(Err(_))) {
-            failed = true;
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
+    // The stalled client never reads, so the requests fill the pipe and block the write task.
+    // Then a new client for the same service replaces it, which ends its connection.
+    let callers: Vec<_> = (0..REQUESTS)
+        .map(|_| tokio::spawn(post(net.clone())))
+        .collect();
+    until_idle().await;
+    let _newer = duplex_client(&net, WebSocketConfig::default()).await;
+    for caller in callers {
+        assert_eq!(caller.await.unwrap(), 502);
     }
+    tokio::time::sleep(AFTER_THE_END).await;
+
+    let sent = stalled.send(ClientMessage::text("x".repeat(1024))).await;
     assert!(
-        failed,
+        sent.is_err(),
         "the server kept the finished connection's socket open"
     );
+    // The pipe still holds what the server wrote: it is full, so the write task was blocked
+    // when the connection ended.
+    let mut unread = Vec::new();
+    stalled.get_mut().read_to_end(&mut unread).await.unwrap();
+    assert_eq!(unread.len(), PIPE_BYTES, "the write task never blocked");
 }
 
 fn idle_config(idle: Duration) -> outpunch::server::ServerConfig {
