@@ -1282,7 +1282,6 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.29.0",
  "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -1299,13 +1298,11 @@ dependencies = [
  "reqwest",
  "rustls",
  "rustls-platform-verifier",
- "serde",
  "serde_json",
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite 0.29.0",
  "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -1316,8 +1313,6 @@ dependencies = [
  "napi-build",
  "napi-derive",
  "outpunch",
- "serde_json",
- "tokio",
 ]
 
 [[package]]
