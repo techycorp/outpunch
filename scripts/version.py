@@ -48,9 +48,19 @@ LOCK_COMMANDS = [
     ("bindings/ruby", ["bundle", "lock"]),
     ("adapters/ruby/rack", ["bundle", "lock"]),
     ("adapters/ruby/rails", ["bundle", "lock"]),
+    ("adapters/ruby/rails", ["bundle", "lock", "--gemfile=Gemfile.rails8"]),
     ("bindings/node", ["npm", "install", "--package-lock-only", "--ignore-scripts"]),
     ("bindings/python", ["uv", "lock"]),
 ]
+
+
+def locked_gemfiles():
+    """The Gemfiles, relative to the root, whose lockfiles `bump` refreshes."""
+    return {
+        f"{cwd}/{next((a.removeprefix('--gemfile=') for a in command if a.startswith('--gemfile=')), 'Gemfile')}"
+        for cwd, command in LOCK_COMMANDS
+        if command[:2] == ["bundle", "lock"]
+    }
 
 
 def all_fields():
