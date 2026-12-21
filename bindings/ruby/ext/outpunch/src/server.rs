@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use magnus::scan_args::scan_args;
 use magnus::{Error, ExceptionClass, RHash, RModule, RString, Ruby, Value, prelude::*, wrap};
-use outpunch_core::protocol::{IncomingRequest, TunnelResponse};
+use outpunch_core::protocol::{IncomingRequest, TunnelResponse, encode_body};
 use outpunch_core::server::{
     Connection as CoreConnection, OutpunchServer, ServerConfig, TunnelError,
 };
@@ -144,9 +144,9 @@ impl Server {
         body: Option<RString>,
     ) -> Result<RHash, Error> {
         // SAFETY: the slice is copied before the GVL is released.
-        let body = body
-            .map(|b| String::from_utf8_lossy(unsafe { b.as_slice() }).into_owned())
-            .filter(|b| !b.is_empty());
+        let (body, body_encoding) = body
+            .map(|b| encode_body(unsafe { b.as_slice() }))
+            .unwrap_or_default();
         let incoming = IncomingRequest {
             service: service.clone(),
             method,
@@ -154,7 +154,7 @@ impl Server {
             query,
             headers,
             body,
-            body_encoding: None,
+            body_encoding,
         };
 
         let server = rb_self.inner.clone();
