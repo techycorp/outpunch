@@ -32,6 +32,8 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
       method: request.method,
       path: service_path,
       query: request.query_parameters,
+      raw_path: raw_path(service_name),
+      raw_query: request.query_string.presence,
       headers: OutpunchRails.extract_proxy_headers(request.headers),
       body: body
     }
@@ -44,7 +46,9 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
       path: payload[:path],
       query: payload[:query],
       headers: payload[:headers],
-      body: payload[:body]
+      body: payload[:body],
+      raw_path: payload[:raw_path],
+      raw_query: payload[:raw_query]
     )
     result = OutpunchRails.success_response(response_data)
 
@@ -77,6 +81,19 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
   # be what raised).
   def route_service
     request.path_parameters[:service_name].to_s
+  end
+
+  # The path after the service as the caller sent it, from the request target as it was before
+  # Rails' router normalized PATH_INFO (squeezed slashes, dropped a trailing slash, upcased
+  # escapes). nil when the target does not start with the route prefix and the service as routed
+  # (an encoded service name, say); the client then uses the decoded path.
+  def raw_path(service_name)
+    target = request.original_fullpath.split("?", 2).first
+    prefix = "#{request.get_header('ORIGINAL_SCRIPT_NAME')}#{OutpunchRails.configuration.route_prefix}/#{service_name}"
+    return unless target.start_with?(prefix)
+
+    rest = target.delete_prefix(prefix)
+    return rest.delete_prefix("/") if rest.empty? || rest.start_with?("/")
   end
 
   def run_hook(type, service_name, path, payload, extra = {})
