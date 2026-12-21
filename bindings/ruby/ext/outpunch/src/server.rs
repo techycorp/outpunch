@@ -14,6 +14,7 @@ use tokio::sync::{Mutex, mpsc};
 use tokio::task::{JoinError, JoinHandle};
 
 use crate::gvl::without_gvl;
+use crate::seconds;
 
 fn runtime() -> &'static Runtime {
     static RUNTIME: OnceLock<Runtime> = OnceLock::new();
@@ -61,6 +62,27 @@ fn outpunch_error(ruby: &Ruby, name: &str) -> Result<ExceptionClass, Error> {
         .const_get(name)
 }
 
+/// The server's config from `Server.new`'s arguments (nil takes the default), or why a duration
+/// is unusable.
+fn server_config(
+    secret: String,
+    timeout: f64,
+    max_body_size: Option<usize>,
+    client_idle_timeout: Option<f64>,
+) -> Result<ServerConfig, String> {
+    let defaults = ServerConfig::default();
+    Ok(ServerConfig {
+        secret,
+        timeout: seconds("timeout", timeout)?,
+        max_body_size: max_body_size.unwrap_or(defaults.max_body_size),
+        client_idle_timeout: client_idle_timeout
+            .map(|v| seconds("client_idle_timeout", v))
+            .transpose()?
+            .unwrap_or(defaults.client_idle_timeout),
+        ..defaults
+    })
+}
+
 #[wrap(class = "Outpunch::Server", free_immediately, size)]
 pub struct Server {
     inner: OutpunchServer,
@@ -69,21 +91,14 @@ pub struct Server {
 impl Server {
     /// `Server.new(secret, timeout, max_body_size, client_idle_timeout = nil)`; nil means the
     /// default for that setting.
-    fn new(args: &[Value]) -> Result<Self, Error> {
+    fn new(ruby: &Ruby, args: &[Value]) -> Result<Self, Error> {
         let args = scan_args::<(String, f64, Option<usize>), (Option<f64>,), (), (), (), ()>(args)?;
         let (secret, timeout, max_body_size) = args.required;
         let (client_idle_timeout,) = args.optional;
-        let defaults = ServerConfig::default();
+        let config = server_config(secret, timeout, max_body_size, client_idle_timeout)
+            .map_err(|message| Error::new(ruby.exception_arg_error(), message))?;
         Ok(Self {
-            inner: OutpunchServer::new(ServerConfig {
-                secret,
-                timeout: Duration::from_secs_f64(timeout),
-                max_body_size: max_body_size.unwrap_or(defaults.max_body_size),
-                client_idle_timeout: client_idle_timeout
-                    .map(Duration::from_secs_f64)
-                    .unwrap_or(defaults.client_idle_timeout),
-                ..defaults
-            }),
+            inner: OutpunchServer::new(config),
         })
     }
 
@@ -359,3 +374,7 @@ pub fn init(ruby: &Ruby, module: &RModule) -> Result<(), Error> {
 
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "server_tests.rs"]
+mod tests;

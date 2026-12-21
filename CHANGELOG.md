@@ -39,6 +39,21 @@
 
 ### Fixed
 
+- **Rails keeps a file extension in the forwarded path.** `/outpunch/svc/files/report.pdf` reached the
+  forward `files/report.pdf`. A single-segment URL with an extension (`/outpunch/svc.json`) no longer
+  matches the route; it used to reach service `svc` with the extension dropped.
+  forward `files/report.pdf`.
+- **Python and Ruby: a duration no tunnel can use raises an error instead of crashing.** A
+  `reconnect_delay`, `request_timeout`, `ping_interval` or `idle_timeout` that is NaN, infinite,
+  negative or too large made `run` and `run_connection` panic: Python got a `PanicException`, Ruby a
+  `fatal`, after which every use of that `Outpunch::ClientConfig` failed too. They now raise
+  `ValueError` (Python) or `ArgumentError` (Ruby) naming the setting, and the config stays usable.
+  Likewise, `Outpunch::Server.new` (and so the Rack and Rails adapters) raises `ArgumentError` for
+  such a `timeout` or `client_idle_timeout` instead of `fatal`.
+- **Ruby (Rails 8): the request body reaches the local service.** On Rails 8 the controller read the
+  body after Rails had parsed the parameters, which leaves the stream at its end, so a form-encoded
+  POST was forwarded with an empty body and the `max_body_size` check never saw it. The controller now
+  rewinds the stream first. The adapter specs also run on Rails 8.1 / Rack 3.2, mordor's versions.
 - **Every server adapter enforces the maximum body size, and answers 413 past it.** Node's
   `maxBodySize` option did nothing (the adapter buffered any body); it now stops reading, answers
   `413 request body too large` and closes the connection. Rails read any body in full; its controller now reads

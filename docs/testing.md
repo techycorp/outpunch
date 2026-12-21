@@ -96,7 +96,9 @@ runs do, in [spec/HOW-IT-WORKS.md](../spec/HOW-IT-WORKS.md).
   (`cargo test -p outpunch -- --ignored`, `cargo test -p outpunch-axum -- --ignored`).
 - `just tla-traces` checks that executions of the core's unit tests are behaviors of the core model
   (trace validation, using the `trace` feature). Run it after changing `server.rs` or `Tunnel.tla`.
-- `just tla-mutants` checks that the core model's properties catch a list of known bugs.
+- `just tla-mutants` checks that the core model's properties catch a list of known bugs. It first
+  checks that the unmutated model passes each mutant's config, so a broken model fails the check
+  instead of making every mutant look caught.
 - When changing modeled code, follow "Keeping models in step with the code" in
   [spec/README.md](../spec/README.md): the models do not update themselves.
 
@@ -149,6 +151,24 @@ environment variables.
 | `adapters/ruby/rack` | `spec/unit/` | `spec/integration/` | |
 | `adapters/ruby/rails` | `spec/unit/` | `spec/integration/` | |
 
+## Framework Versions
+
+Per-change CI runs the Ruby adapters' specs on these sets, each pinned by its lockfile, on Ruby 3.1,
+3.2 and 3.3 unless noted:
+
+| Package | Set | Lockfile | Runs with |
+|---|---|---|---|
+| `adapters/ruby/rack` | Rack 3.2, Puma 8.0 | `Gemfile.lock` | `just test` |
+| `adapters/ruby/rails` | Rails 7.0 on Rack 2.2, rspec-rails 6.1 | `Gemfile.lock` | `just test` |
+| `adapters/ruby/rails` | Rails 8.1 on Rack 3.2, rspec-rails 8.1; Ruby 3.2 and 3.3 only (Rails 8 needs 3.2) | `Gemfile.rails8.lock` | `just test-rails8` |
+
+The Rails specs' dummy app loads the defaults of the Rails it runs on. They stub the tunnel
+(`connected?`, `handle_request`), so the WebSocket path (hijack, the connection) runs only in the
+Rack adapter's own specs, on Rack 3.2 and Puma, never under Rails; on Rack 2 only what the Rails
+specs reach runs (the middleware passing requests on, header extraction, response shaping). Not
+covered: Rails 7.1, 7.2 and 8.0, which the gemspec's `railties >= 7.0` allows, and any Rails
+after 8.1 (no upper bound). `python scripts/version.py bump` refreshes both Rails lockfiles.
+
 ## Outside Systems
 
 Outpunch has no [claims](glossary.md#claim) today and no real tier
@@ -190,6 +210,7 @@ docstring lists the groups and their jobs.
   toolchain pins, and any path the mapping doesn't name turn on everything.
 
 [`ci-ok`](glossary.md#ci-ok) sums up the run. The mapping's own tests are
-`scripts/ci_paths_tests.py`, and the package files check's `scripts/package_files_tests.py` (both in
-`just test-scripts`, part of `just check`, and CI's `scripts-test`); a new path that needs its own
-suite gets a rule and a test there.
+`scripts/ci_paths_tests.py`, the package files check's `scripts/package_files_tests.py`, the version
+script's `scripts/version_tests.py`, and `scripts/tla/mutants_tests.py`, which tests the mutation
+check's logic against a fake TLC (all in `just test-scripts`, part of `just check`, and CI's
+`scripts-test`); a new path that needs its own suite gets a rule and a test there.

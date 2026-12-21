@@ -138,8 +138,8 @@ Status: **fixed.** Found by the adversarial review; modeled as `RunDropped` (`sp
 
 If the `run()` future is dropped while it awaits (task abort, `select!`, runtime shutdown), nothing after the
 await runs, including `cleanup_connection`. The service stays routed to the dead connection: in-flight
-requests wait for the full timeout (504, not 502; `NoTimeoutAfterDisconnect` also fails, see
-`RunDropOther.cfg`) and every later request to that service times out too, until another client registers.
+requests wait for the full timeout (504, not 502: `NoTimeoutAfterDisconnect` failed too;
+`RunDropOther.cfg` now checks it holds) and every later request to that service times out too, until another client registers.
 
 In-repo exposure is low: the Ruby binding closes the connection and waits instead of dropping `run()`, the
 Node binding cannot cancel it, and axum drops it only at shutdown. A public-API hazard.

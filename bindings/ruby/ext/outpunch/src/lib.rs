@@ -42,18 +42,18 @@ impl ClientConfig {
         }))
     }
 
-    fn to_rust(&self) -> outpunch_client::ClientConfig {
+    fn to_rust(&self) -> Result<outpunch_client::ClientConfig, String> {
         let inner = self.0.lock().unwrap();
-        outpunch_client::ClientConfig {
+        Ok(outpunch_client::ClientConfig {
             server_url: inner.server_url.clone(),
             secret: inner.secret.clone(),
             service: inner.service.clone(),
             forward_to: inner.forward_to.clone(),
-            reconnect_delay: Duration::from_secs_f64(inner.reconnect_delay),
-            request_timeout: Duration::from_secs_f64(inner.request_timeout),
-            ping_interval: Duration::from_secs_f64(inner.ping_interval),
-            idle_timeout: Duration::from_secs_f64(inner.idle_timeout),
-        }
+            reconnect_delay: seconds("reconnect_delay", inner.reconnect_delay)?,
+            request_timeout: seconds("request_timeout", inner.request_timeout)?,
+            ping_interval: seconds("ping_interval", inner.ping_interval)?,
+            idle_timeout: seconds("idle_timeout", inner.idle_timeout)?,
+        })
     }
 
     fn server_url(&self) -> String {
@@ -162,13 +162,28 @@ fn block_on_without_gvl<T>(
     result
 }
 
+/// `value` seconds of the setting `name`, or why no Duration holds it (NaN, infinite, negative or
+/// too large).
+fn seconds(name: &str, value: f64) -> Result<Duration, String> {
+    Duration::try_from_secs_f64(value).map_err(|e| {
+        format!("{name} must be a finite, non-negative number of seconds, got {value:?}: {e}")
+    })
+}
+
+/// The client's config, or an ArgumentError naming the setting no Duration holds.
+fn rust_config(ruby: &Ruby, config: &ClientConfig) -> Result<outpunch_client::ClientConfig, Error> {
+    config
+        .to_rust()
+        .map_err(|message| Error::new(ruby.exception_arg_error(), message))
+}
+
 fn run(ruby: &Ruby, config: &ClientConfig) -> Result<(), Error> {
-    let rust_config = config.to_rust();
+    let rust_config = rust_config(ruby, config)?;
     block_on_without_gvl(ruby, outpunch_client::run(&rust_config))
 }
 
 fn run_connection(ruby: &Ruby, config: &ClientConfig) -> Result<(), Error> {
-    let rust_config = config.to_rust();
+    let rust_config = rust_config(ruby, config)?;
     block_on_without_gvl(ruby, outpunch_client::run_connection(&rust_config))?.map_err(
         |e: Box<dyn std::error::Error + Send + Sync>| {
             Error::new(ruby.exception_runtime_error(), e.to_string())
