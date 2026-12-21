@@ -12,7 +12,6 @@ module Outpunch
       def initialize(native, write_timeout: nil)
         @native = native
         @write_timeout = write_timeout
-        @write_mutex = Mutex.new
         # Serializes socket writes: the reader thread writes pongs while the writer thread may be
         # partway through a frame (write_within can take several write_nonblock calls).
         @io_mutex = Mutex.new
@@ -80,9 +79,9 @@ module Outpunch
       # close the socket so the read loop in #run returns.
       def write_loop
         while (msg = @native.next_outgoing)
-          @write_mutex.synchronize { @driver.text(msg) }
+          @driver.text(msg)
         end
-        @write_mutex.synchronize { @driver.close }
+        @driver.close
         close_io
       end
 

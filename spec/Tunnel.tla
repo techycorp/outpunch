@@ -1,7 +1,7 @@
 ------------------------------- MODULE Tunnel -------------------------------
 (***************************************************************************)
 (* Model of the outpunch server core: crates/outpunch/src/server.rs.       *)
-(* Requirements are numbered as in spec/REQUIREMENTS.md (R1..R23).          *)
+(* Requirements are numbered as in spec/REQUIREMENTS.md.                   *)
 (*                                                                         *)
 (* Granularity: every section of server.rs that holds the server mutex is   *)
 (* one atomic action; every .await outside the mutex is a point where other *)

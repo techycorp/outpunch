@@ -5,7 +5,8 @@
 Every package directory's LICENSE must equal the root LICENSE, and every readme a package
 manifest names (`readme` in Cargo.toml or pyproject.toml) must exist as UTF-8 text. It takes
 seconds, so a change to only a LICENSE or a published package's README runs this instead of
-license-shipped, which builds every package (scripts/ci_paths.py). Packages are those
+the package's suites (scripts/ci_paths.py); license-shipped, which builds every package, runs
+weekly (slow.yml). Packages are those
 license.py finds. Standard library only, like license.py.
 """
 
