@@ -285,7 +285,7 @@ async fn authenticate(
 }
 
 /// The HTTP client for the local service.
-pub fn http_client() -> reqwest::Client {
+fn http_client() -> reqwest::Client {
     // Redirects go back to the caller, with their Location and Set-Cookie.
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
