@@ -16,7 +16,7 @@ PATH
   specs:
     outpunch-ruby-rails (0.6.0)
       outpunch-ruby-rack (= 0.6.0)
-      railties (>= 7.0)
+      railties (>= 7.0, < 9)
 
 GEM
   remote: https://rubygems.org/

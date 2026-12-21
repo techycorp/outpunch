@@ -20,6 +20,8 @@
   `configuration.logger`. Server events (auth, registration, eviction, close) are now visible in Ruby
   apps; before, only the client's events printed, to stderr. The logger's level decides what outpunch
   emits.
+- **Rails: `outpunch-ruby-rails` requires `railties < 9`.** The bound was `>= 7.0` with no upper
+  limit; CI covers Rails 7.0 and 8.1, so Rails 9 is refused until it is tested.
 
 ### Added
 
@@ -31,6 +33,13 @@
   `outpunch_client::init_stderr_logging`; `Connection::id()` and `Connection::service()`;
   `outpunch_client::ConnectionError`; `protocol::short_id`.
 
+- **Node: `engines` declares the Node versions the package runs on**, `^18.17.0 || >=20.3.0`: the
+  addon needs Node-API 9. npm warns when installing on an older Node.
+- **Node: vite is an optional peer dependency (`>=5.0.0 <9`).** `outpunch/vite`'s types import
+  vite, which was only a development dependency. Installing outpunch still does not install vite;
+  npm now refuses a vite older than 5 or from 9 on beside it. The plugin is tested on Vite 8 only;
+  Vite 5 to 7, which also have the hooks it uses (`configureServer`, the dev server's
+  `middlewares` and `httpServer`), are allowed but untested.
 - **`just sim`**: a local simulator (`crates/outpunch-sim`, not published) that runs a server, a
   client and a stand-in service, replays traffic from a file with failure events, and shows every
   log live and in files.
