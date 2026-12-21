@@ -25,6 +25,7 @@ survives or a block is malformed.
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -54,24 +55,28 @@ def only(cfg_text, name):
     return kept + ("\nPROPERTIES\n" if temporal else "\nINVARIANTS\n") + f"    {name}\n", temporal
 
 
-def main():
-    if len(sys.argv) != 2:
-        raise SystemExit(__doc__)
+def run_tlc(spec: Path, cfg: Path) -> str:
+    """TLC's output for a spec and config (scripts/tla/tlc)."""
+    return subprocess.run([str(HERE / "tlc"), str(spec), str(cfg)], capture_output=True, text=True).stdout
+
+
+def check(mutations: Path, tlc: Callable[[Path, Path], str] = run_tlc, work: Path = WORK) -> int:
+    """Run every mutant in a mutations file; 1 if any survives or a block is bad, else 0."""
     survivors = 0
-    for i, b in enumerate(parse(Path(sys.argv[1]).read_text()), 1):
+    for i, b in enumerate(parse(mutations.read_text()), 1):
         spec_text = Path(b["spec"]).read_text()
         if spec_text.count(b["old"]) != 1:
             print(f"FAIL  {b['name']}: 'old' text occurs {spec_text.count(b['old'])} times in {b['spec']}")
             survivors += 1
             continue
-        d = WORK / f"m{i}"
+        d = work / f"m{i}"
         d.mkdir(parents=True, exist_ok=True)
         spec = d / Path(b["spec"]).name
         spec.write_text(spec_text.replace(b["old"], b["new"]))
         cfg_text, temporal = only(Path(b["cfg"]).read_text(), b["expect"])
         cfg = d / f"mutant{i}.cfg"
         cfg.write_text(cfg_text)
-        out = subprocess.run([str(HERE / "tlc"), str(spec), str(cfg)], capture_output=True, text=True).stdout
+        out = tlc(spec, cfg)
         caught = (f"Invariant {b['expect']} is violated" in out) or (
             temporal and "Temporal properties were violated" in out)
         if caught:
@@ -79,7 +84,13 @@ def main():
         else:
             print(f"FAIL  survived {b['expect']}: {b['name']}")
             survivors += 1
-    sys.exit(1 if survivors else 0)
+    return 1 if survivors else 0
+
+
+def main():
+    if len(sys.argv) != 2:
+        raise SystemExit(__doc__)
+    sys.exit(check(Path(sys.argv[1])))
 
 
 if __name__ == "__main__":
