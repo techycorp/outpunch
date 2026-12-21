@@ -276,56 +276,58 @@ async fn slow_reading_client_does_not_lose_requests() {
 // dropped from the adapter queue instead of written. The client keeps reading, slowly: each
 // write finishes well within the request timeout (so F7's write timeout never fires), but
 // requests queued behind the others time out before their turn.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn timed_out_requests_are_not_delivered_later() {
-    use tokio_tungstenite::tungstenite::Message as ClientMessage;
-
-    const REQUESTS: usize = 200;
+    const REQUESTS: usize = 100;
+    const TIMEOUT: Duration = Duration::from_millis(500);
+    // Not a divisor of TIMEOUT, so no read falls on the instant the callers time out.
+    const PACE: Duration = Duration::from_millis(30);
+    // The client's read buffer: a small one holds at most part of one frame beyond the frame
+    // being read, instead of draining the pipe ahead of the reader.
+    const CLIENT_READ_BUFFER: usize = 4 * 1024;
 
     let (logs, _guard) = capture::start();
-    let addr = serve(Duration::from_millis(500)).await;
-    let mut ws = authed_client(addr).await;
+    let net = Network::serve(config(TIMEOUT));
+    let mut ws = duplex_client(
+        &net,
+        WebSocketConfig::default().read_buffer_size(CLIENT_READ_BUFFER),
+    )
+    .await;
+    let callers: Vec<_> = (0..REQUESTS)
+        .map(|_| tokio::spawn(post(net.clone())))
+        .collect();
 
-    let reader = tokio::spawn(async move {
-        // Waits longer for the first frame, so a slow start cannot end the reader early.
-        let mut received = 0;
-        let mut quiet = Duration::from_secs(10);
-        while let Ok(Some(Ok(message))) = tokio::time::timeout(quiet, ws.next()).await {
-            quiet = Duration::from_secs(2);
-            if let ClientMessage::Text(text) = message
-                && text.contains(r#""type":"request""#)
-            {
-                received += 1;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
-        received
-    });
+    let mut received = 0;
+    while next_request(&mut ws).await.is_some() {
+        received += 1;
+        tokio::time::sleep(PACE).await;
+    }
+    let mut statuses = Vec::new();
+    for caller in callers {
+        statuses.push(caller.await.unwrap());
+    }
 
-    // 504, or 502 for a request still in flight when the reader gives up and disconnects.
-    assert!(
-        upload_all(addr, REQUESTS)
-            .await
-            .iter()
-            .all(|&s| s == 504 || s == 502)
-    );
-    let received = reader.await.unwrap();
-
-    // Requests written before their timeout still arrive: about 20 in 500 ms at this pace, plus
-    // what the socket buffers hold. Without the check, all 200 arrive.
+    assert!(statuses.iter().all(|&s| s == 504), "statuses: {statuses:?}");
+    // Every caller gets its 504 at TIMEOUT. A request reaches the client only if the adapter
+    // wrote it before then: one frame for each read up to TIMEOUT (one at 0, then one per PACE),
+    // plus the frames already written and not yet read at that moment, which is what the buffers
+    // between them hold: the pipe's whole frames and one partial frame, one partial frame in the
+    // client's read buffer, and one frame in the server's WebSocket sink. 17 + 7 = 24 of 100;
+    // without the check all 100 arrive.
+    let reads_before_timeout = (TIMEOUT.as_millis() / PACE.as_millis()) as usize + 1;
+    let buffered = PIPE_BYTES / BODY_BYTES + 3;
     assert!(received > 0, "no request reached the client at all");
     assert!(
-        received <= REQUESTS / 4,
+        received <= reads_before_timeout + buffered,
         "{received} of {REQUESTS} requests reached the client after their callers got 504"
     );
-    // Whether any drop is logged depends on timing: if the reader gives up first, the stale
-    // requests are discarded with the connection, not dropped one by one. So only the level of
-    // any drops is checked here.
+    // Every request the client did not receive was dropped one by one, at DEBUG.
     let dropped = logs
         .events()
         .into_iter()
         .filter(|e| e.message() == "dropped request whose caller was already answered")
         .collect::<Vec<_>>();
+    assert_eq!(dropped.len(), REQUESTS - received);
     assert!(dropped.iter().all(|e| e.level == tracing::Level::DEBUG));
 }
 
