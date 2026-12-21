@@ -70,6 +70,8 @@ jobs:
         run: python scripts/ci_paths_tests.py
       - name: Package files check
         run: python scripts/package_files_tests.py
+      - name: Version script
+        run: python scripts/version_tests.py
 
   rust-test:
     needs: changes

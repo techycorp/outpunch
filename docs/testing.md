@@ -188,6 +188,6 @@ docstring lists the groups and their jobs.
   toolchain pins, and any path the mapping doesn't name turn on everything.
 
 [`ci-ok`](glossary.md#ci-ok) sums up the run. The mapping's own tests are
-`scripts/ci_paths_tests.py`, and the package files check's `scripts/package_files_tests.py` (both in
-`just test-scripts`, part of `just check`, and CI's `scripts-test`); a new path that needs its own
-suite gets a rule and a test there.
+`scripts/ci_paths_tests.py`, the package files check's `scripts/package_files_tests.py`, and the
+version script's `scripts/version_tests.py` (all in `just test-scripts`, part of `just check`, and
+CI's `scripts-test`); a new path that needs its own suite gets a rule and a test there.
