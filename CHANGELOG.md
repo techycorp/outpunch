@@ -46,6 +46,14 @@
   decodes it before forwarding; UTF-8 bodies travel as text, as before. The adapters no longer forward
   the caller's `Content-Length`; the client sets it from the body it sends. Binary uploads need both
   the server and the client from this release: an older client forwards the base64 text as is.
+- **Ruby (Rack, Rails): the request's `Content-Type` reaches the local service.** Rack keeps it outside
+  the `HTTP_` keys, so every POST or PUT arrived without one. `Content-Length` and
+  `Transfer-Encoding` are no longer forwarded.
+- **Ruby (Rails): tunnelled responses keep their headers.** Every response went through `send_data`,
+  which dropped `Set-Cookie`, `Location`, `Cache-Control` and `ETag` and forced `Content-Disposition:
+  attachment`, so browsers downloaded HTML and JSON. The upstream headers are now copied as sent.
+- **The tunnel client returns the local service's redirects** instead of following them, so callers
+  see the `Location` and `Set-Cookie` of a 302.
 - **Python: Ctrl-C stops `outpunch.run()`.** It used to block through SIGINT, so Ctrl-C did nothing.
   Called on the main thread, `run()` now checks for signals every 100 ms; on Ctrl-C it closes the
   tunnel's connection, aborts in-flight forwarded requests, and raises `KeyboardInterrupt` (or

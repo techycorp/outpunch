@@ -2,6 +2,7 @@ use super::*;
 use axum::http::HeaderValue;
 use outpunch::protocol::TunnelResponse;
 use outpunch::test_capture as capture;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
 // --- parse_query ---
 
@@ -244,69 +245,30 @@ async fn response_with_invalid_header_name_returns_500() {
     assert_eq!(axum_resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
 }
 
-#[tokio::test]
+// The client reads nothing until every request is queued, so the pipe fills and the rest wait in
+// the adapter's queue; none may be lost there.
+#[tokio::test(start_paused = true)]
 async fn slow_reading_client_does_not_lose_requests() {
-    use outpunch::server::ServerConfig;
-    use tokio_tungstenite::tungstenite::Message as ClientMessage;
+    const REQUESTS: usize = 100;
 
-    const REQUESTS: usize = 200;
+    let net = Network::serve(config(Duration::from_secs(10)));
+    let mut ws = duplex_client(&net, WebSocketConfig::default()).await;
+    let callers: Vec<_> = (0..REQUESTS)
+        .map(|_| tokio::spawn(post(net.clone())))
+        .collect();
 
-    let server = OutpunchServer::new(ServerConfig {
-        secret: "test-secret".to_string(),
-        timeout: Duration::from_secs(10),
-        ..ServerConfig::default()
-    });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        axum::serve(listener, router(server)).await.unwrap();
-    });
-
-    let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws"))
-        .await
-        .unwrap();
-    ws.send(ClientMessage::text(
-        r#"{"type":"auth","token":"test-secret","service":"my-service"}"#,
-    ))
-    .await
-    .unwrap();
-    let _auth_ok = ws.next().await.unwrap().unwrap();
-
-    let http = reqwest::Client::new();
-    let body = "x".repeat(256 * 1024);
-    let mut requests = Vec::new();
-    for _ in 0..REQUESTS {
-        let http = http.clone();
-        let body = body.clone();
-        requests.push(tokio::spawn(async move {
-            http.post(format!("http://{addr}/tunnel/my-service/upload"))
-                .body(body)
-                .send()
-                .await
-        }));
-    }
-
-    // Client stops reading long enough for the socket buffers to fill.
-    tokio::time::sleep(Duration::from_secs(1)).await;
-
-    // Waits longer for the first frame, so a slow start cannot end the reader early.
+    until_idle().await;
     let mut received = 0;
-    let mut quiet = Duration::from_secs(10);
-    while let Ok(Some(Ok(ClientMessage::Text(text)))) = tokio::time::timeout(quiet, ws.next()).await
-    {
-        quiet = Duration::from_secs(2);
-        if text.contains(r#""type":"request""#) {
-            received += 1;
-        }
+    while next_request(&mut ws).await.is_some() {
+        received += 1;
     }
 
     assert_eq!(
         received, REQUESTS,
         "requests were dropped before reaching the client"
     );
-
-    for r in requests {
-        r.abort();
+    for caller in callers {
+        caller.abort();
     }
 }
 
@@ -314,56 +276,59 @@ async fn slow_reading_client_does_not_lose_requests() {
 // dropped from the adapter queue instead of written. The client keeps reading, slowly: each
 // write finishes well within the request timeout (so F7's write timeout never fires), but
 // requests queued behind the others time out before their turn.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn timed_out_requests_are_not_delivered_later() {
-    use tokio_tungstenite::tungstenite::Message as ClientMessage;
-
-    const REQUESTS: usize = 200;
+    const REQUESTS: usize = 100;
+    const TIMEOUT: Duration = Duration::from_millis(500);
+    // Not a divisor of TIMEOUT, so no read falls on the instant the callers time out.
+    const PACE: Duration = Duration::from_millis(30);
+    // The client's read buffer: a small one holds at most part of one frame beyond the frame
+    // being read, instead of draining the pipe ahead of the reader.
+    const CLIENT_READ_BUFFER: usize = 4 * 1024;
 
     let (logs, _guard) = capture::start();
-    let addr = serve(Duration::from_millis(500)).await;
-    let mut ws = authed_client(addr).await;
+    let net = Network::serve(config(TIMEOUT));
+    let mut ws = duplex_client(
+        &net,
+        WebSocketConfig::default().read_buffer_size(CLIENT_READ_BUFFER),
+    )
+    .await;
+    let callers: Vec<_> = (0..REQUESTS)
+        .map(|_| tokio::spawn(post(net.clone())))
+        .collect();
 
-    let reader = tokio::spawn(async move {
-        // Waits longer for the first frame, so a slow start cannot end the reader early.
-        let mut received = 0;
-        let mut quiet = Duration::from_secs(10);
-        while let Ok(Some(Ok(message))) = tokio::time::timeout(quiet, ws.next()).await {
-            quiet = Duration::from_secs(2);
-            if let ClientMessage::Text(text) = message
-                && text.contains(r#""type":"request""#)
-            {
-                received += 1;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
-        received
-    });
+    let mut received = 0;
+    while next_request(&mut ws).await.is_some() {
+        received += 1;
+        tokio::time::sleep(PACE).await;
+    }
+    let mut statuses = Vec::new();
+    for caller in callers {
+        statuses.push(caller.await.unwrap());
+    }
 
-    // 504, or 502 for a request still in flight when the reader gives up and disconnects.
-    assert!(
-        upload_all(addr, REQUESTS)
-            .await
-            .iter()
-            .all(|&s| s == 504 || s == 502)
-    );
-    let received = reader.await.unwrap();
-
-    // Requests written before their timeout still arrive: about 20 in 500 ms at this pace, plus
-    // what the socket buffers hold. Without the check, all 200 arrive.
+    assert!(statuses.iter().all(|&s| s == 504), "statuses: {statuses:?}");
+    // Every caller gets its 504 at TIMEOUT. A request reaches the client only if the adapter
+    // wrote it before then: one frame for each read up to TIMEOUT (one at 0, then one per PACE),
+    // plus the frames already written and not yet read at that moment, which is what the buffers
+    // between them hold: the pipe's whole frames and one partial frame, one partial frame in the
+    // client's read buffer, and one frame in the server's WebSocket sink. PIPE_BYTES / BODY_BYTES
+    // (4) is an upper bound on the pipe's whole frames: with frame overhead only 3 fit.
+    // 17 + 7 = 24 of 100; without the check all 100 arrive.
+    let reads_before_timeout = (TIMEOUT.as_millis() / PACE.as_millis()) as usize + 1;
+    let buffered = PIPE_BYTES / BODY_BYTES + 3;
     assert!(received > 0, "no request reached the client at all");
     assert!(
-        received <= REQUESTS / 4,
+        received <= reads_before_timeout + buffered,
         "{received} of {REQUESTS} requests reached the client after their callers got 504"
     );
-    // Whether any drop is logged depends on timing: if the reader gives up first, the stale
-    // requests are discarded with the connection, not dropped one by one. So only the level of
-    // any drops is checked here.
+    // Every request the client did not receive was dropped one by one, at DEBUG.
     let dropped = logs
         .events()
         .into_iter()
         .filter(|e| e.message() == "dropped request whose caller was already answered")
         .collect::<Vec<_>>();
+    assert_eq!(dropped.len(), REQUESTS - received);
     assert!(dropped.iter().all(|e| e.level == tracing::Level::DEBUG));
 }
 
@@ -428,6 +393,130 @@ async fn upload_all(addr: std::net::SocketAddr, n: usize) -> Vec<u16> {
         statuses.push(r.await.unwrap());
     }
     statuses
+}
+
+// In-memory network for tests that depend on timing: `axum::serve` accepts
+// `tokio::io::duplex` pipes instead of TCP sockets, so the server, the tunnel client and the
+// callers all run on the test's single thread, with no kernel buffers, under a paused clock
+// (`start_paused`). Time then moves only when every task is blocked, so timeouts and pacing are
+// exact in virtual time and do not depend on the machine's load.
+
+/// Bytes each direction of a pipe holds before its writer blocks.
+const PIPE_BYTES: usize = 64 * 1024;
+/// Body size of each caller's request: a pipe holds about `PIPE_BYTES / BODY_BYTES` of them.
+const BODY_BYTES: usize = 16 * 1024;
+
+type DuplexClient = tokio_tungstenite::WebSocketStream<tokio::io::DuplexStream>;
+
+struct DuplexListener(mpsc::UnboundedReceiver<tokio::io::DuplexStream>);
+
+impl axum::serve::Listener for DuplexListener {
+    type Io = tokio::io::DuplexStream;
+    type Addr = ();
+
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        match self.0.recv().await {
+            Some(io) => (io, ()),
+            None => std::future::pending().await,
+        }
+    }
+
+    fn local_addr(&self) -> std::io::Result<Self::Addr> {
+        Ok(())
+    }
+}
+
+/// Connects to an adapter served over [`DuplexListener`].
+#[derive(Clone)]
+struct Network(mpsc::UnboundedSender<tokio::io::DuplexStream>);
+
+impl Network {
+    fn serve(config: outpunch::server::ServerConfig) -> Self {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let app = router(OutpunchServer::new(config));
+        tokio::spawn(async move {
+            axum::serve(DuplexListener(rx), app).await.unwrap();
+        });
+        Network(tx)
+    }
+
+    fn connect(&self) -> tokio::io::DuplexStream {
+        let (client, server) = tokio::io::duplex(PIPE_BYTES);
+        self.0.send(server).unwrap();
+        client
+    }
+}
+
+fn config(timeout: Duration) -> outpunch::server::ServerConfig {
+    outpunch::server::ServerConfig {
+        secret: "test-secret".to_string(),
+        timeout,
+        ..outpunch::server::ServerConfig::default()
+    }
+}
+
+/// A tunnel client for "my-service", authenticated.
+async fn duplex_client(net: &Network, ws_config: WebSocketConfig) -> DuplexClient {
+    use tokio_tungstenite::tungstenite::Message as ClientMessage;
+
+    let (mut ws, _) = tokio_tungstenite::client_async_with_config(
+        "ws://outpunch/ws",
+        net.connect(),
+        Some(ws_config),
+    )
+    .await
+    .unwrap();
+    ws.send(ClientMessage::text(
+        r#"{"type":"auth","token":"test-secret","service":"my-service"}"#,
+    ))
+    .await
+    .unwrap();
+    let _auth_ok = ws.next().await.unwrap().unwrap();
+    ws
+}
+
+/// A caller: one POST with a `BODY_BYTES` body on its own connection; returns the status code.
+async fn post(net: Network) -> u16 {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let mut io = net.connect();
+    let head = format!(
+        "POST /tunnel/my-service/upload HTTP/1.1\r\nhost: outpunch\r\n\
+         content-length: {BODY_BYTES}\r\nconnection: close\r\n\r\n"
+    );
+    io.write_all(head.as_bytes()).await.unwrap();
+    io.write_all(&[b'x'; BODY_BYTES]).await.unwrap();
+    let mut response = Vec::new();
+    io.read_to_end(&mut response).await.unwrap();
+    let response = String::from_utf8_lossy(&response);
+    let status = response.split_whitespace().nth(1);
+    status
+        .and_then(|s| s.parse().ok())
+        .unwrap_or_else(|| panic!("no HTTP status line in {response:?}"))
+}
+
+/// Returns once every task is blocked and no timer is due within 1 ms: with the clock paused, the
+/// runtime moves time forward, and so ends this sleep, only when nothing else can run.
+async fn until_idle() {
+    tokio::time::sleep(Duration::from_millis(1)).await;
+}
+
+/// The next request frame, or `None` once the runtime goes idle with none to read.
+async fn next_request(ws: &mut DuplexClient) -> Option<String> {
+    use tokio_tungstenite::tungstenite::Message as ClientMessage;
+
+    loop {
+        tokio::select! {
+            biased;
+            frame = ws.next() => match frame?.unwrap() {
+                ClientMessage::Text(text) if text.contains(r#""type":"request""#) => {
+                    return Some(text.to_string());
+                }
+                _ => {}
+            },
+            () = until_idle() => return None,
+        }
+    }
 }
 
 // F7 in spec/FINDINGS.md (spec/AxumStuck.cfg): a client that stays connected but stops reading

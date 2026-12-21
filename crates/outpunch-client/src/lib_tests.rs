@@ -249,6 +249,38 @@ async fn forward_request_forwards_headers() {
 }
 
 #[tokio::test]
+async fn forward_request_returns_redirects_instead_of_following_them() {
+    use axum::response::IntoResponse;
+
+    let app = Router::new()
+        .route(
+            "/old",
+            get(|| async {
+                (
+                    axum::http::StatusCode::FOUND,
+                    [("location", "/new"), ("set-cookie", "sid=1")],
+                )
+                    .into_response()
+            }),
+        )
+        .route("/new", get(|| async { "landed" }));
+    let base_url = start_local_server(app).await;
+
+    let client = http_client();
+    let config = ClientConfig {
+        forward_to: base_url,
+        ..ClientConfig::default()
+    };
+    let req = make_request("old", HashMap::new());
+
+    let resp = forward_request(&client, &config, &req).await;
+
+    assert_eq!(resp.status, 302);
+    assert_eq!(resp.headers.get("location").unwrap(), "/new");
+    assert_eq!(resp.headers.get("set-cookie").unwrap(), "sid=1");
+}
+
+#[tokio::test]
 async fn forward_request_captures_response_headers() {
     use axum::response::IntoResponse;
 
