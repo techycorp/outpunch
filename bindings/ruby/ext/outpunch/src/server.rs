@@ -154,6 +154,7 @@ impl Server {
             query,
             headers,
             body,
+            body_encoding: None,
         };
 
         let server = rb_self.inner.clone();

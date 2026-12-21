@@ -11,6 +11,7 @@ fn serialize_and_parse_tunnel_request() {
         query: HashMap::from([("foo".to_string(), "bar".to_string())]),
         headers: HashMap::from([("Content-Type".to_string(), "application/json".to_string())]),
         body: Some("{\"data\":1}".to_string()),
+        body_encoding: None,
     };
 
     let json = serialize_request(&req);
@@ -128,6 +129,7 @@ fn build_tunnel_request_generates_unique_ids() {
         query: HashMap::new(),
         headers: HashMap::new(),
         body: None,
+        body_encoding: None,
     };
 
     let req1 = build_tunnel_request(&incoming);
@@ -177,6 +179,7 @@ fn request_id_of_reads_only_request_messages() {
         query: HashMap::new(),
         headers: HashMap::new(),
         body: Some("body".to_string()),
+        body_encoding: None,
     });
     assert_eq!(
         request_id_of(&serialize_request(&req)),
@@ -186,4 +189,79 @@ fn request_id_of_reads_only_request_messages() {
     assert_eq!(request_id_of(&serialize_response(&resp)), None);
     assert_eq!(request_id_of(r#"{"type":"auth_ok"}"#), None);
     assert_eq!(request_id_of("not json"), None);
+}
+
+// --- request body encoding ---
+
+#[test]
+fn request_without_body_encoding_parses_as_none() {
+    let raw = r#"{"type":"request","request_id":"r1","service":"s","method":"POST","path":"p","body":"hi"}"#;
+    let Message::Request(req) = parse_message(raw).unwrap() else {
+        panic!("expected Request");
+    };
+    assert_eq!(req.body.as_deref(), Some("hi"));
+    assert_eq!(req.body_encoding, None);
+}
+
+#[test]
+fn request_without_body_encoding_serializes_without_the_field() {
+    let req = build_tunnel_request(&incoming_with_body(Some("hi"), None));
+    let value: serde_json::Value = serde_json::from_str(&serialize_request(&req)).unwrap();
+    assert!(value.get("body_encoding").is_none(), "{value}");
+}
+
+#[test]
+fn build_tunnel_request_carries_body_encoding_and_round_trips() {
+    let req = build_tunnel_request(&incoming_with_body(Some("//4A"), Some("base64")));
+    assert_eq!(req.body_encoding.as_deref(), Some("base64"));
+    let parsed = parse_message(&serialize_request(&req)).unwrap();
+    assert_eq!(parsed, Message::Request(req));
+}
+
+#[test]
+fn encode_body_of_empty_bytes_is_no_body() {
+    assert_eq!(encode_body(b""), (None, None));
+}
+
+#[test]
+fn encode_body_of_utf8_is_the_text() {
+    assert_eq!(
+        encode_body("héllo".as_bytes()),
+        (Some("héllo".to_string()), None)
+    );
+}
+
+#[test]
+fn encode_body_of_non_utf8_is_base64() {
+    assert_eq!(
+        encode_body(&[0xff, 0xfe, 0x00]),
+        (Some("//4A".to_string()), Some("base64".to_string()))
+    );
+}
+
+#[test]
+fn decode_body_reverses_encode_body() {
+    let samples: [&[u8]; 4] = [b"plain text", "héllo".as_bytes(), &[0xff, 0xfe, 0x00], &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]];
+    for bytes in samples {
+        let (body, encoding) = encode_body(bytes);
+        let decoded = body.map(|b| decode_body(&b, encoding.as_deref()));
+        assert_eq!(decoded.as_deref(), Some(bytes), "{bytes:?}");
+    }
+}
+
+#[test]
+fn decode_body_of_invalid_base64_is_the_raw_text() {
+    assert_eq!(decode_body("not base64!", Some("base64")), b"not base64!");
+}
+
+fn incoming_with_body(body: Option<&str>, encoding: Option<&str>) -> IncomingRequest {
+    IncomingRequest {
+        service: "svc".to_string(),
+        method: "POST".to_string(),
+        path: "x".to_string(),
+        query: HashMap::new(),
+        headers: HashMap::new(),
+        body: body.map(str::to_string),
+        body_encoding: encoding.map(str::to_string),
+    }
 }

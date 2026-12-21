@@ -60,6 +60,7 @@ impl OutpunchServer {
             query: request.query.unwrap_or_default(),
             headers: request.headers.unwrap_or_default(),
             body: request.body,
+            body_encoding: None,
         };
         let resp = self.inner.handle_request(incoming).await;
         Ok(TunnelResponse {
