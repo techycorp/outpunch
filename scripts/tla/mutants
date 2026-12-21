@@ -18,13 +18,17 @@ The file holds one or more blocks:
 Each mutant replaces the `old` text (which must occur exactly once in the spec) with
 the `new` text, then runs TLC with the config's constants and only the `expect`
 invariant (or, for a temporal property, only that property). The mutant is caught
-if TLC reports that property violated. Exit status is non-zero if any mutant
-survives or a block is malformed.
+if TLC reports that property violated. First, once per spec and config, the
+unmutated spec runs under that config with every property its mutants expect, and
+must pass ("No error has been found"); a mutant whose baseline fails is not run and
+counts as a failure. Exit
+status is non-zero if any mutant survives, a baseline fails or a block is malformed.
 """
 
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -47,31 +51,78 @@ def section_names(cfg_text, section):
     return m.group(1).split() if m else []
 
 
-def only(cfg_text, name):
-    """Config with the same constants and spec, checking only `name`."""
-    temporal = name in section_names(cfg_text, "PROPERTIES")
+def only(cfg_text: str, names: list[str]) -> tuple[str, bool]:
+    """Config with the same constants and spec, checking only `names`; whether any is temporal."""
+    temporal = [n for n in names if n in section_names(cfg_text, "PROPERTIES")]
+    invariants = [n for n in names if n not in temporal]
     kept = re.sub(r"^(INVARIANTS|PROPERTIES)\n(?:[ \t]+\S.*\n?)*", "", cfg_text, flags=re.M)
-    return kept + ("\nPROPERTIES\n" if temporal else "\nINVARIANTS\n") + f"    {name}\n", temporal
+    sections = "".join(
+        f"\n{title}\n" + "".join(f"    {n}\n" for n in group)
+        for title, group in (("INVARIANTS", invariants), ("PROPERTIES", temporal))
+        if group
+    )
+    return kept + sections, bool(temporal)
 
 
-def main():
-    if len(sys.argv) != 2:
-        raise SystemExit(__doc__)
+def expected_by_config(blocks: list[dict[str, str]]) -> dict[tuple[str, str], list[str]]:
+    """Every property the mutants of each spec and config expect, in first-seen order."""
+    keys = dict.fromkeys((b["spec"], b["cfg"]) for b in blocks)
+    return {k: list(dict.fromkeys(b["expect"] for b in blocks if (b["spec"], b["cfg"]) == k)) for k in keys}
+
+
+def run_tlc(spec: Path, cfg: Path) -> str:
+    """TLC's output, stdout and stderr, for a spec and config (scripts/tla/tlc)."""
+    cmd = [str(HERE / "tlc"), str(spec), str(cfg)]
+    return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
+
+
+def run_in(d: Path, spec_text: str, spec_name: str, cfg_text: str, cfg_name: str, tlc: Callable[[Path, Path], str]) -> str:
+    """TLC's output for a spec and config written to their own directory, kept there as tlc.out."""
+    d.mkdir(parents=True, exist_ok=True)
+    spec, cfg = d / spec_name, d / cfg_name
+    spec.write_text(spec_text)
+    cfg.write_text(cfg_text)
+    out = tlc(spec, cfg)
+    (d / "tlc.out").write_text(out)
+    return out
+
+
+def tail(out_file: Path, n: int = 20) -> str:
+    """Where a run's output is kept, and its last `n` lines, indented under a FAIL line."""
+    return "\n".join([f"      output: {out_file}", *(f"      {line}" for line in out_file.read_text().splitlines()[-n:])])
+
+
+def check(mutations: Path, tlc: Callable[[Path, Path], str] = run_tlc, work: Path = WORK) -> int:
+    """Run every mutant in a mutations file; 1 if any survives, a block is bad or a baseline fails, else 0."""
     survivors = 0
-    for i, b in enumerate(parse(Path(sys.argv[1]).read_text()), 1):
+    blocks = parse(mutations.read_text())
+    # The unmutated spec must pass under each mutant's config first: if it already violates the
+    # property (or TLC fails to run), every mutant would count as caught. One exhaustive run per
+    # spec and config checks every property its mutants expect.
+    expected = expected_by_config(blocks)
+    baselines: dict[tuple[str, str], bool] = {}
+    for i, b in enumerate(blocks, 1):
         spec_text = Path(b["spec"]).read_text()
         if spec_text.count(b["old"]) != 1:
             print(f"FAIL  {b['name']}: 'old' text occurs {spec_text.count(b['old'])} times in {b['spec']}")
             survivors += 1
             continue
-        d = WORK / f"m{i}"
-        d.mkdir(parents=True, exist_ok=True)
-        spec = d / Path(b["spec"]).name
-        spec.write_text(spec_text.replace(b["old"], b["new"]))
-        cfg_text, temporal = only(Path(b["cfg"]).read_text(), b["expect"])
-        cfg = d / f"mutant{i}.cfg"
-        cfg.write_text(cfg_text)
-        out = subprocess.run([str(HERE / "tlc"), str(spec), str(cfg)], capture_output=True, text=True).stdout
+        key = (b["spec"], b["cfg"])
+        first = key not in baselines
+        if first:
+            base_cfg, _ = only(Path(b["cfg"]).read_text(), expected[key])
+            out = run_in(work / f"base{i}", spec_text, Path(b["spec"]).name, base_cfg, f"baseline{i}.cfg", tlc)
+            baselines[key] = "No error has been found" in out
+        if not baselines[key]:
+            names = ", ".join(expected[key])
+            print(f"FAIL  baseline: unmutated {b['spec']} does not pass {names} under {b['cfg']}; mutant not run: {b['name']}")
+            if first:
+                print(tail(work / f"base{i}" / "tlc.out"))
+            survivors += 1
+            continue
+        cfg_text, temporal = only(Path(b["cfg"]).read_text(), [b["expect"]])
+        mutated = spec_text.replace(b["old"], b["new"])
+        out = run_in(work / f"m{i}", mutated, Path(b["spec"]).name, cfg_text, f"mutant{i}.cfg", tlc)
         caught = (f"Invariant {b['expect']} is violated" in out) or (
             temporal and "Temporal properties were violated" in out)
         if caught:
@@ -79,7 +130,13 @@ def main():
         else:
             print(f"FAIL  survived {b['expect']}: {b['name']}")
             survivors += 1
-    sys.exit(1 if survivors else 0)
+    return 1 if survivors else 0
+
+
+def main():
+    if len(sys.argv) != 2:
+        raise SystemExit(__doc__)
+    sys.exit(check(Path(sys.argv[1])))
 
 
 if __name__ == "__main__":
