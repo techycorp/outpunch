@@ -73,3 +73,13 @@ time; this is a machine limit, not a defect.
 reading only, from a hand trace of `RunDropped` and `Cleanup` in `spec/Tunnel.tla`; TLC has not run
 it since. Only `just tla-all` checks it (about 3 hours for this config alone), which no weekly job
 runs, so it stays unverified until someone runs that locally.
+
+## Mutation Check Baselines (unverified)
+
+`scripts/tla/mutants`, run weekly by `.github/workflows/slow.yml`'s `tla` job
+
+Before planting its bugs, the mutation check runs each mutated config's unmutated model
+exhaustively (9 runs, liveness included). Neither their results nor their duration have been
+measured: no TLC run has happened since the baseline was added (2026-12-21). `DrainDeath.cfg`'s
+liveness run may take over an hour, so the job's timeout is 350 minutes; the first weekly run
+measures it.

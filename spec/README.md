@@ -15,7 +15,7 @@ Results are in [FINDINGS.md](FINDINGS.md). What the runs actually do, with the s
 
 ```sh
 just tla-all       # every model in spec/models.txt, checked against its expected outcome (~5 h, all cores)
-just tla-mutants   # known bugs in spec/mutations.txt, each must be caught, after the unmutated model passes (minutes)
+just tla-mutants   # known bugs in spec/mutations.txt, each must be caught, after the unmutated model passes (duration unmeasured)
 just tla-traces    # trace validation: 19 core unit-test executions must be behaviors of Tunnel.tla (~15 s)
 just tla           # spec/Tunnel.cfg only; `just tla <cfg> [TLC args]` for another Tunnel config
 ```

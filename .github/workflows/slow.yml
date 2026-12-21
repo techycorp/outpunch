@@ -17,12 +17,13 @@ env:
 
 jobs:
   # Only the mutation and trace checks. The mutation check first runs each mutated config unmutated,
-  # exhaustively (9 runs; Tunnel.cfg alone took about 3 minutes on a laptop), so it takes minutes, not
-  # yet measured on a runner. The full model run (`just tla-all`) takes about 5 hours on all cores of a
-  # laptop: past a runner's limits, so it stays local.
+  # exhaustively (9 runs, liveness included: DrainDeath.cfg's may take over an hour), so its duration
+  # is unmeasured until the first weekly run; the timeout is near the hosted-runner maximum (360). The
+  # full model run (`just tla-all`) takes about 5 hours on all cores of a laptop: past a runner's
+  # limits, so it stays local.
   tla:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
