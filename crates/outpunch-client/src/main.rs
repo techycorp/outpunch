@@ -38,7 +38,8 @@ struct Args {
     #[arg(long, env = "OUTPUNCH_PING_INTERVAL", default_value = "30")]
     ping_interval: u64,
 
-    /// Seconds without any message from the server before reconnecting
+    /// Seconds without any message from the server before reconnecting; also the limit on
+    /// connecting and on authenticating
     #[arg(long, env = "OUTPUNCH_IDLE_TIMEOUT", default_value = "75")]
     idle_timeout: u64,
 }
