@@ -15,7 +15,7 @@ Results are in [FINDINGS.md](FINDINGS.md). What the runs actually do, with the s
 
 ```sh
 just tla-all       # every model in spec/models.txt, checked against its expected outcome (~5 h, all cores)
-just tla-mutants   # known bugs in spec/mutations.txt, each must be caught (~20 s)
+just tla-mutants   # known bugs in spec/mutations.txt, each must be caught, after the unmutated model passes (minutes)
 just tla-traces    # trace validation: 19 core unit-test executions must be behaviors of Tunnel.tla (~15 s)
 just tla           # spec/Tunnel.cfg only; `just tla <cfg> [TLC args]` for another Tunnel config
 ```
@@ -29,7 +29,9 @@ Tooling, all generic (any spec, any repo):
   witnesses, each checked in its own run so one cannot mask another). Extra args go to TLC, e.g.
   `-simulate` for random simulation.
 - `scripts/tla/mutants <file>`: applies each listed text edit (a known bug) to a spec and checks that the
-  named property catches it.
+  named property catches it. First, once per spec and config, the unmutated spec must pass that config
+  with every property its mutants name (the baseline); otherwise a broken model would make every mutant
+  look caught. A failed baseline fails the check and its mutants are not run.
 
 Trace validation (`spec/TunnelTrace.tla`, `spec/trace/check_traces.py`) is specific to `Tunnel.tla`: the
 core, built with the `trace` feature (`crates/outpunch/src/trace.rs`), writes one event per model step;

@@ -159,7 +159,9 @@ Several configs in `spec/models.txt` are expected to fail, and `check-all` treat
 3 in `AxumBridge.tla` and 1 in `RubyGvl.tla`. Each fix F1-F8 has one that undoes it; the others are
 classic mistakes (accept any token, forget to close a replaced connection, drop the conn_id check in
 cleanup, let the timer beat an arrived response, ...). It checks that the property meant to catch each
-one fails. All 19 are caught. This is how the adversarial review's point "the auth check passes for any token" was
+one fails, after checking that the unmutated model passes the same config with those properties (one
+exhaustive baseline run per config, 9 in all), so a model already broken cannot make a mutant look
+caught. All 19 are caught. This is how the adversarial review's point "the auth check passes for any token" was
 fixed and stays fixed: that mutant used to survive.
 
 ## Trace validation: is the model the code?
