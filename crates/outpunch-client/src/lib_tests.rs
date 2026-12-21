@@ -693,6 +693,61 @@ async fn run_connection_returns_the_error_when_the_server_connection_breaks() {
     assert!(err.downcast_ref::<ConnectionError>().is_none(), "{err}");
 }
 
+/// Runs one connection with a short idle timeout. The outer limit only guards against a hang.
+async fn run_connection_with_short_idle(
+    server_url: String,
+) -> Result<Result<(), Box<dyn std::error::Error + Send + Sync>>, tokio::time::error::Elapsed> {
+    let config = ClientConfig {
+        server_url,
+        secret: "s".to_string(),
+        service: "svc".to_string(),
+        idle_timeout: Duration::from_millis(300),
+        ..ClientConfig::default()
+    };
+    tokio::time::timeout(Duration::from_secs(10), run_connection(&config)).await
+}
+
+#[tokio::test]
+async fn run_connection_gives_up_on_a_server_that_never_answers_the_handshake() {
+    // Accepts the TCP connection and holds it without writing a byte.
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let (_held, _) = listener.accept().await.unwrap();
+        std::future::pending::<()>().await;
+    });
+
+    let result = run_connection_with_short_idle(format!("ws://127.0.0.1:{}/ws", addr.port())).await;
+
+    assert!(
+        matches!(
+            &result,
+            Ok(Err(e)) if matches!(e.downcast_ref(), Some(ConnectionError::Connect(_)))
+        ),
+        "{result:?}"
+    );
+}
+
+#[tokio::test]
+async fn run_connection_gives_up_on_a_server_that_never_answers_auth() {
+    let ws_url = start_raw_ws_server(|mut socket| async move {
+        let _ = socket.recv().await;
+        std::future::pending::<()>().await;
+        drop(socket);
+    })
+    .await;
+
+    let result = run_connection_with_short_idle(ws_url).await;
+
+    assert!(
+        matches!(
+            &result,
+            Ok(Err(e)) if matches!(e.downcast_ref(), Some(ConnectionError::ServerSilent(_)))
+        ),
+        "{result:?}"
+    );
+}
+
 fn make_request(path: &str, query: HashMap<String, String>) -> TunnelRequest {
     TunnelRequest {
         msg_type: "request".to_string(),

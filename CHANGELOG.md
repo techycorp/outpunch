@@ -52,6 +52,8 @@
   empty body, and a 502's body no longer names the local service's address, path or query string.
 - **The tunnel client logs a broken server connection as an error.** A connection that ends without
   a close frame is logged as `reason=error` with its error, not as `server_closed`.
+- **The tunnel client no longer hangs on a server that accepts and then says nothing.** Connecting
+  and authenticating each give up after the idle timeout (75 s by default) and reconnect.
 - **Python: Ctrl-C stops `outpunch.run()`.** It used to block through SIGINT, so Ctrl-C did nothing.
   Called on the main thread, `run()` now checks for signals every 100 ms; on Ctrl-C it closes the
   tunnel's connection, aborts in-flight forwarded requests, and raises `KeyboardInterrupt` (or

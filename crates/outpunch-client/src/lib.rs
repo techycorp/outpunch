@@ -67,7 +67,7 @@ pub struct ClientConfig {
     pub ping_interval: Duration,
     /// How long the client waits without receiving anything (a pong or any other frame)
     /// before it treats the connection as dead and reconnects. Must be longer than
-    /// ping_interval.
+    /// ping_interval. Also the limit on connecting and on authenticating, each.
     pub idle_timeout: Duration,
 }
 
@@ -136,13 +136,27 @@ pub async fn run_connection(
         service = %config.service,
         "connecting"
     );
-    let (ws_stream, _) =
-        connect_async_tls_with_config(&config.server_url, None, false, Some(tls::connector()?))
-            .await
-            .map_err(|e| ConnectionError::Connect(e.to_string()))?;
+    // Connecting and authenticating each get the idle timeout, so a server that accepts the
+    // connection and then says nothing sends the client back to the reconnect loop.
+    let connect =
+        connect_async_tls_with_config(&config.server_url, None, false, Some(tls::connector()?));
+    let (ws_stream, _) = tokio::time::timeout(config.idle_timeout, connect)
+        .await
+        .map_err(|_| {
+            ConnectionError::Connect(format!(
+                "no handshake response in {}s",
+                config.idle_timeout.as_secs()
+            ))
+        })?
+        .map_err(|e| ConnectionError::Connect(e.to_string()))?;
     let (mut ws_sink, mut ws_stream) = ws_stream.split();
 
-    authenticate(&mut ws_sink, &mut ws_stream, config).await?;
+    tokio::time::timeout(
+        config.idle_timeout,
+        authenticate(&mut ws_sink, &mut ws_stream, config),
+    )
+    .await
+    .map_err(|_| ConnectionError::ServerSilent(config.idle_timeout))??;
 
     let http_client = http_client();
     let mut ping_interval = tokio::time::interval(config.ping_interval);
