@@ -79,11 +79,7 @@ async fn handle_tunnel(
         }
     };
 
-    let body_str = if body_bytes.is_empty() {
-        None
-    } else {
-        Some(String::from_utf8_lossy(&body_bytes).into_owned())
-    };
+    let (body, body_encoding) = protocol::encode_body(&body_bytes);
 
     let query = parse_query(raw_query.as_deref());
 
@@ -93,8 +89,8 @@ async fn handle_tunnel(
         path,
         query,
         headers: extract_headers(&headers),
-        body: body_str,
-        body_encoding: None,
+        body,
+        body_encoding,
     };
 
     let resp = server.handle_request(incoming).await;
@@ -203,7 +199,14 @@ fn parse_query(raw: Option<&str>) -> HashMap<String, String> {
 }
 
 fn extract_headers(headers: &HeaderMap) -> HashMap<String, String> {
-    let skip = ["host", "connection", "upgrade", "transfer-encoding"];
+    // content-length: the tunnel client sets it from the body it forwards.
+    let skip = [
+        "host",
+        "connection",
+        "upgrade",
+        "transfer-encoding",
+        "content-length",
+    ];
 
     headers
         .iter()
