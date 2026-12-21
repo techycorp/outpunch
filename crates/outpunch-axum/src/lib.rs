@@ -75,7 +75,7 @@ async fn handle_tunnel(
                 limit = server.max_body_size(),
                 "request body too large"
             );
-            return (StatusCode::BAD_REQUEST, "request body too large").into_response();
+            return (StatusCode::PAYLOAD_TOO_LARGE, "request body too large").into_response();
         }
     };
 
