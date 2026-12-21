@@ -150,7 +150,11 @@ RSpec.describe "Outpunch logging" do
     let(:hand_off) { HandOffLogger.new }
 
     it "writes events to the logger as they are queued, not at the next poll" do
-      # With an hour between polls, only the queue's wake-up can deliver within next_line's limit.
+      # A drain thread left by an earlier example ends within one poll once the logger is unset;
+      # the fresh one started below then waits an hour between polls, so only the queue's wake-up
+      # can deliver within next_line's limit.
+      Outpunch.logger = nil
+      Outpunch.instance_variable_get(:@log_drain)&.join(2)
       stub_const("Outpunch::LOG_POLL_S", 3600.0)
       Outpunch.logger = hand_off
       conn, runner, = auth("log-secret")
