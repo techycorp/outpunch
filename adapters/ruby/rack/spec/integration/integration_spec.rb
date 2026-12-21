@@ -41,10 +41,11 @@ RSpec.describe "integration: full tunnel round-trip", :integration, :tunnel do
     end
   end
 
-  it "returns 502 when no client connected" do
+  # The Rails controller answers 502 for this error class.
+  it "raises NotConnectedError when no client connected" do
     expect {
       server_instance.handle_request(service: "offline-service", method: "GET", path: "test",
                                      query: {}, headers: {}, body: "")
-    }.to raise_error(RuntimeError, /not connected/)
+    }.to raise_error(Outpunch::NotConnectedError, /not connected/)
   end
 end

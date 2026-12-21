@@ -149,6 +149,8 @@ Server adapters for other languages are written natively in each language and ca
 
 The adapter-facing API is `OutpunchServer::new`, `server.handle_request` (or `try_handle_request`) and `server.create_connection`, plus the `Connection` methods above. Adapters also call `server.is_pending(&msg)` before writing a request to the socket (F5 in [spec/FINDINGS.md](../spec/FINDINGS.md)) and use `server.request_timeout()` as the limit on one socket write (F7).
 
+Limitation: the Rack adapter's write timeout does nothing when Puma terminates TLS itself (an `ssl://` bind). The hijacked socket is then Puma's TLS socket, whose `write_nonblock` is a blocking write that never returns `:wait_writable`, so a write to a client that stopped reading blocks past the deadline. The Ruby extension's outgoing-queue check still closes such a connection ([logging.md](logging.md#limitations)). TLS terminated in front of the app (a proxy, or Heroku's router) is not affected. Details, and why no test covers it: [testing-holes.md](testing-holes.md#f7-write-timeout-under-pumas-own-tls).
+
 ### `OutpunchServer::new(config)`
 
 Creates the server with a shared secret, the request timeout (25 s), the auth timeout (10 s), the client idle timeout (90 s) and the maximum body size (10 MB); `ServerConfig::default()` holds the defaults.
