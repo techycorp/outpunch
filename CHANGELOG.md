@@ -39,6 +39,11 @@
 
 ### Fixed
 
+- **Python and Ruby: a duration no tunnel can use raises an error instead of crashing.** A
+  `reconnect_delay`, `request_timeout`, `ping_interval` or `idle_timeout` that is NaN, infinite,
+  negative or too large made `run` and `run_connection` panic: Python got a `PanicException`, Ruby a
+  `fatal`, after which every use of that `Outpunch::ClientConfig` failed too. They now raise
+  `ValueError` (Python) or `ArgumentError` (Ruby) naming the setting, and the config stays usable.
 - **Python: Ctrl-C stops `outpunch.run()`.** It used to block through SIGINT, so Ctrl-C did nothing.
   Called on the main thread, `run()` now checks for signals every 100 ms; on Ctrl-C it closes the
   tunnel's connection, aborts in-flight forwarded requests, and raises `KeyboardInterrupt` (or
