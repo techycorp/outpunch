@@ -190,6 +190,47 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     end
   end
 
+  describe "request headers" do
+    it "forwards the Content-Type of a POST" do
+      forwarded = nil
+      connect_tunnel { |kwargs| forwarded = kwargs; { "status" => 200, "body" => "", "headers" => {} } }
+
+      post "/outpunch/#{service_name}/#{service_path}", params: "{}",
+           headers: { "CONTENT_TYPE" => "application/json" }
+
+      expect(forwarded[:headers]["CONTENT-TYPE"]).to eq("application/json")
+      expect(forwarded[:headers]).not_to have_key("CONTENT-LENGTH")
+    end
+  end
+
+  describe "base64 response that is not a download" do
+    it "keeps the upstream headers and sends no Content-Disposition" do
+      connect_tunnel do |_kwargs|
+        {
+          "status"        => 302,
+          "body"          => Base64.strict_encode64("<p>moved</p>"),
+          "body_encoding" => "base64",
+          "headers"       => {
+            "content-type" => "text/html",
+            "location"     => "/login",
+            "set-cookie"   => "sid=1; Path=/",
+            "etag"         => '"abc"'
+          }
+        }
+      end
+
+      get "/outpunch/#{service_name}/#{service_path}"
+
+      expect(response.status).to eq(302)
+      expect(response.body).to eq("<p>moved</p>")
+      expect(response.headers["Location"]).to eq("/login")
+      expect(response.headers["Set-Cookie"]).to include("sid=1")
+      expect(response.headers["ETag"]).to eq('"abc"')
+      expect(response.headers["Content-Type"]).to include("text/html")
+      expect(response.headers["Content-Disposition"]).to be_nil
+    end
+  end
+
   describe "binary response handling" do
     it "decodes base64 body" do
       pdf_content = "%PDF-1.4 fake"

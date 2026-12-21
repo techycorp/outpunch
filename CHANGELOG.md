@@ -45,6 +45,21 @@
   at most the limit, set by the new Rack configuration's `max_body_size` (default 10 MB), and
   answers `413` with a JSON error. axum answered 400 instead of 413. An oversized body is never
   forwarded to the tunnel client.
+- **Binary request bodies reach the local service intact.** The axum adapter, the Ruby server and the
+  Node server turned a request body that is not UTF-8 (an image, a zip) into text, replacing invalid
+  bytes with U+FFFD, so uploads arrived corrupted and with the wrong length. Such a body now travels
+  base64-encoded, with `"body_encoding": "base64"` on the `request` message, and the tunnel client
+  decodes it before forwarding; UTF-8 bodies travel as text, as before. The adapters no longer forward
+  the caller's `Content-Length`; the client sets it from the body it sends. Binary uploads need both
+  the server and the client from this release: an older client forwards the base64 text as is.
+- **Ruby (Rack, Rails): the request's `Content-Type` reaches the local service.** Rack keeps it outside
+  the `HTTP_` keys, so every POST or PUT arrived without one. `Content-Length` and
+  `Transfer-Encoding` are no longer forwarded.
+- **Ruby (Rails): tunnelled responses keep their headers.** Every response went through `send_data`,
+  which dropped `Set-Cookie`, `Location`, `Cache-Control` and `ETag` and forced `Content-Disposition:
+  attachment`, so browsers downloaded HTML and JSON. The upstream headers are now copied as sent.
+- **The tunnel client returns the local service's redirects** instead of following them, so callers
+  see the `Location` and `Set-Cookie` of a 302.
 - **Python: Ctrl-C stops `outpunch.run()`.** It used to block through SIGINT, so Ctrl-C did nothing.
   Called on the main thread, `run()` now checks for signals every 100 ms; on Ctrl-C it closes the
   tunnel's connection, aborts in-flight forwarded requests, and raises `KeyboardInterrupt` (or

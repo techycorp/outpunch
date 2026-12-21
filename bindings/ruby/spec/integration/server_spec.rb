@@ -49,6 +49,28 @@ RSpec.describe Outpunch::Server do
     runner&.join
   end
 
+  def sent_body(body)
+    conn, runner = authed_connection("svc")
+    client = Thread.new do
+      req = JSON.parse(conn.next_outgoing)
+      conn.push_message(JSON.generate(type: "response", request_id: req["request_id"], status: 200))
+      req
+    end
+    server.handle_request("svc", "POST", "upload", {}, {}, body)
+    client.value.slice("body", "body_encoding")
+  ensure
+    conn&.close
+    runner&.join
+  end
+
+  it "sends a non-UTF-8 body as base64" do
+    expect(sent_body("\xFF\xFE\x00".b)).to eq("body" => "//4A", "body_encoding" => "base64")
+  end
+
+  it "sends a UTF-8 body as text, with no body_encoding" do
+    expect(sent_body("héllo")).to eq("body" => "héllo")
+  end
+
   it "raises a Timeout::Error subclass when the client does not answer" do
     fast = described_class.new("test-secret", 0.1, nil)
     conn = fast.create_connection

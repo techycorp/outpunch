@@ -144,7 +144,7 @@ pub async fn run_connection(
 
     authenticate(&mut ws_sink, &mut ws_stream, config).await?;
 
-    let http_client = reqwest::Client::new();
+    let http_client = http_client();
     let mut ping_interval = tokio::time::interval(config.ping_interval);
     ping_interval.tick().await; // discard immediate first tick
     // Anything from the server (a pong answering our ping, a request) proves the connection
@@ -284,6 +284,15 @@ async fn authenticate(
     }
 }
 
+/// The HTTP client for the local service.
+fn http_client() -> reqwest::Client {
+    // Redirects go back to the caller, with their Location and Set-Cookie.
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .expect("reqwest client builds with default settings")
+}
+
 pub fn forward_url(forward_to: &str, req: &TunnelRequest) -> String {
     let base = forward_to.trim_end_matches('/');
     if req.query.is_empty() {
@@ -308,7 +317,7 @@ pub async fn forward_request(
     }
 
     if let Some(body) = &req.body {
-        http_req = http_req.body(body.clone());
+        http_req = http_req.body(protocol::decode_body(body, req.body_encoding.as_deref()));
     }
 
     match http_req.timeout(config.request_timeout).send().await {

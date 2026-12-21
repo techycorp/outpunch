@@ -170,6 +170,36 @@ test('forwards POST with body', async () => {
   ws.close();
 });
 
+async function tunneledRequest(body: Uint8Array): Promise<Record<string, unknown>> {
+  const port = await startServer({ secret: 's', timeoutMs: 5000 });
+  const ws = await connectAndAuth(port, 's', 'svc');
+  const received = new Promise<Record<string, unknown>>((resolve) => {
+    ws.on('message', (data) => {
+      const msg = JSON.parse(data.toString());
+      if (msg.type === 'request') {
+        ws.send(JSON.stringify({ type: 'response', request_id: msg.request_id, status: 200 }));
+        resolve(msg);
+      }
+    });
+  });
+  await fetch(`http://127.0.0.1:${port}/tunnel/svc/upload`, { method: 'POST', body });
+  ws.close();
+  return received;
+}
+
+test('non-UTF-8 request body must be sent as base64', async () => {
+  const msg = await tunneledRequest(new Uint8Array([0xff, 0xfe, 0x00]));
+  expect(msg.body).toBe('//4A');
+  expect(msg.body_encoding).toBe('base64');
+  expect(msg.headers).not.toHaveProperty('content-length');
+});
+
+test('UTF-8 request body must be sent as text with no body_encoding', async () => {
+  const msg = await tunneledRequest(new TextEncoder().encode('héllo'));
+  expect(msg.body).toBe('héllo');
+  expect(msg).not.toHaveProperty('body_encoding');
+});
+
 test('forwards PUT request', async () => {
   const port = await startServer({ secret: 's', timeoutMs: 5000 });
   const ws = await connectAndAuth(port, 's', 'svc');

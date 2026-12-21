@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::{Deserialize, Serialize};
 
 /// What the adapter passes to the core. No request_id — the core generates that.
@@ -11,6 +13,8 @@ pub struct IncomingRequest {
     pub query: HashMap<String, String>,
     pub headers: HashMap<String, String>,
     pub body: Option<String>,
+    /// `Some("base64")` when `body` is base64 of bytes that are not UTF-8; see [`encode_body`].
+    pub body_encoding: Option<String>,
 }
 
 /// Wire protocol: request sent from server to client over WebSocket.
@@ -28,6 +32,9 @@ pub struct TunnelRequest {
     pub headers: HashMap<String, String>,
     #[serde(default)]
     pub body: Option<String>,
+    /// `Some("base64")` when `body` is base64; left out of the JSON when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_encoding: Option<String>,
 }
 
 /// Wire protocol: response sent from client to server over WebSocket.
@@ -162,6 +169,31 @@ pub fn build_tunnel_request(incoming: &IncomingRequest) -> TunnelRequest {
         query: incoming.query.clone(),
         headers: incoming.headers.clone(),
         body: incoming.body.clone(),
+        body_encoding: incoming.body_encoding.clone(),
+    }
+}
+
+/// A request body as it goes on the wire: `(body, body_encoding)`. No body when `bytes` is
+/// empty; the text itself when it is UTF-8, so clients that predate `body_encoding` still
+/// read it; otherwise base64 with encoding `"base64"`.
+pub fn encode_body(bytes: &[u8]) -> (Option<String>, Option<String>) {
+    if bytes.is_empty() {
+        return (None, None);
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(text) => (Some(text.to_string()), None),
+        Err(_) => (Some(BASE64.encode(bytes)), Some("base64".to_string())),
+    }
+}
+
+/// The bytes of a wire body: base64-decoded when `encoding` is `"base64"`; the raw text when
+/// it is anything else or the base64 does not decode.
+pub fn decode_body(body: &str, encoding: Option<&str>) -> Vec<u8> {
+    match encoding {
+        Some("base64") => BASE64
+            .decode(body)
+            .unwrap_or_else(|_| body.as_bytes().to_vec()),
+        _ => body.as_bytes().to_vec(),
     }
 }
 

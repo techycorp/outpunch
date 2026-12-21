@@ -94,6 +94,31 @@ async fn forward_request_get_returns_response() {
 }
 
 #[tokio::test]
+async fn forward_request_sends_decoded_base64_body_bytes() {
+    let app = Router::new().route(
+        "/upload",
+        axum::routing::post(|body: axum::body::Bytes| async move { body }),
+    );
+    let base_url = start_local_server(app).await;
+    let config = ClientConfig {
+        forward_to: base_url,
+        ..ClientConfig::default()
+    };
+    let req = TunnelRequest {
+        method: "POST".to_string(),
+        body: Some(BASE64.encode([0xff, 0xfe, 0x00])),
+        body_encoding: Some("base64".to_string()),
+        ..make_request("upload", HashMap::new())
+    };
+
+    let resp = forward_request(&reqwest::Client::new(), &config, &req).await;
+
+    assert_eq!(resp.status, 200);
+    let echoed = BASE64.decode(resp.body.as_ref().unwrap()).unwrap();
+    assert_eq!(echoed, [0xff, 0xfe, 0x00]);
+}
+
+#[tokio::test]
 async fn forward_request_preserves_request_id() {
     let app = Router::new().route("/test", get(|| async { "ok" }));
     let base_url = start_local_server(app).await;
@@ -221,6 +246,38 @@ async fn forward_request_forwards_headers() {
     assert_eq!(resp.status, 200);
     let decoded = BASE64.decode(resp.body.as_ref().unwrap()).unwrap();
     assert_eq!(String::from_utf8(decoded).unwrap(), "my-value");
+}
+
+#[tokio::test]
+async fn forward_request_returns_redirects_instead_of_following_them() {
+    use axum::response::IntoResponse;
+
+    let app = Router::new()
+        .route(
+            "/old",
+            get(|| async {
+                (
+                    axum::http::StatusCode::FOUND,
+                    [("location", "/new"), ("set-cookie", "sid=1")],
+                )
+                    .into_response()
+            }),
+        )
+        .route("/new", get(|| async { "landed" }));
+    let base_url = start_local_server(app).await;
+
+    let client = http_client();
+    let config = ClientConfig {
+        forward_to: base_url,
+        ..ClientConfig::default()
+    };
+    let req = make_request("old", HashMap::new());
+
+    let resp = forward_request(&client, &config, &req).await;
+
+    assert_eq!(resp.status, 302);
+    assert_eq!(resp.headers.get("location").unwrap(), "/new");
+    assert_eq!(resp.headers.get("set-cookie").unwrap(), "sid=1");
 }
 
 #[tokio::test]
@@ -558,6 +615,7 @@ fn make_request(path: &str, query: HashMap<String, String>) -> TunnelRequest {
         query,
         headers: HashMap::new(),
         body: None,
+        body_encoding: None,
     }
 }
 

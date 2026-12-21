@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Duplex } from 'node:stream';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -51,7 +52,8 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
     url.searchParams.forEach((v, k) => { query[k] = v; });
 
     const headers: Record<string, string> = {};
-    const skip = new Set(['host', 'connection', 'upgrade', 'transfer-encoding']);
+    // content-length: the tunnel client sets it from the body it forwards.
+    const skip = new Set(['host', 'connection', 'upgrade', 'transfer-encoding', 'content-length']);
     for (const [key, value] of Object.entries(req.headers)) {
       if (!skip.has(key) && typeof value === 'string') {
         headers[key] = value;
@@ -77,16 +79,13 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
     });
     req.on('end', async () => {
       if (tooLarge) return;
-      const bodyBuf = Buffer.concat(chunks);
-      const body = bodyBuf.length > 0 ? bodyBuf.toString() : undefined;
-
       const response = await server.handleRequest({
         service,
         method: req.method ?? 'GET',
         path,
         query,
         headers,
-        body,
+        ...wireBody(Buffer.concat(chunks)),
       });
 
       // Node throws on a status or header it rejects (from the tunnel client); outside this
@@ -177,4 +176,11 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
   }
 
   return { handleRequest, handleUpgrade, server };
+}
+
+/** A request body as it goes on the wire: text when UTF-8, otherwise base64. */
+function wireBody(buf: Buffer): { body?: string; bodyEncoding?: string } {
+  if (buf.length === 0) return {};
+  if (isUtf8(buf)) return { body: buf.toString('utf8') };
+  return { body: buf.toString('base64'), bodyEncoding: 'base64' };
 }
