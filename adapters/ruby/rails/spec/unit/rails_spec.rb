@@ -3,9 +3,17 @@
 require "spec_helper"
 
 RSpec.describe OutpunchRails do
-  after do
+  # Each example starts from a fresh configuration; the one spec_helper set, which the request
+  # specs use, is put back afterwards.
+  around do |example|
+    configuration = Outpunch::Rack.instance_variable_get(:@configuration)
+    server = Outpunch::Rack.instance_variable_get(:@server)
     Outpunch::Rack.instance_variable_set(:@configuration, nil)
     Outpunch::Rack.instance_variable_set(:@server, nil)
+    example.run
+  ensure
+    Outpunch::Rack.instance_variable_set(:@configuration, configuration)
+    Outpunch::Rack.instance_variable_set(:@server, server)
   end
 
   describe ".configure" do

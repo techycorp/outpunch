@@ -7,13 +7,22 @@ RSpec.describe "connection lifecycle and concurrency", :tunnel do
   let(:server) { Outpunch::Rack::Server.new(secret: secret, timeout: 5) }
   let(:port)   { start_tunnel_server(server) }
 
+  let(:log) { TunnelHarness::CapturedLog.new }
+
+  before { Outpunch.logger = log }
+  after { Outpunch.logger = nil }
+
   it "does not let a stale disconnect remove a newer connection" do
     old = authed_client(port, service: "svc", token: secret)
+    authenticated = /client authenticated conn=(\d+) service=svc/
+    expect(eventually { log.include?(authenticated) }).to be true
+    old_id = log.first_match(authenticated)[1]
     authed_client(port, service: "svc", token: secret)
 
     old.close
     expect(old.closed?).to be true
-    sleep 0.1
+    # Logged once the old connection's cleanup has run.
+    expect(eventually { log.include?(/connection closed conn=#{old_id} service=svc /) }).to be true
 
     expect(server.connected?("svc")).to be true
   end
@@ -37,7 +46,7 @@ RSpec.describe "connection lifecycle and concurrency", :tunnel do
     request = victim.next_message
 
     attacker.respond(request, status: 418)
-    sleep 0.05
+    expect(eventually { log.include?(/ignored client message conn=\d+ reason=unknown_request/) }).to be true
     victim.respond(request, status: 200)
 
     expect(thread.value["status"]).to eq(200)
