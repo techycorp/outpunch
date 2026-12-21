@@ -98,6 +98,22 @@ service, replays a traffic file through the tunnel (with events: freeze, kill or
 restart the server), and keeps each part's log, interleaved and live in the terminal. For looking at
 behavior and logs, not a test suite: see [crates/outpunch-sim/README.md](../crates/outpunch-sim/README.md).
 
+## Tiers
+
+The local gate (`just check`) and per-change CI run the fast tier only; slow tiers run on request or weekly.
+
+| Tier | Contents | Where it runs |
+|---|---|---|
+| Fast | unit and integration tests of every package, lint, the CI path mapping tests, the release guard | `just check` (Rust and scripts); per-change CI on Linux (every binding) |
+| Slow: system | `bindings/node/tests/system` and the installed-package smoke test (`just slow-system-node`) | weekly workflow |
+| Slow: packaging | every package ships the root `LICENSE` (`just slow-license`); Ruby platform and source gems, with the Rack and Rails adapters booted (`just slow-ruby-gems`) | weekly workflow (the source gem also on macOS and Linux arm) |
+| Slow: models | TLA+ mutation and trace checks (`just slow-tla`) | weekly workflow |
+| Slow: models, all | every TLA+ model, about 5 hours on all cores (`just slow-tla-all`) | local only: past a runner's limits |
+| Slow: findings | `#[ignore]`d reproductions of open findings (`just slow-ignored`) | local only: fail until fixed |
+| Slow: platforms | the fast suites on macOS and Windows (Node also its system suite, and its installed-package smoke test on macOS) | weekly workflow; only a runner of the platform can build and load its native extension |
+
+[`slow.yml`](../.github/workflows/slow.yml) runs on a weekly cron and `workflow_dispatch`, never on push or pull request. The repo is public, so GitHub-hosted runner minutes are free and cost nothing today. If it goes private (free plan: 2,000 minutes a month, macOS counted 10x, Windows 2x), the estimates are: per-change CI about 70 raw minutes for a run of every suite, about 30 on average, so 20 runs a month is about 600; the weekly run about 53 Linux, 68 Windows-weighted and 500 macOS-weighted minutes, about 620, so 2,700 a month. Then macOS would have to drop to monthly or a smaller matrix. These are estimates, not measurements: check the first runs' billed time and correct them here.
+
 ## Layout
 
 Each package has one test directory, `tests/` (Ruby `spec/`), split the same way

@@ -141,7 +141,7 @@ A model is a separate artifact: changing the code does not change it. What links
 
 Not linked: `AxumBridge.tla` and `RubyGvl.tla` have no trace validation, so changes to the axum adapter
 or the Ruby binding reach their models only by hand. Nothing yet fails a change to code that leaves its
-model untouched, and none of these checks runs in CI (backlog: `docs/future.md`).
+model untouched, and only `just tla-mutants` and `just tla-traces` run, weekly (`.github/workflows/slow.yml`), never per change (backlog: `docs/future.md`).
 
 When a change touches modeled behavior, in the same commit:
 

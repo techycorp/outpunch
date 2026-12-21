@@ -17,8 +17,9 @@ test-axum:
 test-client:
 	cargo test -p outpunch-client
 
-check: test-scripts
-	cargo check
+# The gate, fast tier only (unit and integration tests, lint): what a merge, deploy or install requires.
+# Slow tiers are the slow-* recipes; the weekly workflow (.github/workflows/slow.yml) runs them.
+check: test-scripts lint test
 
 # Tests of the repo's own scripts (the CI path mapping and the package files check)
 test-scripts:
@@ -52,7 +53,34 @@ clippy:
 
 lint: fmt-check clippy
 
+# Fast tier of every language (unit and integration)
 test-all: test test-python test-node
+
+# Slow tiers, one recipe each; run on request (docs/testing.md, "Tiers"). The weekly workflow runs all but slow-ignored (fails until the open findings are fixed) and slow-tla-all (about 5 hours).
+slow-system-node:
+	just -f bindings/node/justfile test-system
+	cd bindings/node && bash scripts/package-smoke-test.sh
+
+# Build or pack every published package and check it ships the root LICENSE
+slow-license: license-check
+
+# Mutation and trace checks (about 35 s); run weekly on GitHub
+slow-tla: tla-mutants tla-traces
+
+# Every model (about 5 hours on all cores); local only
+slow-tla-all: tla-all slow-tla
+
+# Ignored reproductions of open model findings; they fail until fixed
+slow-ignored:
+	cargo test -p outpunch -p outpunch-axum -- --ignored
+
+# Platform gem build and smoke test, source gem smoke test (the weekly workflow also boots the Rack and Rails adapters)
+slow-ruby-gems:
+	bash bindings/ruby/scripts/build-platform-gem.sh 3.3
+	bash bindings/ruby/scripts/platform-gem-smoke-test.sh bindings/ruby/pkg/outpunch-ruby-*-x86_64-linux.gem 3.3.5
+	bash bindings/ruby/scripts/source-gem-smoke-test.sh
+
+slow-all: slow-tla-all slow-system-node slow-license slow-ruby-gems
 
 coverage:
 	cargo tarpaulin -p outpunch -p outpunch-axum -p outpunch-client --out stdout
