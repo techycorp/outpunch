@@ -60,7 +60,7 @@ impl OutpunchServer {
             query: request.query.unwrap_or_default(),
             headers: request.headers.unwrap_or_default(),
             body: request.body,
-            body_encoding: None,
+            body_encoding: request.body_encoding,
         };
         let resp = self.inner.handle_request(incoming).await;
         Ok(TunnelResponse {
@@ -81,6 +81,8 @@ pub struct IncomingRequest {
     pub query: Option<HashMap<String, String>>,
     pub headers: Option<HashMap<String, String>>,
     pub body: Option<String>,
+    /// `"base64"` when `body` is base64 of bytes that are not UTF-8.
+    pub body_encoding: Option<String>,
 }
 
 #[napi(object)]
