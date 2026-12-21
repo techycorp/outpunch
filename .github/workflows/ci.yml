@@ -219,6 +219,15 @@ jobs:
         run: |
           bundle install
           bundle exec rspec
+      # The second dependency set, Rails 8.1 on Rack 3 (Gemfile.rails8); Rails 8 needs Ruby 3.2.
+      - name: Test outpunch-ruby-rails on Rails 8.1
+        if: matrix.ruby-version != '3.1'
+        working-directory: adapters/ruby/rails
+        env:
+          BUNDLE_GEMFILE: Gemfile.rails8
+        run: |
+          bundle install
+          bundle exec rspec
 
   node-test:
     needs: changes
