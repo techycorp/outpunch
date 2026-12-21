@@ -7,11 +7,7 @@ use outpunch_client::ClientConfig;
 #[command(name = "outpunch-client", about = "Outpunch tunnel client")]
 struct Args {
     /// WebSocket URL of the outpunch server
-    #[arg(
-        long,
-        env = "OUTPUNCH_SERVER_URL",
-        default_value = "ws://localhost:3000/ws"
-    )]
+    #[arg(long, env = "OUTPUNCH_SERVER_URL", default_value_t = ClientConfig::default().server_url)]
     server_url: String,
 
     /// Shared secret for authentication
@@ -23,24 +19,20 @@ struct Args {
     service: String,
 
     /// Local URL to forward requests to
-    #[arg(
-        long,
-        env = "OUTPUNCH_FORWARD_TO",
-        default_value = "http://localhost:8080"
-    )]
+    #[arg(long, env = "OUTPUNCH_FORWARD_TO", default_value_t = ClientConfig::default().forward_to)]
     forward_to: String,
 
     /// Seconds to wait before reconnecting
-    #[arg(long, env = "OUTPUNCH_RECONNECT_DELAY", default_value = "5")]
+    #[arg(long, env = "OUTPUNCH_RECONNECT_DELAY", default_value_t = ClientConfig::default().reconnect_delay.as_secs())]
     reconnect_delay: u64,
 
     /// Seconds between WebSocket pings to the server
-    #[arg(long, env = "OUTPUNCH_PING_INTERVAL", default_value = "30")]
+    #[arg(long, env = "OUTPUNCH_PING_INTERVAL", default_value_t = ClientConfig::default().ping_interval.as_secs())]
     ping_interval: u64,
 
     /// Seconds without any message from the server before reconnecting; also the limit on
     /// connecting and on authenticating
-    #[arg(long, env = "OUTPUNCH_IDLE_TIMEOUT", default_value = "75")]
+    #[arg(long, env = "OUTPUNCH_IDLE_TIMEOUT", default_value_t = ClientConfig::default().idle_timeout.as_secs())]
     idle_timeout: u64,
 }
 
@@ -68,3 +60,7 @@ async fn main() {
 
     outpunch_client::run(&config).await;
 }
+
+#[cfg(test)]
+#[path = "main_tests.rs"]
+mod tests;

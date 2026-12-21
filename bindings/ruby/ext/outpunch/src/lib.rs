@@ -30,15 +30,16 @@ impl ClientConfig {
         reconnect_delay: Option<f64>,
         request_timeout: Option<f64>,
     ) -> Self {
+        let defaults = outpunch_client::ClientConfig::default();
         Self(Mutex::new(ClientConfigInner {
             server_url,
             secret,
             service,
-            forward_to: forward_to.unwrap_or_else(|| "http://localhost:8080".into()),
-            reconnect_delay: reconnect_delay.unwrap_or(5.0),
-            request_timeout: request_timeout.unwrap_or(25.0),
-            ping_interval: 30.0,
-            idle_timeout: 75.0,
+            forward_to: forward_to.unwrap_or(defaults.forward_to),
+            reconnect_delay: reconnect_delay.unwrap_or(defaults.reconnect_delay.as_secs_f64()),
+            request_timeout: request_timeout.unwrap_or(defaults.request_timeout.as_secs_f64()),
+            ping_interval: defaults.ping_interval.as_secs_f64(),
+            idle_timeout: defaults.idle_timeout.as_secs_f64(),
         }))
     }
 

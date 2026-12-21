@@ -26,14 +26,18 @@ pub struct OutpunchServer {
 impl OutpunchServer {
     #[napi(constructor)]
     pub fn new(config: ServerConfig) -> Self {
+        let defaults = outpunch::server::ServerConfig::default();
+        let millis = |ms: u32| Duration::from_millis(ms as u64);
         let inner = outpunch::server::OutpunchServer::new(outpunch::server::ServerConfig {
             secret: config.secret,
-            timeout: Duration::from_millis(config.timeout_ms.unwrap_or(25000) as u64),
-            max_body_size: config.max_body_size.unwrap_or(10 * 1024 * 1024) as usize,
-            client_idle_timeout: Duration::from_millis(
-                config.client_idle_timeout_ms.unwrap_or(90_000) as u64,
-            ),
-            ..Default::default()
+            timeout: config.timeout_ms.map_or(defaults.timeout, millis),
+            max_body_size: config
+                .max_body_size
+                .map_or(defaults.max_body_size, |size| size as usize),
+            client_idle_timeout: config
+                .client_idle_timeout_ms
+                .map_or(defaults.client_idle_timeout, millis),
+            ..defaults
         });
         Self { inner }
     }
