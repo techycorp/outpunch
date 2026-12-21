@@ -41,6 +41,12 @@
 
 - **Rust: `ServerConfig` and `ClientConfig` no longer print the secret.** Their `Debug` output shows
   `secret: "<redacted>"` and every other field.
+- **axum: a request body that fails to arrive is a 400, not a 413.** A broken request body stream
+  now gets `400 could not read request body`; only a body over `max_body_size` gets `413 request body
+  too large` (and its log line).
+- **axum: a malformed response from the client is logged.** A body marked base64 that is not
+  base64 (still sent as is) and an invalid response header (still a 500) each log a warning with the
+  request id.
 - **Rails keeps a file extension in the forwarded path.** `/outpunch/svc/files/report.pdf` reached the
   forward `files/report.pdf`. A single-segment URL with an extension (`/outpunch/svc.json`) no longer
   matches the route; it used to reach service `svc` with the extension dropped.
