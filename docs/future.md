@@ -165,7 +165,7 @@ An HTTP caller cannot tell outpunch's failures apart, or from the local app's ow
 | No client connected (core) | 502 | `{"error":"no client connected for service"}` |
 | Request could not be handed to the client | 502 | `{"error":"client connection lost"}` |
 | Client disconnected mid-request | 502 | `{"error":"client disconnected"}` |
-| Local service unreachable (client) | 502 | `{"error":"local service error: …"}` |
+| Local service unreachable, or its response cut off (client) | 502 | `{"error":"local service error: …"}` |
 | The local service itself answered 502 | 502 | whatever it sent |
 | Tunnel timeout | 504 | `{"error":"tunnel timeout"}` |
 | Local service timed out (client) | 504 | `{"error":"local service timeout"}` |
@@ -227,9 +227,12 @@ Close": adapters cannot pass the core a reason when they close a connection.
   change: its `cache-keys` (`bindings/python/pyproject.toml`) cover only the binding's own files. CI
   forces a rebuild with `uv sync --reinstall-package outpunch`; locally, run the same after a core
   change.
-- Optional: the outpunch-axum slow-reader tests could use fewer, larger uploads
-  (`slow_reading_client_does_not_lose_requests` alone posts 200 bodies of 256 KiB), cutting their
-  loopback connections about 20-fold ([testing holes](testing-holes.md#concurrent-copies-of-the-axum-slow-reader-tests)).
+- Move the outpunch-axum tests that still use loopback TCP and the wall clock onto the in-memory,
+  paused-clock harness (`Network` in `lib_tests.rs`): `client_that_stops_reading_is_disconnected`
+  (F7, stopped reader), `socket_of_a_finished_connection_closes_even_if_the_client_never_reads` (F6,
+  stalled write task), `silent_client_is_evicted` and `pinging_client_stays_registered`. Each then
+  passes on a loaded machine and opens no loopback connections; the kernel-buffer backpressure the
+  first two exercise needs another home first ([testing holes](testing-holes.md#axum-tests-on-loopback-tcp-and-the-wall-clock)).
 - Open questions also live outside `docs/open-questions.md`: `docs/future.md` (Multiple Clients Per
   Service), `docs/product.md` and `spec/notes/multi-client.md`.
 - `wait_s` and `idle_s` log whole seconds, so a sub-second timeout (tests, short `just sim` runs) logs

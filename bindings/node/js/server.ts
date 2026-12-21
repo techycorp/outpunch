@@ -1,11 +1,16 @@
+import { isUtf8 } from 'node:buffer';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Duplex } from 'node:stream';
 import { WebSocketServer, WebSocket } from 'ws';
 import { OutpunchServer, type OutpunchConnection } from '../index.js';
 
+// The core's default (ServerConfig::max_body_size).
+const DEFAULT_MAX_BODY_SIZE = 10 * 1024 * 1024;
+
 export interface OutpunchAdapterOptions {
   secret: string;
   timeoutMs?: number;
+  /** Largest request body in bytes; a larger one is answered 413. Default 10 MB. */
   maxBodySize?: number;
   /** How long a connected client may send nothing (not even a ping) before it is dropped. */
   clientIdleTimeoutMs?: number;
@@ -20,6 +25,7 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
     maxBodySize: options.maxBodySize,
     clientIdleTimeoutMs: options.clientIdleTimeoutMs,
   });
+  const maxBodySize = options.maxBodySize ?? DEFAULT_MAX_BODY_SIZE;
   const tunnelPrefix = options.tunnelPrefix ?? '/tunnel';
   const wsPath = options.wsPath ?? '/ws';
   // A frame not written within the request timeout means the client stopped reading: the
@@ -46,26 +52,40 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
     url.searchParams.forEach((v, k) => { query[k] = v; });
 
     const headers: Record<string, string> = {};
-    const skip = new Set(['host', 'connection', 'upgrade', 'transfer-encoding']);
+    // content-length: the tunnel client sets it from the body it forwards.
+    const skip = new Set(['host', 'connection', 'upgrade', 'transfer-encoding', 'content-length']);
     for (const [key, value] of Object.entries(req.headers)) {
       if (!skip.has(key) && typeof value === 'string') {
         headers[key] = value;
       }
     }
 
+    // Past maxBodySize the caller gets 413 and the connection closes, which stops the upload;
+    // the bytes already read are dropped.
     const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    let received = 0;
+    let tooLarge = false;
+    req.on('data', (chunk: Buffer) => {
+      if (tooLarge) return;
+      received += chunk.length;
+      if (received > maxBodySize) {
+        tooLarge = true;
+        chunks.length = 0;
+        res.writeHead(413, { connection: 'close' });
+        res.end('request body too large');
+        return;
+      }
+      chunks.push(chunk);
+    });
     req.on('end', async () => {
-      const bodyBuf = Buffer.concat(chunks);
-      const body = bodyBuf.length > 0 ? bodyBuf.toString() : undefined;
-
+      if (tooLarge) return;
       const response = await server.handleRequest({
         service,
         method: req.method ?? 'GET',
         path,
         query,
         headers,
-        body,
+        ...wireBody(Buffer.concat(chunks)),
       });
 
       // Node throws on a status or header it rejects (from the tunnel client); outside this
@@ -156,4 +176,11 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
   }
 
   return { handleRequest, handleUpgrade, server };
+}
+
+/** A request body as it goes on the wire: text when UTF-8, otherwise base64. */
+function wireBody(buf: Buffer): { body?: string; bodyEncoding?: string } {
+  if (buf.length === 0) return {};
+  if (isUtf8(buf)) return { body: buf.toString('utf8') };
+  return { body: buf.toString('base64'), bodyEncoding: 'base64' };
 }

@@ -105,6 +105,33 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     end
   end
 
+  describe "max_body_size" do
+    before { OutpunchRails.configuration.max_body_size = 10 }
+    after  { OutpunchRails.configuration.max_body_size = Outpunch::Rack::Configuration.new.max_body_size }
+
+    it "answers 413 with a JSON error and forwards nothing when the body is over the limit" do
+      connect_tunnel
+
+      post "/outpunch/#{service_name}/#{service_path}", params: "x" * 11
+
+      expect(response.status).to eq(413)
+      expect(JSON.parse(response.body)).to eq("error" => "Request body too large")
+      expect(OutpunchRails).not_to have_received(:handle_request)
+    end
+
+    it "forwards a body at the limit" do
+      forwarded = nil
+      connect_tunnel do |kwargs|
+        forwarded = kwargs[:body]
+        { "status" => 200, "body" => "ok", "headers" => {} }
+      end
+
+      post "/outpunch/#{service_name}/#{service_path}", params: "x" * 10
+
+      expect([response.status, forwarded]).to eq([200, "x" * 10])
+    end
+  end
+
   describe "error handling" do
     before { connect_tunnel }
 
@@ -160,6 +187,47 @@ RSpec.describe Outpunch::TunnelController, type: :request do
         :error, "outpunch_rails", "request failed",
         service: service_name, error_class: "Outpunch::TunnelError", error: "bad response from client"
       )
+    end
+  end
+
+  describe "request headers" do
+    it "forwards the Content-Type of a POST" do
+      forwarded = nil
+      connect_tunnel { |kwargs| forwarded = kwargs; { "status" => 200, "body" => "", "headers" => {} } }
+
+      post "/outpunch/#{service_name}/#{service_path}", params: "{}",
+           headers: { "CONTENT_TYPE" => "application/json" }
+
+      expect(forwarded[:headers]["CONTENT-TYPE"]).to eq("application/json")
+      expect(forwarded[:headers]).not_to have_key("CONTENT-LENGTH")
+    end
+  end
+
+  describe "base64 response that is not a download" do
+    it "keeps the upstream headers and sends no Content-Disposition" do
+      connect_tunnel do |_kwargs|
+        {
+          "status"        => 302,
+          "body"          => Base64.strict_encode64("<p>moved</p>"),
+          "body_encoding" => "base64",
+          "headers"       => {
+            "content-type" => "text/html",
+            "location"     => "/login",
+            "set-cookie"   => "sid=1; Path=/",
+            "etag"         => '"abc"'
+          }
+        }
+      end
+
+      get "/outpunch/#{service_name}/#{service_path}"
+
+      expect(response.status).to eq(302)
+      expect(response.body).to eq("<p>moved</p>")
+      expect(response.headers["Location"]).to eq("/login")
+      expect(response.headers["Set-Cookie"]).to include("sid=1")
+      expect(response.headers["ETag"]).to eq('"abc"')
+      expect(response.headers["Content-Type"]).to include("text/html")
+      expect(response.headers["Content-Disposition"]).to be_nil
     end
   end
 
