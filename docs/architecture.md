@@ -84,10 +84,10 @@ The core owns:
 - Connection state management (register/unregister, connected check, atomic compare-and-set on disconnect)
 - Auth validation (constant-time shared secret comparison)
 - Dropping hop-by-hop headers and `Host` from a request's [header pairs](glossary.md#header-pair)
-  (`build_tunnel_request`); the client drops hop-by-hop ones from the response's with the same
-  function, `protocol::without_hop_by_hop`
+  (`build_tunnel_request`), and hop-by-hop headers from a response's pairs and `headers` map; the
+  client drops them from the response's pairs with the same function, `protocol::without_hop_by_hop`
 
-The core does **not** own: HTTP routing, the old `headers` map's filtering (each adapter leaves `host`, `connection`, `upgrade`, `transfer-encoding` and `content-length` out of it, as before), WebSocket upgrade mechanics, WebSocket I/O, or anything framework- or library-specific.
+The core does **not** own: HTTP routing, the filtering of a request's old `headers` map (each adapter leaves `host`, `connection`, `upgrade`, `transfer-encoding` and `content-length` out of it, as before), WebSocket upgrade mechanics, WebSocket I/O, or anything framework- or library-specific.
 
 ### Connection-Based WebSocket Interface
 
