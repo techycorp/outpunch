@@ -1014,6 +1014,221 @@ async fn response_header_pairs_are_written_with_repeats_and_raw_bytes() {
     );
 }
 
+// --- response framing ---
+
+/// Sends `<method> /tunnel/my-service/x` over a plain TCP socket, answers it with `response` (a
+/// response message without type and request id), and returns what the caller reads until the
+/// server closes the connection: the status ("" when it answered nothing), the `Content-Length`
+/// values, and everything after the head.
+async fn framing_of(method: &str, mut response: serde_json::Value) -> Framing {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio_tungstenite::tungstenite::Message as ClientMessage;
+
+    let addr = serve(Duration::from_secs(10)).await;
+    let mut ws = authed_client(addr).await;
+    let mut caller = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let request =
+        format!("{method} /tunnel/my-service/x HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n");
+    caller.write_all(request.as_bytes()).await.unwrap();
+    let Some(Ok(ClientMessage::Text(text))) = ws.next().await else {
+        panic!("no request reached the client");
+    };
+    response["type"] = "response".into();
+    response["request_id"] = protocol::request_id_of(&text).unwrap().to_string().into();
+    ws.send(ClientMessage::text(response.to_string()))
+        .await
+        .unwrap();
+
+    let mut raw = String::new();
+    caller.read_to_string(&mut raw).await.unwrap();
+    let (head, body) = raw.split_once("\r\n\r\n").unwrap_or_default();
+    assert!(!head.contains("transfer-encoding"), "{head}");
+    let status = head.split_whitespace().nth(1).unwrap_or_default();
+    let lengths: Vec<&str> = head
+        .lines()
+        .filter_map(|line| line.strip_prefix("content-length: "))
+        .collect();
+    framing(status, &lengths, body)
+}
+
+type Framing = (String, Vec<String>, String);
+
+fn framing(status: &str, lengths: &[&str], body: &str) -> Framing {
+    (
+        status.to_string(),
+        lengths.iter().map(|l| l.to_string()).collect(),
+        body.to_string(),
+    )
+}
+
+#[tokio::test]
+async fn a_response_content_length_longer_than_the_body_is_replaced() {
+    let got = framing_of(
+        "GET",
+        serde_json::json!({"status": 200, "headers": {}, "body": "ok",
+            "header_pairs": [["Content-Length", "99"]]}),
+    )
+    .await;
+    assert_eq!(got, framing("200", &["2"], "ok"));
+}
+
+#[tokio::test]
+async fn a_response_content_length_shorter_than_the_body_is_replaced() {
+    let got = framing_of(
+        "GET",
+        serde_json::json!({"status": 200, "headers": {}, "body": "ok",
+            "header_pairs": [["content-length", "1"]]}),
+    )
+    .await;
+    assert_eq!(got, framing("200", &["2"], "ok"));
+}
+
+#[tokio::test]
+async fn a_wrong_response_content_length_in_the_map_is_replaced() {
+    let got = framing_of(
+        "GET",
+        serde_json::json!({"status": 200, "headers": {"content-length": "99"}, "body": "ok"}),
+    )
+    .await;
+    assert_eq!(got, framing("200", &["2"], "ok"));
+}
+
+#[tokio::test]
+async fn conflicting_response_content_lengths_are_replaced() {
+    let got = framing_of(
+        "GET",
+        serde_json::json!({"status": 200, "headers": {}, "body": "ok",
+            "header_pairs": [["content-length", "2"], ["content-length", "99"]]}),
+    )
+    .await;
+    assert_eq!(got, framing("200", &["2"], "ok"));
+}
+
+#[tokio::test]
+async fn a_transfer_encoding_from_the_client_is_left_out() {
+    let in_pairs = framing_of(
+        "GET",
+        serde_json::json!({"status": 200, "headers": {}, "body": "ok",
+            "header_pairs": [["Transfer-Encoding", "chunked"], ["Content-Length", "2"]]}),
+    )
+    .await;
+    assert_eq!(in_pairs, framing("200", &["2"], "ok"));
+}
+
+/// What a 0.6.0 client, which sends no pairs, relays of a chunked response.
+#[tokio::test]
+async fn a_transfer_encoding_in_the_map_is_left_out() {
+    let got = framing_of(
+        "GET",
+        serde_json::json!({"status": 200, "headers": {"transfer-encoding": "chunked"},
+            "body": "ok"}),
+    )
+    .await;
+    assert_eq!(got, framing("200", &["2"], "ok"));
+}
+
+#[tokio::test]
+async fn a_response_content_length_that_matches_the_body_goes_through() {
+    let got = framing_of(
+        "GET",
+        serde_json::json!({"status": 200, "headers": {}, "body": "ok",
+            "header_pairs": [["content-length", "2"]]}),
+    )
+    .await;
+    assert_eq!(got, framing("200", &["2"], "ok"));
+}
+
+#[tokio::test]
+async fn a_head_response_keeps_the_local_services_content_length() {
+    let got = framing_of(
+        "HEAD",
+        serde_json::json!({"status": 200, "headers": {},
+            "header_pairs": [["content-length", "52341"]]}),
+    )
+    .await;
+    assert_eq!(got, framing("200", &["52341"], ""));
+}
+
+/// axum sets `0` on a HEAD response that has no `Content-Length` and no body.
+#[tokio::test]
+async fn conflicting_content_lengths_are_left_out_of_a_head_response() {
+    let got = framing_of(
+        "HEAD",
+        serde_json::json!({"status": 200, "headers": {},
+            "header_pairs": [["content-length", "5"], ["content-length", "99"]]}),
+    )
+    .await;
+    assert_eq!(got, framing("200", &[], ""));
+}
+
+#[tokio::test]
+async fn a_content_length_that_is_no_number_is_left_out_of_a_head_response() {
+    let got = framing_of(
+        "HEAD",
+        serde_json::json!({"status": 200, "headers": {},
+            "header_pairs": [["content-length", "5x"]]}),
+    )
+    .await;
+    assert_eq!(got, framing("200", &[], ""));
+}
+
+#[tokio::test]
+async fn a_head_response_without_a_content_length_gets_none() {
+    let got = framing_of("HEAD", serde_json::json!({"status": 200, "headers": {}})).await;
+    assert_eq!(got, framing("200", &[], ""));
+}
+
+#[tokio::test]
+async fn a_304_without_a_content_length_gets_none() {
+    let response = serde_json::json!({"status": 304, "headers": {}});
+    let to_get = framing_of("GET", response.clone()).await;
+    let to_head = framing_of("HEAD", response).await;
+    assert_eq!(
+        (to_get, to_head),
+        (framing("304", &[], ""), framing("304", &[], ""))
+    );
+}
+
+/// The tunnel's own errors have a body, whose length a HEAD gets as a GET would.
+#[tokio::test]
+async fn an_error_response_to_a_head_keeps_its_bodys_length() {
+    let got = framing_of(
+        "HEAD",
+        serde_json::json!({"status": 502, "headers": {}, "body": "error"}),
+    )
+    .await;
+    assert_eq!(got, framing("502", &["5"], ""));
+}
+
+/// hyper leaves a 304's `Content-Length` out over HTTP/1, so this asks the adapter alone.
+#[test]
+fn a_304_keeps_the_local_services_content_length() {
+    let resp = tunnel_response_to_axum(TunnelResponse {
+        header_pairs: Some(vec![pair("content-length", b"52341")]),
+        ..blank_response(304)
+    });
+    assert!(content_length_fits(&resp, false));
+}
+
+/// Over HTTP/2 nothing removes the `content-length: 0` axum writes for a body it knows is empty.
+#[test]
+fn a_304_without_a_content_length_has_a_body_of_unknown_length() {
+    let response = framed_response(blank_response(304), false);
+    assert_eq!(response.body().size_hint().exact(), None);
+}
+
+/// A 304 has no body; one from the client is not written, whatever length it claims.
+#[tokio::test]
+async fn a_304_with_a_body_and_a_wrong_content_length_is_answered_without_the_body() {
+    let got = framing_of(
+        "GET",
+        serde_json::json!({"status": 304, "headers": {}, "body": "ok",
+            "header_pairs": [["content-length", "99"]]}),
+    )
+    .await;
+    assert_eq!(got, framing("304", &["2"], ""));
+}
+
 #[tokio::test]
 async fn an_invalid_status_from_the_client_is_a_502() {
     let (logs, _guard) = capture::start();

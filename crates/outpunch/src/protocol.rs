@@ -318,6 +318,22 @@ pub fn without_hop_by_hop(pairs: &[HeaderPair]) -> Vec<HeaderPair> {
         .collect()
 }
 
+/// `response` with its pairs and its map less the headers [`without_hop_by_hop`] drops. A client
+/// that sends pairs has left them out of those; one that sends only the map has not.
+pub(crate) fn response_without_hop_by_hop(mut response: TunnelResponse) -> TunnelResponse {
+    response.header_pairs = response.header_pairs.as_deref().map(without_hop_by_hop);
+    let map: Vec<HeaderPair> = response
+        .headers
+        .iter()
+        .map(|(name, value)| HeaderPair::new(name, value.as_str()))
+        .collect();
+    let kept = without_hop_by_hop(&map);
+    response
+        .headers
+        .retain(|name, _| kept.iter().any(|pair| pair.name == *name));
+    response
+}
+
 /// A request body as it goes on the wire: `(body, body_encoding)`. No body when `bytes` is
 /// empty; the text itself when it is UTF-8, so clients that predate `body_encoding` still
 /// read it; otherwise base64 with encoding `"base64"`.

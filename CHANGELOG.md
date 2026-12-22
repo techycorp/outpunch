@@ -93,6 +93,24 @@
   s-maxage=300`, `no-cache, no-store` became `no-store`), and the controller dropped
   `Content-Length`, so a `HEAD` got the wrong length. Two `Cache-Control` lines both reach the
   caller (on Rails 8 they no longer give a 500). With any client version.
+- **A response whose `Content-Length` does not match its body is framed right.** The axum and Node
+  adapters wrote whatever length the client sent, so the caller's connection went out of step (or, in
+  a debug build of an axum host, the connection's task panicked). A wrong or repeated
+  `Content-Length` is now left out and the framework frames the body. A `HEAD` keeps the
+  local service's, if it is a single number (Rails now leaves out a repeated or invalid one there
+  too). So does a 304 on Node; on a GET's 304, hyper removes it over HTTP/1 (axum), and Rails always
+  removes it.
+- **A `Transfer-Encoding` from the client is no longer written to the caller.** The core drops the
+  hop-by-hop headers from every response, whichever way the client sent them. A 0.6.0 client passed on
+  the local service's: a chunked response got no answer on axum, and on Node one with a
+  `Content-Length` too carried both.
+- **axum: a `HEAD` no longer gets a made-up `Content-Length: 0`** when the local service sent none (a
+  chunked resource, say); the caller was told a `GET` would return an empty body. Nor does a 304.
+- **Node: a host server created with `rejectNonStandardBodyWrites` no longer goes down** on a `HEAD`,
+  204 or 304 whose answer has a body, the 502 for an offline service included.
+- **Node: the 502 for an invalid response carries none of its headers.** When host middleware had set
+  a header, the 502 kept those before the invalid one, `Set-Cookie` and a wrong `Content-Length`
+  included. The host's own headers stay.
 - **The client no longer reaches the local service through a proxy.** With `HTTP_PROXY` or
   `ALL_PROXY` set (or a system proxy), requests for `forward_to` went through it, which failed or
   altered them.
