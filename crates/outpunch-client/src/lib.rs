@@ -445,13 +445,10 @@ pub async fn forward_request(
         .as_deref()
         .map(|body| protocol::decode_body(body, req.body_encoding.as_deref()));
 
-    if req.header_pairs.is_empty() {
-        for (key, value) in &req.headers {
-            http_req = http_req.header(key.as_str(), value.as_str());
-        }
-    } else {
+    // Pairs, even an empty list, win over the map, which only servers without pairs rely on.
+    if let Some(pairs) = &req.header_pairs {
         let body_len = body.as_ref().map_or(0, Vec::len).to_string();
-        for pair in &req.header_pairs {
+        for pair in pairs {
             // A Content-Length the body does not have (a server hook rewrote the body) would
             // misframe the request; the HTTP library sets the right one instead.
             if pair.name.eq_ignore_ascii_case("content-length") && pair.value != body_len.as_bytes()
@@ -459,6 +456,10 @@ pub async fn forward_request(
                 continue;
             }
             http_req = http_req.header(pair.name.as_str(), pair.value.as_slice());
+        }
+    } else {
+        for (key, value) in &req.headers {
+            http_req = http_req.header(key.as_str(), value.as_str());
         }
     }
 
@@ -506,7 +507,12 @@ pub async fn forward_request(
 
 /// The response's status, its headers as a map (one value per name, for servers that predate
 /// header pairs), every header but the hop-by-hop ones as pairs, and its base64 body.
-type Fetched = (u16, HashMap<String, String>, Vec<HeaderPair>, String);
+type Fetched = (
+    u16,
+    HashMap<String, String>,
+    Option<Vec<HeaderPair>>,
+    String,
+);
 
 /// Sends the request and reads the whole response.
 async fn fetch(http_req: reqwest::RequestBuilder) -> Result<Fetched, reqwest::Error> {
@@ -522,7 +528,7 @@ async fn fetch(http_req: reqwest::RequestBuilder) -> Result<Fetched, reqwest::Er
         .iter()
         .map(|(k, v)| HeaderPair::new(k.as_str(), v.as_bytes()))
         .collect();
-    let header_pairs = protocol::without_hop_by_hop(&pairs);
+    let header_pairs = Some(protocol::without_hop_by_hop(&pairs));
     Ok((
         status,
         headers,

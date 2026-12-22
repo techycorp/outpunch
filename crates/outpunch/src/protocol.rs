@@ -21,8 +21,9 @@ pub struct IncomingRequest {
     /// The query string after `?` as the caller sent it; `None` when there is none or it is empty.
     pub raw_query: Option<String>,
     /// Every request header as the framework gave it: repeats, order and name case kept. The
-    /// core drops the ones a proxy must not forward; see [`build_tunnel_request`].
-    pub header_pairs: Vec<HeaderPair>,
+    /// core drops the ones a proxy must not forward; see [`build_tunnel_request`]. `None` sends
+    /// no pairs, so clients use `headers`.
+    pub header_pairs: Option<Vec<HeaderPair>>,
 }
 
 /// One header line: its name as the framework gave it and the bytes of its value.
@@ -104,10 +105,10 @@ pub struct TunnelRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_query: Option<String>,
     /// The request headers as the caller sent them, in order, repeats kept. Clients that have
-    /// them forward these instead of `headers`; left out of the JSON when empty (servers that
-    /// predate them), and then clients use `headers`.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub header_pairs: Vec<HeaderPair>,
+    /// them forward these instead of `headers`, even when the list is empty; left out of the
+    /// JSON when `None` (servers that predate them), and then clients use `headers`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header_pairs: Option<Vec<HeaderPair>>,
 }
 
 /// Wire protocol: response sent from client to server over WebSocket.
@@ -124,10 +125,10 @@ pub struct TunnelResponse {
     #[serde(default)]
     pub body_encoding: Option<String>,
     /// The local service's response headers, in order, repeats kept. Adapters write these
-    /// instead of `headers` when there are any; left out of the JSON when empty (clients that
-    /// predate them, and the core's own error responses).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub header_pairs: Vec<HeaderPair>,
+    /// instead of `headers`, even when the list is empty; left out of the JSON when `None`
+    /// (clients that predate them, and error responses), and then adapters write `headers`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header_pairs: Option<Vec<HeaderPair>>,
 }
 
 /// Largest message, in bytes, a server adapter accepts from a client that has not authenticated
@@ -270,16 +271,19 @@ pub fn build_tunnel_request(incoming: &IncomingRequest) -> TunnelRequest {
         body_encoding: incoming.body_encoding.clone(),
         raw_path: incoming.raw_path.clone(),
         raw_query: incoming.raw_query.clone(),
-        header_pairs: without_hop_by_hop(&incoming.header_pairs)
-            .into_iter()
-            .filter(|pair| !pair.name.eq_ignore_ascii_case("host"))
-            .collect(),
+        header_pairs: incoming.header_pairs.as_deref().map(|pairs| {
+            without_hop_by_hop(pairs)
+                .into_iter()
+                .filter(|pair| !pair.name.eq_ignore_ascii_case("host"))
+                .collect()
+        }),
     }
 }
 
-const HOP_BY_HOP: [&str; 8] = [
+const HOP_BY_HOP: [&str; 9] = [
     "connection",
     "keep-alive",
+    "proxy-connection",
     "proxy-authenticate",
     "proxy-authorization",
     "te",
@@ -289,7 +293,7 @@ const HOP_BY_HOP: [&str; 8] = [
 ];
 
 /// `pairs` without the headers a proxy must not forward: the hop-by-hop ones (`Connection`,
-/// `Keep-Alive`, `Proxy-Authenticate`, `Proxy-Authorization`, `TE`, `Trailer`,
+/// `Keep-Alive`, `Proxy-Connection`, `Proxy-Authenticate`, `Proxy-Authorization`, `TE`, `Trailer`,
 /// `Transfer-Encoding`, `Upgrade`, and every header named in a `Connection` header), and
 /// `Content-Length` when there is a `Transfer-Encoding`. Names compare without case; everything
 /// else is kept as it is, in order.
@@ -347,7 +351,7 @@ pub fn error_response(request_id: &str, status: u16, message: &str) -> TunnelRes
         headers: HashMap::from([("Content-Type".to_string(), "application/json".to_string())]),
         body: Some(serde_json::json!({ "error": message }).to_string()),
         body_encoding: None,
-        header_pairs: Vec::new(),
+        header_pairs: None,
     }
 }
 

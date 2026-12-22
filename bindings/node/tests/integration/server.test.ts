@@ -1,5 +1,11 @@
 import { test, expect, afterEach } from 'vitest';
-import { createServer, request as httpRequest, type IncomingMessage, type Server } from 'node:http';
+import {
+  createServer,
+  request as httpRequest,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from 'node:http';
 import { connect, type Socket } from 'node:net';
 import { WebSocket } from 'ws';
 import { createOutpunchMiddleware } from '../../js/server.js';
@@ -11,11 +17,16 @@ afterEach(() => {
   httpServer = null;
 });
 
-function startServer(options: Parameters<typeof createOutpunchMiddleware>[0]): Promise<number> {
+/** `hostMiddleware` runs on each request before the adapter, as a host app's middleware would. */
+function startServer(
+  options: Parameters<typeof createOutpunchMiddleware>[0],
+  hostMiddleware: (res: ServerResponse) => void = () => {},
+): Promise<number> {
   return new Promise((resolve) => {
     const { handleRequest, handleUpgrade } = createOutpunchMiddleware(options);
 
     httpServer = createServer((req, res) => {
+      hostMiddleware(res);
       if (!handleRequest(req, res)) {
         res.writeHead(404);
         res.end('not found');
@@ -466,6 +477,48 @@ test('response header pairs must be written with repeats, case and raw bytes', a
     'set-cookie: b=2',
   ]);
   ws.close();
+});
+
+/** Starts the server with `hostMiddleware`, answers every request with `response`'s fields,
+ * and returns the header lines the caller gets. */
+async function responseLinesFor(
+  response: Record<string, unknown>,
+  hostMiddleware?: (res: ServerResponse) => void,
+): Promise<string[]> {
+  const port = await startServer({ secret: 's', timeoutMs: 5000 }, hostMiddleware);
+  const ws = await connectAndAuth(port, 's', 'svc');
+  ws.on('message', (data) => {
+    const msg = JSON.parse(data.toString());
+    if (msg.type === 'request') {
+      ws.send(JSON.stringify({ type: 'response', request_id: msg.request_id, status: 200, body: 'ok', ...response }));
+    }
+  });
+  const raw = await rawExchange(
+    port,
+    Buffer.from('GET /tunnel/svc/x HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n'),
+  );
+  ws.close();
+  return headerLines(raw);
+}
+
+test('an empty response pair list must write no header from the map', async () => {
+  const lines = await responseLinesFor({
+    headers: { 'x-map': 'from-the-map', 'keep-alive': 'timeout=99' },
+    header_pairs: [],
+  });
+  expect(lines.filter((l) => /^(x-map|keep-alive):/i.test(l))).toStrictEqual([]);
+});
+
+test('repeated response headers must survive headers the host app set before writeHead', async () => {
+  const lines = await responseLinesFor(
+    { headers: {}, header_pairs: [['Set-Cookie', 'a=1'], ['Set-Cookie', 'b=2']] },
+    (res) => res.setHeader('X-Powered-By', 'Express'),
+  );
+  expect(lines.filter((l) => /^(set-cookie|x-powered-by):/i.test(l)).sort()).toStrictEqual([
+    'Set-Cookie: a=1',
+    'Set-Cookie: b=2',
+    'X-Powered-By: Express',
+  ]);
 });
 
 // --- Response body handling ---

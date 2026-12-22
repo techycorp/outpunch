@@ -70,6 +70,28 @@ RSpec.describe Outpunch::Server do
     runner&.join
   end
 
+  it "keeps an empty pair list apart from none, both ways" do
+    conn, runner = authed_connection("svc")
+    client = Thread.new do
+      2.times.map do |i|
+        req = JSON.parse(conn.next_outgoing)
+        extra = i.zero? ? { header_pairs: [] } : {}
+        conn.push_message(JSON.generate(type: "response", request_id: req["request_id"], status: 200, **extra))
+        req
+      end
+    end
+
+    empty = server.handle_request("svc", "GET", "x", {}, {}, nil, nil, nil, [])
+    none = server.handle_request("svc", "GET", "x", {}, {}, nil, nil, nil, nil)
+    sent = client.value
+
+    expect(sent.map { |req| req.fetch("header_pairs", :absent) }).to eq([[], :absent])
+    expect([empty["header_pairs"], none["header_pairs"]]).to eq([[], nil])
+  ensure
+    conn&.close
+    runner&.join
+  end
+
   def sent_body(body)
     conn, runner = authed_connection("svc")
     client = Thread.new do

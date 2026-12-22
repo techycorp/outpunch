@@ -56,8 +56,11 @@ export interface TunnelResponse {
   status: number
   /** One value per name; for clients that predate `headerPairs`. */
   headers: Record<string, string>
-  /** Every response header, repeats kept; empty from clients that predate them. */
-  headerPairs: Array<HeaderPair>
+  /**
+   * Every response header, repeats kept; absent from clients that predate them (and on error
+   * responses), and then `headers` is what to write.
+   */
+  headerPairs?: Array<HeaderPair>
   body?: string
   bodyEncoding?: string
 }

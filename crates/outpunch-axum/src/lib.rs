@@ -92,7 +92,7 @@ async fn handle_tunnel(
         body_encoding,
         raw_path: Some(raw_path(&uri)),
         raw_query,
-        header_pairs: header_pairs(&headers),
+        header_pairs: Some(header_pairs(&headers)),
     };
 
     let resp = server.handle_request(incoming).await;
@@ -278,13 +278,16 @@ fn tunnel_response_to_axum(resp: outpunch::protocol::TunnelResponse) -> Response
     let mut builder = Response::builder().status(status);
 
     // `header` appends, so repeated names keep every value.
-    if resp.header_pairs.is_empty() {
-        for (key, value) in &resp.headers {
-            builder = builder.header(key.as_str(), value.as_str());
+    match &resp.header_pairs {
+        Some(pairs) => {
+            for pair in pairs {
+                builder = builder.header(pair.name.as_str(), pair.value.as_slice());
+            }
         }
-    } else {
-        for pair in &resp.header_pairs {
-            builder = builder.header(pair.name.as_str(), pair.value.as_slice());
+        None => {
+            for (key, value) in &resp.headers {
+                builder = builder.header(key.as_str(), value.as_str());
+            }
         }
     }
 

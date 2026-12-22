@@ -654,13 +654,13 @@ async fn forward_request_sends_header_pairs_with_repeats_and_raw_bytes() {
         ..ClientConfig::default()
     };
     let mut req = make_request("h", HashMap::new());
-    req.header_pairs = vec![
+    req.header_pairs = Some(vec![
         pair("Cookie", b"a=1"),
         pair("X-Multi", b"one"),
         pair("cookie", b"b=2"),
         pair("X-Multi", b"two"),
         pair("X-Bytes", &[b'J', b'o', b's', 0xe9]),
-    ];
+    ]);
     req.headers = HashMap::from([("x-map".to_string(), "from the map".to_string())]);
 
     let resp = forward_request(&http_client(), &config, &req).await;
@@ -681,6 +681,46 @@ async fn forward_request_sends_header_pairs_with_repeats_and_raw_bytes() {
 }
 
 #[tokio::test]
+async fn an_empty_pair_list_sends_no_header_from_the_map() {
+    let (base_url, heads) = start_head_recording_server(OK_EMPTY).await;
+    let config = ClientConfig {
+        forward_to: base_url,
+        ..ClientConfig::default()
+    };
+    let mut req = make_request("h", HashMap::new());
+    req.header_pairs = Some(vec![]);
+    req.headers = HashMap::from([
+        ("te".to_string(), "trailers".to_string()),
+        ("x-map".to_string(), "from the map".to_string()),
+    ]);
+
+    let resp = forward_request(&http_client(), &config, &req).await;
+
+    assert_eq!(resp.status, 200);
+    let head = heads.lock().unwrap()[0].clone();
+    assert_eq!(header_lines(&head, &["te", "x-map"]), Vec::<Vec<u8>>::new());
+}
+
+#[tokio::test]
+async fn a_response_whose_headers_are_all_hop_by_hop_has_an_empty_pair_list() {
+    let (base_url, _) = start_head_recording_server(
+        b"HTTP/1.1 200 OK\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n",
+    )
+    .await;
+    let config = ClientConfig {
+        forward_to: base_url,
+        ..ClientConfig::default()
+    };
+
+    let resp = forward_request(&http_client(), &config, &make_request("h", HashMap::new())).await;
+
+    assert_eq!(
+        (resp.status, resp.header_pairs.as_deref()),
+        (200, Some([].as_slice()))
+    );
+}
+
+#[tokio::test]
 async fn forward_request_keeps_a_content_length_of_zero_on_an_empty_post() {
     let (base_url, heads) = start_head_recording_server(OK_EMPTY).await;
     let config = ClientConfig {
@@ -689,7 +729,7 @@ async fn forward_request_keeps_a_content_length_of_zero_on_an_empty_post() {
     };
     let mut req = make_request("h", HashMap::new());
     req.method = "POST".to_string();
-    req.header_pairs = vec![pair("Content-Length", b"0")];
+    req.header_pairs = Some(vec![pair("Content-Length", b"0")]);
 
     let resp = forward_request(&http_client(), &config, &req).await;
 
@@ -711,7 +751,7 @@ async fn a_content_length_that_does_not_match_the_body_is_set_from_the_body() {
     let mut req = make_request("h", HashMap::new());
     req.method = "POST".to_string();
     req.body = Some("abc".to_string());
-    req.header_pairs = vec![pair("Content-Length", b"99")];
+    req.header_pairs = Some(vec![pair("Content-Length", b"99")]);
 
     let resp = forward_request(&http_client(), &config, &req).await;
 
@@ -758,12 +798,12 @@ async fn forward_request_returns_every_response_header_in_order() {
 
     assert_eq!(
         resp.header_pairs,
-        [
+        Some(vec![
             pair("set-cookie", b"a=1"),
             pair("set-cookie", b"b=2"),
             pair("x-bytes", &[b'J', b'o', b's', 0xe9]),
             pair("content-length", b"2"),
-        ]
+        ])
     );
     // The map is still filled, one value per name, for servers that predate the pairs.
     assert_eq!(
@@ -1277,7 +1317,7 @@ fn make_request(path: &str, query: HashMap<String, String>) -> TunnelRequest {
         body_encoding: None,
         raw_path: None,
         raw_query: None,
-        header_pairs: Vec::new(),
+        header_pairs: None,
     }
 }
 

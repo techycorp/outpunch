@@ -146,7 +146,7 @@ async fn full_request_response_cycle() {
                 headers: HashMap::new(),
                 body: Some("hello from service".to_string()),
                 body_encoding: None,
-                header_pairs: Vec::new(),
+                header_pairs: None,
             };
 
             // Deliver the response directly to the pending map
@@ -397,7 +397,7 @@ async fn client_cannot_answer_another_services_request() {
             headers: HashMap::new(),
             body: None,
             body_encoding: None,
-            header_pairs: Vec::new(),
+            header_pairs: None,
         })
         .unwrap()
     };
@@ -458,7 +458,7 @@ async fn connection_routes_response_to_pending_request() {
         headers: HashMap::new(),
         body: Some("it works".to_string()),
         body_encoding: None,
-        header_pairs: Vec::new(),
+        header_pairs: None,
     };
     connection
         .push_message(protocol::serialize_response(&resp))
@@ -577,7 +577,7 @@ async fn connection_ignores_malformed_messages() {
         headers: HashMap::new(),
         body: Some("survived garbage".to_string()),
         body_encoding: None,
-        header_pairs: Vec::new(),
+        header_pairs: None,
     };
     connection
         .push_message(protocol::serialize_response(&resp))
@@ -628,7 +628,7 @@ fn plain_request(service: &str) -> IncomingRequest {
         body_encoding: None,
         raw_path: None,
         raw_query: None,
-        header_pairs: Vec::new(),
+        header_pairs: None,
     }
 }
 
@@ -910,7 +910,7 @@ fn ok_response(request_id: &str) -> String {
         headers: HashMap::new(),
         body: None,
         body_encoding: None,
-        header_pairs: Vec::new(),
+        header_pairs: None,
     })
 }
 

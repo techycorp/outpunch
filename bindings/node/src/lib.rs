@@ -67,25 +67,26 @@ impl OutpunchServer {
             body_encoding: request.body_encoding,
             raw_path: request.raw_path,
             raw_query: request.raw_query,
-            header_pairs: request
-                .header_pairs
-                .unwrap_or_default()
-                .into_iter()
-                .map(|pair| outpunch::protocol::HeaderPair::new(pair.name, pair.value.to_vec()))
-                .collect(),
+            header_pairs: request.header_pairs.map(|pairs| {
+                pairs
+                    .into_iter()
+                    .map(|pair| outpunch::protocol::HeaderPair::new(pair.name, pair.value.to_vec()))
+                    .collect()
+            }),
         };
         let resp = self.inner.handle_request(incoming).await;
         Ok(TunnelResponse {
             status: resp.status,
             headers: resp.headers,
-            header_pairs: resp
-                .header_pairs
-                .into_iter()
-                .map(|pair| HeaderPair {
-                    name: pair.name,
-                    value: pair.value.into(),
-                })
-                .collect(),
+            header_pairs: resp.header_pairs.map(|pairs| {
+                pairs
+                    .into_iter()
+                    .map(|pair| HeaderPair {
+                        name: pair.name,
+                        value: pair.value.into(),
+                    })
+                    .collect()
+            }),
             body: resp.body,
             body_encoding: resp.body_encoding,
             request_id: resp.request_id,
@@ -124,8 +125,9 @@ pub struct TunnelResponse {
     pub status: u16,
     /// One value per name; for clients that predate `headerPairs`.
     pub headers: HashMap<String, String>,
-    /// Every response header, repeats kept; empty from clients that predate them.
-    pub header_pairs: Vec<HeaderPair>,
+    /// Every response header, repeats kept; absent from clients that predate them (and on error
+    /// responses), and then `headers` is what to write.
+    pub header_pairs: Option<Vec<HeaderPair>>,
     pub body: Option<String>,
     pub body_encoding: Option<String>,
 }

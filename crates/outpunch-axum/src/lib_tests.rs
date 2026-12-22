@@ -96,7 +96,7 @@ async fn response_plain_body() {
         headers: HashMap::from([("content-type".to_string(), "text/plain".to_string())]),
         body: Some("hello world".to_string()),
         body_encoding: None,
-        header_pairs: Vec::new(),
+        header_pairs: None,
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -127,7 +127,7 @@ async fn response_base64_body() {
         headers: HashMap::new(),
         body: Some(encoded),
         body_encoding: Some("base64".to_string()),
-        header_pairs: Vec::new(),
+        header_pairs: None,
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -146,7 +146,7 @@ async fn response_invalid_base64_falls_back_to_raw() {
         headers: HashMap::new(),
         body: Some("not valid base64!!!".to_string()),
         body_encoding: Some("base64".to_string()),
-        header_pairs: Vec::new(),
+        header_pairs: None,
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -166,7 +166,7 @@ async fn response_empty_body() {
         headers: HashMap::new(),
         body: None,
         body_encoding: None,
-        header_pairs: Vec::new(),
+        header_pairs: None,
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -196,7 +196,7 @@ async fn response_preserves_status_codes() {
             headers: HashMap::new(),
             body: None,
             body_encoding: None,
-            header_pairs: Vec::new(),
+            header_pairs: None,
         };
 
         let axum_resp = tunnel_response_to_axum(resp);
@@ -220,7 +220,7 @@ async fn response_multiple_headers() {
         ]),
         body: None,
         body_encoding: None,
-        header_pairs: Vec::new(),
+        header_pairs: None,
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -244,7 +244,7 @@ async fn response_with_invalid_header_name_returns_502() {
         headers: HashMap::from([("invalid header\n".to_string(), "value".to_string())]),
         body: Some("ok".to_string()),
         body_encoding: None,
-        header_pairs: Vec::new(),
+        header_pairs: None,
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -271,7 +271,7 @@ async fn invalid_base64_response_body_is_logged() {
         headers: HashMap::new(),
         body: Some("not valid base64!!!".to_string()),
         body_encoding: Some("base64".to_string()),
-        header_pairs: Vec::new(),
+        header_pairs: None,
     };
 
     tunnel_response_to_axum(resp);
@@ -294,7 +294,7 @@ async fn invalid_response_header_is_logged() {
         headers: HashMap::from([("x-bad".to_string(), "secret-value\n".to_string())]),
         body: Some("ok".to_string()),
         body_encoding: None,
-        header_pairs: Vec::new(),
+        header_pairs: None,
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -940,7 +940,7 @@ fn blank_response(status: u16) -> TunnelResponse {
         headers: HashMap::new(),
         body: None,
         body_encoding: None,
-        header_pairs: Vec::new(),
+        header_pairs: None,
     }
 }
 
@@ -956,26 +956,43 @@ async fn request_headers_are_sent_as_pairs_with_repeats_and_raw_bytes() {
 
     assert_eq!(
         req.header_pairs,
-        [
+        Some(vec![
             pair("cookie", b"a=1"),
             pair("cookie", b"b=2"),
             pair("x-multi", b"one"),
             pair("x-multi", b"two"),
             pair("x-bytes", b"Jos\xe9"),
             pair("content-length", b"0"),
-        ]
+        ])
     );
+}
+
+#[tokio::test]
+async fn an_empty_response_pair_list_writes_no_header_from_the_map() {
+    let resp = TunnelResponse {
+        headers: HashMap::from([
+            ("keep-alive".to_string(), "timeout=5".to_string()),
+            ("x-map".to_string(), "from-the-map".to_string()),
+        ]),
+        header_pairs: Some(vec![]),
+        ..blank_response(200)
+    };
+
+    let axum_resp = tunnel_response_to_axum(resp);
+
+    let names: Vec<&str> = axum_resp.headers().keys().map(|k| k.as_str()).collect();
+    assert_eq!(names, Vec::<&str>::new());
 }
 
 #[tokio::test]
 async fn response_header_pairs_are_written_with_repeats_and_raw_bytes() {
     let resp = TunnelResponse {
         headers: HashMap::from([("set-cookie".to_string(), "from-the-map".to_string())]),
-        header_pairs: vec![
+        header_pairs: Some(vec![
             pair("set-cookie", b"a=1"),
             pair("x-bytes", b"Jos\xe9"),
             pair("set-cookie", b"b=2"),
-        ],
+        ]),
         ..blank_response(200)
     };
 

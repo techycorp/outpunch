@@ -178,8 +178,7 @@ impl Server {
         let header_pairs = header_pairs
             .flatten()
             .map(pairs_from_ruby)
-            .transpose()?
-            .unwrap_or_default();
+            .transpose()?;
         let incoming = IncomingRequest {
             service: service.clone(),
             method,
@@ -234,12 +233,18 @@ fn response_hash(ruby: &Ruby, response: TunnelResponse) -> Result<RHash, Error> 
     hash.aset("request_id", response.request_id)?;
     hash.aset("status", response.status)?;
     hash.aset("headers", response.headers)?;
-    // Names as UTF-8 strings, values as binary strings of the bytes the local service sent.
-    let pairs = ruby.ary_new_capa(response.header_pairs.len());
-    for pair in response.header_pairs {
-        pairs.push((pair.name, ruby.str_from_slice(&pair.value)))?;
+    // Names as UTF-8 strings, values as binary strings of the bytes the local service sent; nil
+    // when the client sent no pairs, and then `headers` is what to write.
+    match response.header_pairs {
+        Some(header_pairs) => {
+            let pairs = ruby.ary_new_capa(header_pairs.len());
+            for pair in header_pairs {
+                pairs.push((pair.name, ruby.str_from_slice(&pair.value)))?;
+            }
+            hash.aset("header_pairs", pairs)?;
+        }
+        None => hash.aset("header_pairs", ruby.qnil())?,
     }
-    hash.aset("header_pairs", pairs)?;
     hash.aset("body", response.body)?;
     hash.aset("body_encoding", response.body_encoding)?;
     Ok(hash)

@@ -234,10 +234,12 @@ function headerPairs(rawHeaders: readonly string[]): HeaderPair[] {
 /**
  * The headers to write: the pairs as a flat `[name, value, ...]` list, which Node writes line by
  * line with repeats and case kept (a latin1 string writes each char as one byte); the map from
- * clients that send no pairs.
+ * clients that send no pairs. When the host app has already called `res.setHeader`, Node removes
+ * the host's headers of those names and appends each pair, so repeats survive (tested on the Node
+ * the tests run on, in "repeated response headers must survive headers the host app set").
  */
 function responseHeaders(response: TunnelResponse): string[] | Record<string, string> {
-  if (response.headerPairs.length === 0) return response.headers;
+  if (response.headerPairs == null) return response.headers;
   return response.headerPairs.flatMap(({ name, value }) => [name, value.toString('latin1')]);
 }
 
