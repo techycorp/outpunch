@@ -1042,6 +1042,7 @@ async fn framing_of(method: &str, mut response: serde_json::Value) -> Framing {
     let mut raw = String::new();
     caller.read_to_string(&mut raw).await.unwrap();
     let (head, body) = raw.split_once("\r\n\r\n").unwrap_or_default();
+    assert!(!head.contains("transfer-encoding"), "{head}");
     let status = head.split_whitespace().nth(1).unwrap_or_default();
     let lengths: Vec<&str> = head
         .lines()
@@ -1134,7 +1135,7 @@ async fn conflicting_content_lengths_are_left_out_of_a_head_response() {
             "header_pairs": [["content-length", "5"], ["content-length", "99"]]}),
     )
     .await;
-    assert_eq!(got, framing("200", &["0"], ""));
+    assert_eq!(got, framing("200", &[], ""));
 }
 
 #[tokio::test]
@@ -1145,7 +1146,35 @@ async fn a_content_length_that_is_no_number_is_left_out_of_a_head_response() {
             "header_pairs": [["content-length", "5x"]]}),
     )
     .await;
-    assert_eq!(got, framing("200", &["0"], ""));
+    assert_eq!(got, framing("200", &[], ""));
+}
+
+#[tokio::test]
+async fn a_head_response_without_a_content_length_gets_none() {
+    let got = framing_of("HEAD", serde_json::json!({"status": 200, "headers": {}})).await;
+    assert_eq!(got, framing("200", &[], ""));
+}
+
+#[tokio::test]
+async fn a_304_without_a_content_length_gets_none() {
+    let response = serde_json::json!({"status": 304, "headers": {}});
+    let to_get = framing_of("GET", response.clone()).await;
+    let to_head = framing_of("HEAD", response).await;
+    assert_eq!(
+        (to_get, to_head),
+        (framing("304", &[], ""), framing("304", &[], ""))
+    );
+}
+
+/// The tunnel's own errors have a body, whose length a HEAD gets as a GET would.
+#[tokio::test]
+async fn an_error_response_to_a_head_keeps_its_bodys_length() {
+    let got = framing_of(
+        "HEAD",
+        serde_json::json!({"status": 502, "headers": {}, "body": "error"}),
+    )
+    .await;
+    assert_eq!(got, framing("502", &["5"], ""));
 }
 
 /// hyper leaves a 304's `Content-Length` out over HTTP/1, so this asks the adapter alone.

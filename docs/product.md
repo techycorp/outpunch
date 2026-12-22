@@ -183,8 +183,9 @@ The tunnel never rewrites a header, except these, dropped on purpose:
   leaves out a wrong or repeated one, whatever the client sent (or a Rails `after_proxy` hook left),
   and the framework frames the body itself: axum with the right `Content-Length`, Node with
   `Transfer-Encoding: chunked`, on Rails the app server. A `HEAD`, and a 304 on axum and Node, has no
-  body to match, so the local service's goes through if it is a single number (on a `HEAD` without
-  one, axum writes `0`).
+  body to match, so the local service's goes through if it is a single number. Without one, axum
+  and Node send none; on Rails, Puma writes `Content-Length: 0` on a `HEAD` and on a 304 (it measures
+  the empty body `Rack::Head` or Rails hands it), which the controller cannot prevent on a `HEAD`.
 - **`Content-Type` and `Content-Length` on a 204 or 304, on Rails.** Rails removes both, and
   `Rack::ConditionalGet` does so on the 304s it makes. On axum, hyper leaves their
   `Content-Length` out over HTTP/1, except for a `HEAD`. Node keeps both.

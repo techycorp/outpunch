@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,7 +11,7 @@ use axum::http::header::CONTENT_LENGTH;
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{SinkExt, StreamExt, stream};
 use outpunch::protocol::{self, IncomingRequest};
 use outpunch::server::OutpunchServer;
 use tokio::sync::mpsc;
@@ -98,14 +99,21 @@ async fn handle_tunnel(
 
     let resp = server.handle_request(incoming).await;
     let mut response = tunnel_response_to_axum(resp);
-    if !content_length_fits(&response, method == Method::HEAD) {
+    let head = method == Method::HEAD;
+    if !content_length_fits(&response, head) {
         response.headers_mut().remove(CONTENT_LENGTH);
+        // From an empty body axum would write `content-length: 0`, which tells the caller a GET's
+        // body is empty; from one of unknown length it writes none.
+        if head && response.body().is_end_stream() {
+            *response.body_mut() =
+                Body::from_stream(stream::empty::<Result<Vec<u8>, Infallible>>());
+        }
     }
     response
 }
 
 /// Whether the response has one `Content-Length`, which is its body's length or, on an answer to
-/// a HEAD or a 304, which have no body, any number. When it is left out, axum sets the body's.
+/// a HEAD or a 304, which have no body, any number.
 fn content_length_fits(response: &Response, head: bool) -> bool {
     let mut values = response.headers().get_all(CONTENT_LENGTH).iter();
     let (Some(value), None) = (values.next(), values.next()) else {

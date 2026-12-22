@@ -99,6 +99,8 @@
   `Content-Length` is now left out and the framework frames the body. A `HEAD` or a 304 keeps the
   local service's, if it is a single number; Rails now leaves out a repeated or invalid one on a
   `HEAD` too.
+- **axum: a `HEAD` no longer gets a made-up `Content-Length: 0`** when the local service sent none (a
+  chunked resource, say); the caller was told a `GET` would return an empty body.
 - **Node: the 502 for an invalid response carries none of its headers.** When host middleware had set
   a header, the 502 kept those before the invalid one, `Set-Cookie` and a wrong `Content-Length`
   included. The host's own headers stay.
