@@ -1313,6 +1313,48 @@ async fn the_local_service_receives_the_callers_url_through_the_axum_adapter() {
     conn_handle.abort();
 }
 
+/// Through the axum adapter and a running client: repeated request headers reach the local
+/// service and repeated response headers reach the caller, every value kept.
+#[tokio::test]
+async fn repeated_headers_cross_the_tunnel_both_ways_through_the_axum_adapter() {
+    let ws_url = start_outpunch_server("test-secret").await;
+    let (local_url, heads) = start_head_recording_server(
+        b"HTTP/1.1 200 OK\r\nSet-Cookie: session=abc\r\nSet-Cookie: csrf=xyz\r\n\
+          Content-Length: 2\r\nConnection: close\r\n\r\nok",
+    )
+    .await;
+    let config = ClientConfig {
+        server_url: ws_url.clone(),
+        secret: "test-secret".to_string(),
+        service: "my-service".to_string(),
+        forward_to: local_url,
+        ..ClientConfig::default()
+    };
+    let conn_handle = tokio::spawn(async move { run_connection(&config).await });
+    let http_url = ws_url.replace("ws://", "http://").replace("/ws", "");
+    wait_for_tunnel(&format!("{http_url}/tunnel/my-service/ready")).await;
+    heads.lock().unwrap().clear();
+
+    let resp = reqwest::Client::new()
+        .get(format!("{http_url}/tunnel/my-service/x"))
+        .header("cookie", "a=1")
+        .header("x-multi", "one")
+        .header("cookie", "b=2")
+        .header("x-multi", "two")
+        .send()
+        .await
+        .unwrap();
+
+    let cookies: Vec<_> = resp.headers().get_all("set-cookie").iter().collect();
+    assert_eq!(cookies, ["session=abc", "csrf=xyz"]);
+    let head = heads.lock().unwrap()[0].clone();
+    let expected: Vec<Vec<u8>> = ["cookie: a=1", "cookie: b=2", "x-multi: one", "x-multi: two"]
+        .map(|line| line.as_bytes().to_vec())
+        .to_vec();
+    assert_eq!(header_lines(&head, &["cookie", "x-multi"]), expected);
+    conn_handle.abort();
+}
+
 #[tokio::test]
 async fn run_connection_does_not_serialize_requests_behind_slow_one() {
     let ws_url = start_outpunch_server("test-secret").await;
