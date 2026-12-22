@@ -195,13 +195,6 @@ third vocabulary. Proposal: one stable code per failure (`not_connected`, `conne
 
 Every adapter maps its errors onto the same codes (Rails' catch-all included).
 
-### Error Bodies Are Not Escaped
-
-`protocol::error_response` builds its JSON body by pasting the message into a string
-(`format!("{{\"error\":\"{message}\"}}")`). A message containing `"` or `\` makes the body invalid
-JSON. The client's local-service errors include the HTTP library's error text, so it can happen in
-practice. Build the body with `serde_json` instead.
-
 ### A Killed Client Looks Like a Clean Close
 
 When a client process dies (SIGKILL, crash), the server logs `connection closed reason=closed`, the

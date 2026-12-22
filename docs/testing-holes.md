@@ -103,3 +103,17 @@ undecoded path, and the controller reads it through Rails' `ORIGINAL_FULLPATH`. 
 (`/outpunch/svc/files/a%2Fb/..%2Fx//y/?q=a%26b&a[]=1` arrived as sent); no test runs the adapter
 under Puma. The client's climb check also rests on how local services read a path (one decoding,
 `/` and `\` as separators); a service that decodes twice is not covered.
+
+## Headers Under Puma (unverified)
+
+`adapters/ruby/rails/app/controllers/outpunch/tunnel_controller.rb`, `render_tunnel_result`, `to_a`
+
+The Rails request specs run without an app server, through Rack's mock request and response. Three
+things they cannot show are unverified: that Puma joins a repeated request header into one env value
+(so Rails sends one pair for it); that Puma writes each value of a repeated response header (a Rack 3
+array, or Rack 2's newline-joined string) as its own line; and that Puma keeps the controller's
+`Content-Length` on a `HEAD` response. The mock response recomputes `Content-Length` from the body,
+so the spec for a length that does not match the body calls the Rails app directly. The controller's
+`to_a`, which puts the local service's `Cache-Control` back after Rails rewrites it, overrides an
+undocumented (`:nodoc:`) method of `ActionController::Metal`; the specs show it works on Rails 7.0
+and 8.1 only.

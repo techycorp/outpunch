@@ -14,6 +14,19 @@
   changes what a new client forwards.** The client forwards `payload[:raw_path]` and
   `payload[:raw_query]` when there is a raw path; rewrite those instead (or set both to `nil` to
   have the decoded fields used).
+- **`request` and `response` messages carry `header_pairs`**, every header in order with repeats
+  kept ([ADR 0006](docs/decisions/0006-headers-as-ordered-pairs.md) (header pairs)). Rust:
+  `IncomingRequest`, `TunnelRequest` and `TunnelResponse` gain `header_pairs: Vec<HeaderPair>`, so
+  struct literals must set it; `protocol::without_hop_by_hop` is new. Node: `handleRequest` accepts
+  `headerPairs` and its result has `headerPairs` (`{name, value: Buffer}`). Ruby:
+  `Outpunch::Server#handle_request` takes them as an optional 9th argument and returns
+  `"header_pairs"`; `Outpunch::Rack::Server#handle_request` takes `header_pairs:`,
+  `extract_proxy_header_pairs` is new, `success_response` returns `:header_pairs`; the Rails hook
+  payload holds `:header_pairs`. The `headers` map is still sent both ways.
+- **Rails: a `before_proxy` hook that edits `payload[:headers]` no longer changes what a new client
+  forwards.** The client forwards `payload[:header_pairs]` when it is not empty; edit those
+  instead. Likewise an `after_proxy` hook that edits `result[:headers]` must edit
+  `result[:header_pairs]`.
 - **The copyright holder is TechyCorp.** The MIT license's notice now reads "Copyright (c) 2026
   TechyCorp"; the license itself is unchanged.
 - **Logging follows `docs/logging.md`.** The Rust crates log through `tracing`; the client CLI and the
@@ -58,6 +71,29 @@
 
 ### Fixed
 
+- **Repeated headers and header values that are not ASCII cross the tunnel.** A response with two
+  `Set-Cookie` lines reached the caller with only the last (likewise `Link`, `Vary`,
+  `WWW-Authenticate`); repeated request headers kept one value (axum, Node) or Node dropped all but
+  the first; values with bytes above 127 were dropped (axum, the client) or garbled (Node), and failed
+  the request on Rails. Headers now travel as they arrived, less the hop-by-hop ones a proxy must
+  drop; [product.md](docs/product.md#requestresponse) lists what each framework keeps (order, case).
+  Mixed versions: both sides must be from this release; an older peer on either side still sends and
+  reads one value per name, as before.
+- **An empty POST keeps its `Content-Length: 0`.** The caller's `Content-Length` was dropped and the
+  client's HTTP library sends none for an empty body, so some services answered 411. It now goes
+  through (new server and client).
+- **Rails: the local service's `Cache-Control` and `Content-Length` reach the caller as sent.** Rails
+  rewrote `Cache-Control` (`max-age=60` became `max-age=60, private`, `s-maxage=300` became `private,
+  s-maxage=300`, `no-cache, no-store` became `no-store`), and the controller dropped
+  `Content-Length`, so a `HEAD` got the wrong length. With any client version.
+- **The client no longer reaches the local service through a proxy.** With `HTTP_PROXY` or
+  `ALL_PROXY` set (or a system proxy), requests for `forward_to` went through it, which failed or
+  altered them.
+- **The client answers an invalid method with 400** instead of sending the request as `GET`.
+- **axum: a response from the client with an invalid status or header gets a 502**, as on Node,
+  instead of a 500.
+- **Error bodies are valid JSON whatever the message.** `{"error": "..."}` was built by pasting the
+  message in, so a `"` or `\` in an HTTP library error made it invalid.
 - **Local services receive the URL exactly as the caller sent it.** Node and Rails decoded the query
   and the client joined it back unencoded, so `?q=a%26b` arrived as `q=a&b` and a value with `#`,
   `=` or `%` was corrupted; axum and Rails decoded `%2F` in the path; axum dropped `?flag` and
@@ -76,8 +112,8 @@
   now gets `400 could not read request body`; only a body over `max_body_size` gets `413 request body
   too large` (and its log line).
 - **axum: a malformed response from the client is logged.** A body marked base64 that is not
-  base64 (still sent as is) and an invalid response header (still a 500) each log a warning with the
-  request id.
+  base64 (still sent as is) and an invalid response header or status (answered 502) each log a
+  warning with the request id.
 - **Rails keeps a file extension in the forwarded path.** `/outpunch/svc/files/report.pdf` reached the
   forward `files/report.pdf`. A single-segment URL with an extension (`/outpunch/svc.json`) no longer
   matches the route; it used to reach service `svc` with the extension dropped.
@@ -102,12 +138,13 @@
   Node server turned a request body that is not UTF-8 (an image, a zip) into text, replacing invalid
   bytes with U+FFFD, so uploads arrived corrupted and with the wrong length. Such a body now travels
   base64-encoded, with `"body_encoding": "base64"` on the `request` message, and the tunnel client
-  decodes it before forwarding; UTF-8 bodies travel as text, as before. The adapters no longer forward
-  the caller's `Content-Length`; the client sets it from the body it sends. Binary uploads need both
+  decodes it before forwarding; UTF-8 bodies travel as text, as before. The adapters leave the
+  caller's `Content-Length` out of the `headers` map; the client sets it from the body it sends (the
+  header pairs carry the caller's own, which the client keeps when it matches). Binary uploads need both
   the server and the client from this release: an older client forwards the base64 text as is.
 - **Ruby (Rack, Rails): the request's `Content-Type` reaches the local service.** Rack keeps it outside
   the `HTTP_` keys, so every POST or PUT arrived without one. `Content-Length` and
-  `Transfer-Encoding` are no longer forwarded.
+  `Transfer-Encoding` are left out of the `headers` map.
 - **Ruby (Rails): tunnelled responses keep their headers.** Every response went through `send_data`,
   which dropped `Set-Cookie`, `Location`, `Cache-Control` and `ETag` and forced `Content-Disposition:
   attachment`, so browsers downloaded HTML and JSON. The upstream headers are now copied as sent.

@@ -56,6 +56,7 @@ struct TunnelRequest {
     path: String,
     query: HashMap<String, String>,
     headers: HashMap<String, String>,
+    header_pairs: Vec<HeaderPair>, // every header as given, in order
     body: Option<String>,
 }
 
@@ -63,10 +64,13 @@ struct TunnelResponse {
     request_id: String,
     status: u16,
     headers: HashMap<String, String>,
+    header_pairs: Vec<HeaderPair>,
     body: Option<String>,
     body_encoding: Option<String>,
 }
 ```
+
+(Abridged: [product.md](product.md#requestresponse) lists every field.)
 
 These same types are what gets serialized to/from JSON over the WebSocket. They're also what adapters translate to and from.
 
@@ -79,8 +83,11 @@ The core owns:
 - Pending request map: track in-flight requests by `request_id`, wait for responses with timeout
 - Connection state management (register/unregister, connected check, atomic compare-and-set on disconnect)
 - Auth validation (constant-time shared secret comparison)
+- Dropping hop-by-hop headers and `Host` from a request's [header pairs](glossary.md#header-pair)
+  (`build_tunnel_request`); the client drops hop-by-hop ones from the response's with the same
+  function, `protocol::without_hop_by_hop`
 
-The core does **not** own: HTTP routing, header filtering (each adapter drops hop-by-hop headers such as `host`, `connection` and `upgrade`), WebSocket upgrade mechanics, WebSocket I/O, or anything framework- or library-specific.
+The core does **not** own: HTTP routing, the old `headers` map's filtering (each adapter leaves `host`, `connection`, `upgrade`, `transfer-encoding` and `content-length` out of it, as before), WebSocket upgrade mechanics, WebSocket I/O, or anything framework- or library-specific.
 
 ### Connection-Based WebSocket Interface
 
