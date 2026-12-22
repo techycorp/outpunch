@@ -219,10 +219,12 @@ What each side can keep is what its framework or HTTP library gives:
 
 Rails would rewrite some of a response: the controller puts the local service's `Cache-Control`
 back as sent after Rails normalises it, and keeps its `Content-Length` (so a `HEAD` gets the length a
-`GET` would). What the host app adds stays: its default headers (`X-Frame-Options` and others), a
-`Content-Type` when the local service sent none, middleware such as `Rack::ETag` and
-`Rack::ConditionalGet` (which can turn a 200 into a 304), session cookies; whether the tunnel should
-bypass them is open: [Q12 (rails added headers)](questions/open/Q12-rails-added-headers.md). The
+`GET` would). When the local service sent no `Content-Type` (and no hook or `before_action` set one), the
+response goes out without one: Rails would label the body `text/plain` or `text/html`, which may be
+wrong. What the host app adds stays: its default headers (`X-Frame-Options` and others), middleware such
+as `Rack::ETag` and `Rack::ConditionalGet` (which can turn a 200 into a 304), session cookies; whether
+the tunnel should bypass them is open:
+[Q12 (rails added headers)](questions/open/Q12-rails-added-headers.md). The
 servers on both ends add headers of their own hop, such as `Date`, and Node `Connection` and
 `Keep-Alive`. The client's HTTP library adds `Accept: */*` when the caller sent no `Accept` (it cannot
 be turned off; by HTTP a missing `Accept` means the same, so it stays:

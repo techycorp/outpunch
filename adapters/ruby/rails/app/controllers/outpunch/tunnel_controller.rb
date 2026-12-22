@@ -169,14 +169,19 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
       # Rails' cookie handling looks up "Set-Cookie" by its canonical spelling.
       response.headers[name.split("-").map(&:capitalize).join("-")] = header_value(values)
     end
+    untyped = response.headers["Content-Type"].blank?
     render body: result[:body], status: result[:status]
+    # Set only once rendered: a failed render is answered with a JSON error, which keeps its type.
+    @tunnel_untyped = untyped
   end
 
   # The Rack response. Rails rewrites Cache-Control when it commits the response
   # (`max-age=60` becomes `max-age=60, private`) and expects one string there, so the local
-  # service's goes in only here, after the commit, as sent.
+  # service's goes in only here, after the commit, as sent. Rails also gives a body without a
+  # Content-Type one of its own (text/plain or text/html), taken out here.
   def to_a
     status, headers, body = super
+    headers.delete_if { |key, _| key.casecmp?("content-type") } if @tunnel_untyped
     if @tunnel_cache_control
       name = headers.keys.find { |key| key.casecmp?("cache-control") } || "cache-control"
       headers[name] = @tunnel_cache_control

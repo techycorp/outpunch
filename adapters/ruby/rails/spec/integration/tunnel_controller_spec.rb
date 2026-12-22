@@ -468,6 +468,66 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     end
   end
 
+  # Calls the app directly: the request-spec response gives itself a Content-Type.
+  describe "the response's Content-Type" do
+    after { OutpunchRails.configuration.hooks = Outpunch::Rack::Hooks }
+
+    # The status and every Content-Type of a response the local service sent with `headers`, after
+    # an after_proxy hook running the given block.
+    def status_and_type(headers, before: -> {}, &after)
+      connect_tunnel { |_kwargs| { "status" => 200, "body" => "ok", "headers" => {} }.merge(headers) }
+      hooks = Module.new
+      hooks.define_singleton_method(:before_proxy) { |**| before.call }
+      hooks.define_singleton_method(:after_proxy) { |result:, **| after&.call(result) }
+      OutpunchRails.configuration.hooks = hooks
+      status, sent, body = Rails.application.call(::Rack::MockRequest.env_for("/outpunch/#{service_name}/x"))
+      body.close if body.respond_to?(:close)
+      [status, sent.select { |key, _| key.casecmp?("content-type") }.values]
+    end
+
+    {
+      "header pairs"              => { "header_pairs" => [%w[x-a 1]] },
+      "an empty list of pairs"    => { "header_pairs" => [] },
+      "the map of an old client"  => { "headers" => { "x-a" => "1" } }
+    }.each do |name, headers|
+      it "is absent when the local service sent none in #{name}" do
+        expect(status_and_type(headers)).to eq([200, []])
+      end
+    end
+
+    # ActionController::API gives a body text/plain when it renders; with ActionView's nil format, as
+    # in ActionController::Base, the response gets text/html when it is committed.
+    it "is absent when the local service sent none and the base controller renders views" do
+      allow_any_instance_of(described_class).to receive(:rendered_format).and_return(nil)
+
+      expect(status_and_type({})).to eq([200, []])
+    end
+
+    it "is the local service's, as sent" do
+      types = [{ "header_pairs" => [%w[content-type application/pdf]] }, { "headers" => { "Content-Type" => "text/csv" } }]
+
+      expect(types.map { |headers| status_and_type(headers) }).to eq([[200, ["application/pdf"]], [200, ["text/csv"]]])
+    end
+
+    it "is the one an after_proxy hook set" do
+      pairs = status_and_type({ "header_pairs" => [] }) { |result| result[:header_pairs] << %w[content-type text/csv] }
+      map = status_and_type({}) { |result| result[:headers]["content-type"] = "text/csv" }
+
+      expect([pairs, map]).to eq([[200, ["text/csv"]], [200, ["text/csv"]]])
+    end
+
+    it "is JSON on the controller's own answers" do
+      halted = status_and_type({}, before: -> { raise Outpunch::HookHalt.new(402, { error: "no" }) })
+      failed = status_and_type({}) { |_result| raise "boom" }
+
+      expect([halted, failed]).to eq([[402, ["application/json; charset=utf-8"]], [502, ["application/json; charset=utf-8"]]])
+    end
+
+    it "is JSON on the error when the local service's response cannot be rendered" do
+      expect(status_and_type({ "status" => Object.new })).to eq([502, ["application/json; charset=utf-8"]])
+    end
+  end
+
   describe "base64 response that is not a download" do
     it "keeps the upstream headers and sends no Content-Disposition" do
       connect_tunnel do |_kwargs|

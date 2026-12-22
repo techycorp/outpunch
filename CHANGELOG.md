@@ -102,6 +102,9 @@
   s-maxage=300`, `no-cache, no-store` became `no-store`), and the controller dropped
   `Content-Length`, so a `HEAD` got the wrong length. Two `Cache-Control` lines both reach the
   caller (on Rails 8 they no longer give a 500). With any client version.
+- **Rails: a response without a `Content-Type` stays without one.** When the local service sent none,
+  Rails labelled the body `text/plain` or `text/html`, whatever it was. A type set by the service or by an
+  `after_proxy` hook goes through, as before.
 - **A response whose `Content-Length` does not match its body is framed right.** The axum and Node
   adapters wrote whatever length the client sent, so the caller's connection went out of step (or, in
   a debug build of an axum host, the connection's task panicked). A wrong or repeated
