@@ -483,16 +483,16 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     after { OutpunchRails.configuration.hooks = Outpunch::Rack::Hooks }
 
     # Installs hooks whose before_proxy and after_proxy run the given blocks, and returns the
-    # kwargs handle_request receives for a GET of `target` with `headers`.
+    # kwargs handle_request receives for a `method` request of `target` with `headers`.
     def forwarded_with(before: ->(_payload) {}, after: ->(_result) {}, target: "/outpunch/#{service_name}/a%2Fb?q=1",
-                       headers: {}, response: { "status" => 200, "body" => "ok", "headers" => {} })
+                       headers: {}, response: { "status" => 200, "body" => "ok", "headers" => {} }, method: :get)
       forwarded = nil
       connect_tunnel { |kwargs| forwarded = kwargs; response }
       hooks = Module.new
       hooks.define_singleton_method(:before_proxy) { |payload:, **| before.call(payload) }
       hooks.define_singleton_method(:after_proxy) { |result:, **| after.call(result) }
       OutpunchRails.configuration.hooks = hooks
-      get target, headers: headers
+      public_send(method, target, headers: headers)
       forwarded
     end
 
@@ -544,6 +544,16 @@ RSpec.describe Outpunch::TunnelController, type: :request do
       forwarded = forwarded_with(before: ->(p) { p[:body] = "x" })
 
       expect([forwarded[:raw_path], forwarded[:raw_query]]).to eq(["a%2Fb", "q=1"])
+    end
+
+    it "writes a Content-Length an after_proxy hook set as an Integer on a HEAD response" do
+      forwarded_with(
+        method: :head,
+        response: { "status" => 200, "body" => "", "headers" => {}, "header_pairs" => [] },
+        after: ->(result) { result[:header_pairs] << ["content-length", 52_341] }
+      )
+
+      expect([response.status, response.headers["Content-Length"]]).to eq([200, "52341"])
     end
 
     it "writes the header map when an after_proxy hook changed only the map" do
