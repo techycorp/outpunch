@@ -4,6 +4,7 @@ import {
   request as httpRequest,
   type IncomingMessage,
   type Server,
+  type ServerOptions,
   type ServerResponse,
 } from 'node:http';
 import { connect, type Socket } from 'node:net';
@@ -21,11 +22,12 @@ afterEach(() => {
 function startServer(
   options: Parameters<typeof createOutpunchMiddleware>[0],
   hostMiddleware: (res: ServerResponse) => void = () => {},
+  serverOptions: ServerOptions = {},
 ): Promise<number> {
   return new Promise((resolve) => {
     const { handleRequest, handleUpgrade } = createOutpunchMiddleware(options);
 
-    httpServer = createServer((req, res) => {
+    httpServer = createServer(serverOptions, (req, res) => {
       hostMiddleware(res);
       if (!handleRequest(req, res)) {
         res.writeHead(404);
@@ -182,7 +184,7 @@ test('forwards POST with body', async () => {
   ws.close();
 });
 
-async function tunneledRequest(body: Uint8Array<ArrayBuffer>):Promise<Record<string, unknown>> {
+async function tunneledRequest(body: Uint8Array<ArrayBuffer>): Promise<Record<string, unknown>> {
   const port = await startServer({ secret: 's', timeoutMs: 5000 });
   const ws = await connectAndAuth(port, 's', 'svc');
   const received = new Promise<Record<string, unknown>>((resolve) => {
@@ -560,6 +562,15 @@ test.each([
   expect(framing(raw)).toStrictEqual(CHUNKED_OK);
 });
 
+// A 0.6.0 client sends the map only.
+test.each([
+  { name: 'pairs', response: { headers: {}, header_pairs: [['transfer-encoding', 'chunked'], ['Content-Length', '2']] } },
+  { name: 'map', response: { headers: { 'transfer-encoding': 'chunked', 'content-length': '2' } } },
+])("the client's Transfer-Encoding in the $name must be left out", async ({ response }) => {
+  const raw = await rawResponseFor(response);
+  expect(framing(raw)).toStrictEqual(CHUNKED_OK);
+});
+
 test('a Content-Length that matches the body in bytes must go through', async () => {
   const raw = await rawResponseFor({ headers: {}, header_pairs: [['Content-Length', '3']], body: 'é!' });
   expect(framing(raw)).toStrictEqual({ status: '200', lines: ['Content-Length: 3'], rest: 'Ã©!' });
@@ -616,6 +627,68 @@ test("a 502 for an invalid header must keep the host's headers and none of the r
   expect(headerLines(raw).filter((l) => /^(set-cookie|x-powered-by):/i.test(l))).toStrictEqual([
     'X-Powered-By: Express',
   ]);
+});
+
+/** What the caller gets for `request`, and what `res.end` threw, from a host whose server rejects
+ * a body where HTTP allows none. `res.end` is retried without a body, so the exchange ends even
+ * when it threw. A client for `svc` answers with `response`; with none, no client is connected. */
+async function strictHostExchange(
+  request: string,
+  response?: Record<string, unknown>,
+): Promise<{ status: string; rest: string; thrown: unknown[] }> {
+  const thrown: unknown[] = [];
+  const port = await startServer(
+    { secret: 's', timeoutMs: 5000, maxBodySize: 2 },
+    (res) => {
+      const end = res.end.bind(res);
+      res.end = ((body?: string | Buffer) => {
+        try {
+          return end(body);
+        } catch (error) {
+          thrown.push((error as NodeJS.ErrnoException).code);
+          return end();
+        }
+      }) as typeof res.end;
+    },
+    { rejectNonStandardBodyWrites: true },
+  );
+  const ws = response && (await connectAndAuth(port, 's', 'svc'));
+  ws?.on('message', (data) => {
+    const { request_id } = JSON.parse(data.toString());
+    ws.send(JSON.stringify({ type: 'response', request_id, headers: {}, ...response }));
+  });
+  const raw = await rawExchange(port, Buffer.from(request));
+  ws?.close();
+  const { status, rest } = framing(raw);
+  return { status, rest, thrown };
+}
+
+const HEAD_X = 'HEAD /tunnel/svc/x HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n';
+
+test.each([
+  { name: 'a HEAD to an offline service', request: HEAD_X, response: undefined, status: '502' },
+  {
+    name: 'a HEAD whose response has an invalid header',
+    request: HEAD_X,
+    response: { status: 200, headers: { 'bad name': 'x' } },
+    status: '502',
+  },
+  {
+    name: 'a HEAD without a service name',
+    request: HEAD_X.replace('svc/x', '/x'),
+    response: undefined,
+    status: '400',
+  },
+  {
+    name: 'a HEAD over maxBodySize',
+    request: HEAD_X.replace('\r\n\r\n', '\r\nContent-Length: 3\r\n\r\nabc'),
+    response: undefined,
+    status: '413',
+  },
+  { name: 'a 204 with a body', request: HEAD_X.replace('HEAD', 'GET'), response: { status: 204, body: 'x' }, status: '204' },
+  { name: 'a 304 with a body', request: HEAD_X.replace('HEAD', 'GET'), response: { status: 304, body: 'x' }, status: '304' },
+])('$name must be answered without writing a body', async ({ request, response, status }) => {
+  expect(await strictHostExchange(request, response)).toStrictEqual({ status, rest: '', thrown: [] });
 });
 
 // --- Response body handling ---

@@ -51,7 +51,7 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
 
     if (!service) {
       res.writeHead(400);
-      res.end('missing service name');
+      endWith(req, res, 'missing service name');
       return true;
     }
 
@@ -80,7 +80,7 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
         tooLarge = true;
         chunks.length = 0;
         res.writeHead(413, { connection: 'close' });
-        res.end('request body too large');
+        endWith(req, res, 'request body too large');
         return;
       }
       chunks.push(chunk);
@@ -113,12 +113,10 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
         res.writeHead(response.status, headers);
       } catch {
         res.writeHead(502);
-        res.end('invalid response from client');
+        endWith(req, res, 'invalid response from client');
         return;
       }
-      // On an answer that has no body, a host server created with rejectNonStandardBodyWrites
-      // throws on any chunk, an empty one included.
-      res.end(body.length === 0 ? undefined : body);
+      endWith(req, res, body);
     });
 
     return true;
@@ -260,6 +258,15 @@ function responseHeaders(
     (lengths[0] === String(bodyLength) || (noBody && /^\d+$/.test(lengths[0])));
   const kept = fits ? all : all.filter((line) => !isLength(line));
   return lines === undefined ? Object.fromEntries(kept) : kept.flat();
+}
+
+/**
+ * Ends `res`, whose head is written, with `body`, or with none where HTTP allows none (to a HEAD, a
+ * 1xx, 204 or 304): a host server created with `rejectNonStandardBodyWrites` throws on one there.
+ */
+function endWith(req: IncomingMessage, res: ServerResponse, body: string | Buffer): void {
+  const noBody = req.method === 'HEAD' || res.statusCode < 200 || [204, 304].includes(res.statusCode);
+  res.end(noBody ? undefined : body);
 }
 
 /** A request body as it goes on the wire: text when UTF-8, otherwise base64. */
