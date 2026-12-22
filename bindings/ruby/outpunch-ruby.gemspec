@@ -2,7 +2,7 @@
 
 Gem::Specification.new do |spec|
   spec.name    = "outpunch-ruby"
-  spec.version = "0.6.0"
+  spec.version = "0.7.0"
   spec.authors = ["TechyCorp"]
   spec.summary = "Ruby bindings for outpunch: the tunnel client and the server core the Rack and Rails adapters use"
   spec.license = "MIT"

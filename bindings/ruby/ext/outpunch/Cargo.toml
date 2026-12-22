@@ -8,11 +8,11 @@ name = "outpunch"
 crate-type = ["cdylib"]
 
 [dependencies]
-outpunch-client = { version = "0.6.0", path = "../../../../crates/outpunch-client" }
+outpunch-client = { version = "0.7.0", path = "../../../../crates/outpunch-client" }
 magnus = { version = "0.8" }
 rb-sys = { version = "0.9", features = ["stable-api-compiled-fallback"] }
 tokio = { version = "1.50.0", features = ["full"] }
-outpunch_core = { version = "0.6.0", path = "../../../../crates/outpunch", package = "outpunch", features = ["host-logging"] }
+outpunch_core = { version = "0.7.0", path = "../../../../crates/outpunch", package = "outpunch", features = ["host-logging"] }
 tracing = "0.1.44"
 
 [build-dependencies]

@@ -1034,7 +1034,7 @@ name = "outpunch"
 version = "0.1.0"
 dependencies = [
  "magnus",
- "outpunch 0.6.0",
+ "outpunch 0.7.0",
  "outpunch-client",
  "rb-sys",
  "rb-sys-build",
@@ -1044,7 +1044,7 @@ dependencies = [
 
 [[package]]
 name = "outpunch"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "base64",
  "serde",
@@ -1057,12 +1057,12 @@ dependencies = [
 
 [[package]]
 name = "outpunch-client"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "base64",
  "clap",
  "futures-util",
- "outpunch 0.6.0",
+ "outpunch 0.7.0",
  "reqwest",
  "rustls",
  "rustls-platform-verifier",
