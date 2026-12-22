@@ -579,8 +579,16 @@ test.each([
   const raw = await rawResponseFor(
     { headers: {}, header_pairs: pairs, body: undefined }, undefined, 'HEAD',
   );
-  const { status, lines, rest } = framing(raw);
-  expect([status, lines.filter((l) => /^content-length:/i.test(l)), rest]).toStrictEqual(['200', [], '']);
+  expect(framing(raw)).toStrictEqual({ status: '200', lines: [], rest: '' });
+});
+
+test.each([
+  { method: 'HEAD', status: 200 },
+  { method: 'HEAD', status: 304 },
+  { method: 'GET', status: 304 },
+])('a $status without a Content-Length must get none on a $method', async ({ method, status }) => {
+  const raw = await rawResponseFor({ status, headers: {}, body: undefined }, undefined, method);
+  expect(framing(raw)).toStrictEqual({ status: String(status), lines: [], rest: '' });
 });
 
 test("a 304 must keep the local service's Content-Length", async () => {
