@@ -286,6 +286,19 @@ RSpec.describe Outpunch::Rack::Connection do
       expect(request["header_pairs"]).to eq([%w[COOKIE a=1], %w[COOKIE b=2], ["X-BYTES", "Sm9z6Q==", "base64"]])
     end
 
+    it "forwards a header added after extraction even when the caller named it in Connection" do
+      client = authed_client(port, service: "svc", token: secret)
+      pairs = server.extract_proxy_header_pairs("HTTP_CONNECTION" => "x-user-id", "HTTP_X_USER_ID" => "forged")
+      pairs.reject! { |name, _| name.casecmp?("x-user-id") }
+      pairs << %w[X-User-Id 42]
+      thread = request_thread(server, "svc", header_pairs: pairs)
+      request = client.next_message
+      client.respond(request, status: 200, body: "ok")
+      thread.value
+
+      expect(request["header_pairs"]).to eq([%w[X-User-Id 42]])
+    end
+
     it "sends no raw query when it is empty" do
       client = authed_client(port, service: "svc", token: secret)
       thread = request_thread(server, "svc", raw_path: "x", raw_query: "")

@@ -70,9 +70,9 @@ module Outpunch
           status: data["status"] || 200,
           body: body,
           headers: headers,
-          # Every response header as [name, binary value], repeats kept; empty from clients that
+          # Every response header as [name, binary value], repeats kept; nil from clients that
           # predate them, which send only the map in :headers.
-          header_pairs: data["header_pairs"] || [],
+          header_pairs: data["header_pairs"],
           body_encoding: data["body_encoding"]
         }
       end
@@ -100,12 +100,16 @@ module Outpunch
       # Every request header in a Rack env as [name, value] pairs, in the env's order: the HTTP_
       # keys and CONTENT_TYPE and CONTENT_LENGTH, named as Rack gives them ("X-FOO"), values as
       # they are. The app server has already joined repeated headers into one value. HTTP_VERSION
-      # is the request line's version, not a header. The core drops hop-by-hop headers and Host.
+      # is the request line's version, not a header. The caller's Connection header and the
+      # headers it names are left out here, before a hook can add one of those names; the core
+      # drops the other hop-by-hop headers and Host.
       def extract_proxy_header_pairs(env)
+        env = env.to_h
+        in_connection = env["HTTP_CONNECTION"].to_s.split(",").map { |name| name.strip.upcase.tr("_", "-") }
         env
-          .to_h
           .select { |k, _| (k.to_s.start_with?("HTTP_") && k.to_s != "HTTP_VERSION") || BODY_KEYS.include?(k.to_s) }
           .map { |k, v| [k.to_s.delete_prefix("HTTP_").tr("_", "-"), v.to_s] }
+          .reject { |name, _| name == "CONNECTION" || in_connection.include?(name) }
       end
 
       private

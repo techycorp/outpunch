@@ -11,12 +11,14 @@ module Outpunch
       end
 
       # A handler may change payload before it is forwarded. Clients newer than 0.6.0 forward
-      # payload[:raw_path] and payload[:raw_query] (the URL as the caller sent it) when raw_path is
-      # set, and payload[:path] and payload[:query] only when it is nil: a hook that rewrites the
-      # URL rewrites the raw fields (or sets raw_path and raw_query to nil). Likewise they forward
-      # payload[:header_pairs] ([name, value] arrays) instead of payload[:headers] when it is not
-      # empty: a hook that changes request headers changes the pairs (or empties them). In
-      # after_proxy, result[:header_pairs] is what the controller writes when it is not empty.
+      # payload[:raw_path] and payload[:raw_query] (the URL as the caller sent it) instead of
+      # payload[:path] and payload[:query] when raw_path is set, and payload[:header_pairs]
+      # ([name, value] arrays) instead of payload[:headers] when it is not nil. A hook that edits
+      # only the older fields still has its way: the Rails controller then sends no raw fields, or
+      # no pairs, so the client uses the edited ones. A hook that edits the newer fields too gets
+      # them forwarded as it left them. In after_proxy, result[:header_pairs] is what the
+      # controller writes, unless the hook edited only result[:headers], which is then written.
+      # The caller's Connection header and the headers it names are already gone from the pairs.
       def self.before_proxy(service_name:, path:, payload:, request:)
         find_handlers(service_name, path).each do |h|
           h[:handler_class].new.before_proxy(path: path, payload: payload, request: request)

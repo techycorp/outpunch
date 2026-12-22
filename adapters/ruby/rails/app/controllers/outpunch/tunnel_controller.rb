@@ -37,13 +37,17 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
       # With no raw path the client uses the decoded path and query, so no raw query either.
       raw_query: raw_path && request.query_string.presence,
       headers: OutpunchRails.extract_proxy_headers(request.headers),
-      # What a new client forwards instead of :headers; a hook that changes request headers
-      # changes these.
+      # What a new client forwards instead of :headers.
       header_pairs: OutpunchRails.extract_proxy_header_pairs(request.headers),
       body: body
     }
 
+    sent = payload.slice(:path, :query, :headers, :raw_path, :raw_query, :header_pairs).deep_dup
     run_hook(:before_proxy, service_name, service_path, payload)
+    # A hook that edited only the fields older clients read must still take effect, so the newer
+    # fields that would override them are not sent.
+    old_url = edited_only?(payload, sent, %i[path query], %i[raw_path raw_query])
+    old_headers = edited_only?(payload, sent, %i[headers], %i[header_pairs])
 
     response_data = OutpunchRails.handle_request(
       service: service_name,
@@ -52,13 +56,15 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
       query: payload[:query],
       headers: payload[:headers],
       body: payload[:body],
-      raw_path: payload[:raw_path],
-      raw_query: payload[:raw_query],
-      header_pairs: payload[:header_pairs]
+      raw_path: old_url ? nil : payload[:raw_path],
+      raw_query: old_url ? nil : payload[:raw_query],
+      header_pairs: old_headers ? nil : payload[:header_pairs]
     )
     result = OutpunchRails.success_response(response_data)
 
+    received = result.slice(:headers, :header_pairs).deep_dup
     run_hook(:after_proxy, service_name, service_path, payload, result: result)
+    result[:header_pairs] = nil if edited_only?(result, received, %i[headers], %i[header_pairs])
 
     render_tunnel_result(result)
   rescue Outpunch::HookHalt => e
@@ -114,6 +120,12 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
     end
   end
 
+  # Whether a hook changed some of the `old` fields of `now` (against `before`) and none of the
+  # `new` ones.
+  def edited_only?(now, before, old, new)
+    now.slice(*old) != before.slice(*old) && now.slice(*new) == before.slice(*new)
+  end
+
   # Headers that describe the hop to the local service, not the response Rails sends (a new
   # client already leaves them out of the pairs).
   SKIPPED_RESPONSE_HEADERS = %w[connection keep-alive transfer-encoding].freeze
@@ -121,21 +133,22 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
   # Writes the local service's headers: the pairs, every value of a repeated name kept, or the
   # map from a client that predates them.
   def render_tunnel_result(result)
-    pairs = result[:header_pairs].presence || (result[:headers] || {}).to_a
+    pairs = result[:header_pairs] || (result[:headers] || {}).to_a
     body = result[:body].to_s
     pairs.group_by { |key, _| key.downcase }.each do |name, named|
       next if SKIPPED_RESPONSE_HEADERS.include?(name)
       next if name == "content-length" && !keep_content_length?(named.map(&:last), body)
+      next @tunnel_cache_control = header_value(named.map(&:last)) if name == "cache-control"
 
       # Rails' cookie handling looks up "Set-Cookie" by its canonical spelling.
       response.headers[name.split("-").map(&:capitalize).join("-")] = header_value(named.map(&:last))
-      @tunnel_cache_control = header_value(named.map(&:last)) if name == "cache-control"
     end
     render body: result[:body], status: result[:status]
   end
 
   # The Rack response. Rails rewrites Cache-Control when it commits the response
-  # (`max-age=60` becomes `max-age=60, private`), so the local service's goes back in as sent.
+  # (`max-age=60` becomes `max-age=60, private`) and expects one string there, so the local
+  # service's goes in only here, after the commit, as sent.
   def to_a
     status, headers, body = super
     if @tunnel_cache_control

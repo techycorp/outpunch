@@ -314,6 +314,21 @@ RSpec.describe Outpunch::TunnelController, type: :request do
       end
     end
 
+    # Calls the app directly: the request-spec response parses Cache-Control as one string.
+    it "writes every Cache-Control line of the local service" do
+      connect_tunnel do |_kwargs|
+        { "status" => 200, "body" => "ok", "headers" => {},
+          "header_pairs" => [%w[cache-control max-age=60], %w[cache-control public]] }
+      end
+
+      status, headers, body = Rails.application.call(::Rack::MockRequest.env_for("/outpunch/#{service_name}/x"))
+      body.close if body.respond_to?(:close)
+      values = headers.select { |key, _| key.casecmp?("cache-control") }.values
+                      .flat_map { |value| Array(value).flat_map { |v| v.split("\n") } }
+
+      expect([status, values]).to eq([200, %w[max-age=60 public]])
+    end
+
     it "keeps the local service's Content-Length for a HEAD request" do
       connect_tunnel do |_kwargs|
         { "status" => 200, "body" => "", "headers" => {},
@@ -441,6 +456,84 @@ RSpec.describe Outpunch::TunnelController, type: :request do
 
       expect(hook_module.calls[:after].length).to eq(1)
       expect(hook_module.calls[:after].first[:result]).to include(:status, :body)
+    end
+  end
+
+  describe "hooks that edit headers or the URL" do
+    after { OutpunchRails.configuration.hooks = Outpunch::Rack::Hooks }
+
+    # Installs hooks whose before_proxy and after_proxy run the given blocks, and returns the
+    # kwargs handle_request receives for a GET of `target` with `headers`.
+    def forwarded_with(before: ->(_payload) {}, after: ->(_result) {}, target: "/outpunch/#{service_name}/a%2Fb?q=1",
+                       headers: {}, response: { "status" => 200, "body" => "ok", "headers" => {} })
+      forwarded = nil
+      connect_tunnel { |kwargs| forwarded = kwargs; response }
+      hooks = Module.new
+      hooks.define_singleton_method(:before_proxy) { |payload:, **| before.call(payload) }
+      hooks.define_singleton_method(:after_proxy) { |result:, **| after.call(result) }
+      OutpunchRails.configuration.hooks = hooks
+      get target, headers: headers
+      forwarded
+    end
+
+    it "keeps a header a before_proxy hook adds when the caller names it in Connection" do
+      forwarded = forwarded_with(
+        headers: { "Connection" => "x-user-id", "X-User-Id" => "forged" },
+        before: lambda do |payload|
+          payload[:header_pairs].reject! { |name, _| name.casecmp?("x-user-id") }
+          payload[:header_pairs] << %w[X-User-Id 42]
+        end
+      )
+
+      names = forwarded[:header_pairs].map { |name, _| name.downcase }
+      expect([names.include?("connection"), forwarded[:header_pairs].select { |n, _| n.casecmp?("x-user-id") }])
+        .to eq([false, [%w[X-User-Id 42]]])
+    end
+
+    it "sends no header pairs when a before_proxy hook changed only the header map" do
+      forwarded = forwarded_with(
+        headers: { "X-User-Id" => "forged" },
+        before: ->(payload) { payload[:headers].delete("X-USER-ID") }
+      )
+
+      expect([forwarded[:header_pairs], forwarded[:headers].key?("X-USER-ID")]).to eq([nil, false])
+    end
+
+    it "keeps the header pairs when a before_proxy hook changed them too" do
+      forwarded = forwarded_with(
+        headers: { "X-User-Id" => "forged" },
+        before: lambda do |payload|
+          payload[:headers].delete("X-USER-ID")
+          payload[:header_pairs].reject! { |name, _| name.casecmp?("x-user-id") }
+        end
+      )
+
+      expect(forwarded[:header_pairs]).to be_an(Array).and(satisfy { |pairs| pairs.none? { |n, _| n == "X-USER-ID" } })
+    end
+
+    it "sends no raw path or query when a before_proxy hook changed only the decoded ones" do
+      results = [->(p) { p[:path] = "other" }, ->(p) { p[:query] = { "q" => "2" } }].map do |edit|
+        forwarded = forwarded_with(before: edit)
+        [forwarded[:raw_path], forwarded[:raw_query]]
+      end
+
+      expect(results).to eq([[nil, nil], [nil, nil]])
+    end
+
+    it "keeps the raw path and query when a before_proxy hook changed none of the URL fields" do
+      forwarded = forwarded_with(before: ->(p) { p[:body] = "x" })
+
+      expect([forwarded[:raw_path], forwarded[:raw_query]]).to eq(["a%2Fb", "q=1"])
+    end
+
+    it "writes the header map when an after_proxy hook changed only the map" do
+      forwarded_with(
+        response: { "status" => 200, "body" => "ok", "headers" => { "x-secret" => "1", "x-kept" => "1" },
+                    "header_pairs" => [%w[x-secret 1], %w[x-kept 1]] },
+        after: ->(result) { result[:headers].delete("x-secret") }
+      )
+
+      expect([response.headers["X-Secret"], response.headers["X-Kept"]]).to eq([nil, "1"])
     end
   end
 
