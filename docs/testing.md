@@ -15,7 +15,7 @@ Examples:
 - "When no tunnel client is connected, requests return 502"
 - "When the local service doesn't respond within the timeout, requests return 504"
 - "A tunnel client must authenticate with a valid shared secret or the connection is rejected"
-- "Request headers (except hop-by-hop) are forwarded to the local service"
+- "Request headers (except `Host` and the hop-by-hop ones) are forwarded to the local service"
 - "Response headers from the local service are returned to the caller"
 - "Multiple services are multiplexed on a single WebSocket connection"
 - "Binary response bodies are base64-encoded and decoded correctly"

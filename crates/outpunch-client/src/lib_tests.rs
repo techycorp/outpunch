@@ -608,7 +608,7 @@ async fn forward_request_forwards_headers() {
     assert_eq!(String::from_utf8(decoded).unwrap(), "my-value");
 }
 
-// --- headers verbatim ---
+// --- header pairs ---
 
 /// A local service that answers `response` to every request and records each request head
 /// (request line and header lines, as bytes) exactly as it arrived.

@@ -1,6 +1,6 @@
 # Q10 (host header): which `Host` the local service sees
 
-Status: open, for the user. Raised by the transparency audit of 2026-12-21, item R1.
+Status: answered by main-director, 2026-12-21. Raised by the transparency audit of 2026-12-21, item R1.
 
 ## Problem
 
@@ -23,3 +23,14 @@ It needs the user because sending it verbatim changes what every local service r
 ## Recommendation
 
 c. StormSnap's API, today's one deployed local service, neither checks nor routes by `Host`.
+
+## Outcome
+
+Decided by main-director (not the user), 2026-12-21: a, keep sending `forward_to`'s `Host`, as reverse
+proxies commonly do, with no setting, and document it
+([product.md](../../product.md#requestresponse)).
+
+Basis: the user said agents take their words too literally. "Send headers verbatim" was about not
+losing or corrupting data, not about removing normal proxy behaviour. So the rule is that the tunnel
+does not lose or corrupt what either side sent; the local service's own `Host`, dropped hop-by-hop
+headers and headers the host app adds are normal proxy behaviour.

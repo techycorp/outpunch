@@ -1,6 +1,6 @@
 # Q12 (rails added headers): what a Rails host adds to a tunnelled response
 
-Status: open, for the user. Raised by the transparency audit of 2026-12-21, item S7.
+Status: answered by main-director, 2026-12-21. Raised by the transparency audit of 2026-12-21, item S7.
 
 ## Problem
 
@@ -28,3 +28,18 @@ It needs the user because removing them trades the host app's protections for tr
 ## Recommendation
 
 b.
+
+## Outcome
+
+Decided by main-director (not the user), 2026-12-21: a, keep what the Rails app and its middleware
+add; it is the host app's normal behaviour. One exception: when the local service sent no
+`Content-Type`, Rails must not invent one, because that mislabels the body.
+
+Basis: the user said agents take their words too literally. "Send headers verbatim" was about not
+losing or corrupting data, not about removing normal proxy behaviour. So the rule is that the tunnel
+does not lose or corrupt what either side sent; the local service's own `Host`, dropped hop-by-hop
+headers and headers the host app adds are normal proxy behaviour.
+
+Built: the controller takes the invented type out after Rails commits the response. It is
+`text/plain` when the base controller is `ActionController::API` (the default) and `text/html` when it
+renders views. See [product.md](../../product.md#requestresponse).

@@ -368,7 +368,7 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     end
   end
 
-  describe "headers verbatim" do
+  describe "header pairs" do
     # Every value of a response header, whichever form the Rack version uses for repeats.
     def header_values(name)
       Array(response.headers[name]).flat_map { |v| v.split("\n") }

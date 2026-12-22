@@ -60,9 +60,9 @@ An entry in [spec/FINDINGS.md](../spec/FINDINGS.md), each with a reproducing tes
 
 ### Header Pair
 
-Short: one header line, as given.
+Short: one header line, name and value.
 
-One line of a request's or response's headers, its name and value exactly as they arrived.
+One line of a request's or response's headers: its name and its value, neither lost nor corrupted on the way.
 
 On the wire it is `[name, value]`, or `[name, base64 of the value, "base64"]` when the value is not UTF-8, and a [Tunnel Request](#tunnel-request) or [Tunnel Response](#tunnel-response) carries them in order in `header_pairs`, repeated names kept, beside the old one-value `headers` map that still travels for older peers ([ADR 0006](decisions/0006-headers-as-ordered-pairs.md) (header pairs)).
 
