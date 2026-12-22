@@ -149,8 +149,9 @@
   are not forwarded; `a/../b` still is, except on Rails, whose server refuses every dot segment (above).
   Mixed versions: a new client behind an old server applies the check to the decoded path and forwards
   the decoded query as before. An old client behind a new server ignores the raw fields and has no
-  check of its own, so upgrade clients to get both fixes; behind a new Rails server, dot segments are
-  refused and the path arrives intact whatever the client, but the query still needs a new one.
+  check of its own, so upgrade clients to get both fixes. Behind a new Rails server, the service gets
+  the path the hooks matched whatever the client; only a new client keeps `%2F`, doubled and trailing
+  slashes, and the raw query.
 - **Rust: `ServerConfig`, `ClientConfig` and `AuthMessage` no longer print the secret.** Their `Debug`
   output shows `secret: "<redacted>"` (`token` for `AuthMessage`, also inside `Message::Auth`) and
   every other field; `ClientConfig` shows `server_url` without its query string.
