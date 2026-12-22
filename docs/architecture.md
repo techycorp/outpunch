@@ -157,6 +157,8 @@ Creates the server with a shared secret, the request timeout (25 s), the auth ti
 
 The core does not read HTTP bodies, so each adapter enforces the maximum body size itself: it reads at most that many bytes (plus one) from the request stream and answers 413 past it, forwarding nothing. Rails parameter parsing and the app server in front of the Rails adapter may still buffer a larger body before the controller runs. The setting is `max_body_size` in `ServerConfig` (axum), `maxBodySize` in the Node adapter's options, and `max_body_size` in the Rack configuration, which the Rails controller applies.
 
+WebSocket messages keep each library's own size limit (axum: 64 MiB per message, 16 MiB per frame; Node's `ws`: 100 MiB), except before auth: the axum and Node adapters drop a connection whose message before the auth message is larger than `protocol::MAX_AUTH_MESSAGE_SIZE` (8 KiB; the auth message is about 60 bytes plus the token and service name), with no close handshake (Node terminates the socket: after `ws.close()`, `ws` keeps reading the peer's messages for up to 30 s), so it never reaches the core and an unauthenticated peer cannot hold such a message until the auth timeout. Neither library can change its limit once the socket is up, so the check runs once the message has arrived: before auth, memory is still bounded only by the library's limit ([Q9 (response size limit)](questions/closed/Q9-response-size-limit.md)). The Rack and Rails adapters have no such cap.
+
 ```rust
 let server = OutpunchServer::new(ServerConfig {
     secret: "shared-secret".into(),

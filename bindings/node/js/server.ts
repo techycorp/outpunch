@@ -6,6 +6,8 @@ import { OutpunchServer, type OutpunchConnection } from '../index.js';
 
 // The core's default (ServerConfig::max_body_size).
 const DEFAULT_MAX_BODY_SIZE = 10 * 1024 * 1024;
+// The core's protocol::MAX_AUTH_MESSAGE_SIZE: the largest message before auth.
+const MAX_AUTH_MESSAGE_SIZE = 8 * 1024;
 
 export interface OutpunchAdapterOptions {
   secret: string;
@@ -149,7 +151,20 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
         flush();
       });
 
+      // The first message is the auth message; until it arrives the peer is unauthenticated, and
+      // one over MAX_AUTH_MESSAGE_SIZE closes the connection without reaching the core. ws offers
+      // no supported way to change maxPayload once the socket is set up, so that message has
+      // already been read in full (up to ws's maxPayload) by then.
+      let beforeAuth = true;
       ws.on('message', (data: Buffer) => {
+        if (beforeAuth && data.length > MAX_AUTH_MESSAGE_SIZE) {
+          // terminate, not close: after close() ws keeps reading the peer's messages until the
+          // close handshake ends or its 30 s close timeout passes.
+          connection.close();
+          ws.terminate();
+          return;
+        }
+        beforeAuth = false;
         connection.pushMessage(data.toString());
       });
 
