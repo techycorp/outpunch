@@ -2,7 +2,12 @@ import { isUtf8 } from 'node:buffer';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Duplex } from 'node:stream';
 import { WebSocketServer, WebSocket } from 'ws';
-import { OutpunchServer, type OutpunchConnection } from '../index.js';
+import {
+  OutpunchServer,
+  type HeaderPair,
+  type OutpunchConnection,
+  type TunnelResponse,
+} from '../index.js';
 
 // The core's default (ServerConfig::max_body_size).
 const DEFAULT_MAX_BODY_SIZE = 10 * 1024 * 1024;
@@ -86,6 +91,7 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
         path,
         query,
         headers,
+        headerPairs: headerPairs(req.rawHeaders),
         ...raw,
         ...wireBody(Buffer.concat(chunks)),
       });
@@ -93,7 +99,7 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
       // Node throws on a status or header it rejects (from the tunnel client); outside this
       // handler that would be an unhandled rejection, which exits the host.
       try {
-        res.writeHead(response.status, response.headers);
+        res.writeHead(response.status, responseHeaders(response));
       } catch {
         res.writeHead(502);
         res.end('invalid response from client');
@@ -198,6 +204,26 @@ function rawTarget(
   const rest = path.startsWith(servicePrefix) ? path.slice(servicePrefix.length) : undefined;
   if (rest === undefined || (rest !== '' && !rest.startsWith('/'))) return {};
   return { rawPath: rest.slice(1), ...(query === '' ? {} : { rawQuery: query }) };
+}
+
+/**
+ * Every request header as received: `rawHeaders` keeps repeats, order and name case. Node
+ * decodes header bytes as latin1, so `Buffer.from(value, 'latin1')` gives back the bytes sent.
+ */
+function headerPairs(rawHeaders: readonly string[]): HeaderPair[] {
+  return rawHeaders
+    .filter((_, i) => i % 2 === 0)
+    .map((name, i) => ({ name, value: Buffer.from(rawHeaders[2 * i + 1], 'latin1') }));
+}
+
+/**
+ * The headers to write: the pairs as a flat `[name, value, ...]` list, which Node writes line by
+ * line with repeats and case kept (a latin1 string writes each char as one byte); the map from
+ * clients that send no pairs.
+ */
+function responseHeaders(response: TunnelResponse): string[] | Record<string, string> {
+  if (response.headerPairs.length === 0) return response.headers;
+  return response.headerPairs.flatMap(({ name, value }) => [name, value.toString('latin1')]);
 }
 
 /** A request body as it goes on the wire: text when UTF-8, otherwise base64. */

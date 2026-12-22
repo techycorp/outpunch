@@ -67,17 +67,37 @@ impl OutpunchServer {
             body_encoding: request.body_encoding,
             raw_path: request.raw_path,
             raw_query: request.raw_query,
-            header_pairs: Vec::new(),
+            header_pairs: request
+                .header_pairs
+                .unwrap_or_default()
+                .into_iter()
+                .map(|pair| outpunch::protocol::HeaderPair::new(pair.name, pair.value.to_vec()))
+                .collect(),
         };
         let resp = self.inner.handle_request(incoming).await;
         Ok(TunnelResponse {
             status: resp.status,
             headers: resp.headers,
+            header_pairs: resp
+                .header_pairs
+                .into_iter()
+                .map(|pair| HeaderPair {
+                    name: pair.name,
+                    value: pair.value.into(),
+                })
+                .collect(),
             body: resp.body,
             body_encoding: resp.body_encoding,
             request_id: resp.request_id,
         })
     }
+}
+
+/// One header line: its name as given and the bytes of its value.
+#[napi(object)]
+pub struct HeaderPair {
+    pub name: String,
+    pub value: Buffer,
 }
 
 #[napi(object)]
@@ -94,13 +114,18 @@ pub struct IncomingRequest {
     pub raw_path: Option<String>,
     /// The query string after `?` as the caller sent it; absent when there is none or it is empty.
     pub raw_query: Option<String>,
+    /// Every request header as received (`req.rawHeaders`): repeats, order and name case kept.
+    pub header_pairs: Option<Vec<HeaderPair>>,
 }
 
 #[napi(object)]
 pub struct TunnelResponse {
     pub request_id: String,
     pub status: u16,
+    /// One value per name; for clients that predate `headerPairs`.
     pub headers: HashMap<String, String>,
+    /// Every response header, repeats kept; empty from clients that predate them.
+    pub header_pairs: Vec<HeaderPair>,
     pub body: Option<String>,
     pub body_encoding: Option<String>,
 }
