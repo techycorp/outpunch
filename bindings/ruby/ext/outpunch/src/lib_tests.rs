@@ -32,7 +32,8 @@ fn seconds_converts_finite_non_negative_values() {
 
 #[test]
 fn to_rust_rejects_a_bad_value_in_each_duration_field_and_keeps_the_config_usable() {
-    let fields: [(&str, fn(&ClientConfig, f64)); 4] = [
+    type SetField = fn(&ClientConfig, f64);
+    let fields: [(&str, SetField); 4] = [
         ("reconnect_delay", ClientConfig::set_reconnect_delay),
         ("request_timeout", ClientConfig::set_request_timeout),
         ("ping_interval", ClientConfig::set_ping_interval),
