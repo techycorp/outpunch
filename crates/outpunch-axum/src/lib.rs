@@ -3,9 +3,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use axum::body::Body;
+use axum::body::{Body, HttpBody};
 use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
+use axum::http::header::CONTENT_LENGTH;
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
@@ -96,7 +97,25 @@ async fn handle_tunnel(
     };
 
     let resp = server.handle_request(incoming).await;
-    tunnel_response_to_axum(resp)
+    let mut response = tunnel_response_to_axum(resp);
+    if !content_length_fits(&response, method == Method::HEAD) {
+        response.headers_mut().remove(CONTENT_LENGTH);
+    }
+    response
+}
+
+/// Whether the response has one `Content-Length`, which is its body's length or, on an answer to
+/// a HEAD or a 304, which have no body, any number. When it is left out, axum sets the body's.
+fn content_length_fits(response: &Response, head: bool) -> bool {
+    let mut values = response.headers().get_all(CONTENT_LENGTH).iter();
+    let (Some(value), None) = (values.next(), values.next()) else {
+        return false;
+    };
+    let value = value.as_bytes();
+    let body_len = response.body().size_hint().lower();
+    let no_body = head || (response.status() == StatusCode::NOT_MODIFIED && body_len == 0);
+    value == body_len.to_string().as_bytes()
+        || (no_body && !value.is_empty() && value.iter().all(u8::is_ascii_digit))
 }
 
 async fn ws_handler(State(server): State<Arc<OutpunchServer>>, ws: WebSocketUpgrade) -> Response {
