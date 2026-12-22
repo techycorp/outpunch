@@ -182,7 +182,7 @@ test('forwards POST with body', async () => {
   ws.close();
 });
 
-async function tunneledRequest(body: Uint8Array): Promise<Record<string, unknown>> {
+async function tunneledRequest(body: Uint8Array<ArrayBuffer>):Promise<Record<string, unknown>> {
   const port = await startServer({ secret: 's', timeoutMs: 5000 });
   const ws = await connectAndAuth(port, 's', 'svc');
   const received = new Promise<Record<string, unknown>>((resolve) => {
@@ -572,11 +572,12 @@ test("a HEAD response must keep the local service's Content-Length", async () =>
   expect(framing(raw)).toStrictEqual({ status: '200', lines: ['Content-Length: 52341'], rest: '' });
 });
 
-test('conflicting Content-Lengths must be left out of a HEAD response', async () => {
+test.each([
+  { name: 'sent twice with different values', pairs: [['Content-Length', '5'], ['Content-Length', '99']] },
+  { name: 'that is no number', pairs: [['Content-Length', '5x']] },
+])('a Content-Length $name must be left out of a HEAD response', async ({ pairs }) => {
   const raw = await rawResponseFor(
-    { headers: {}, header_pairs: [['Content-Length', '5'], ['Content-Length', '99']], body: undefined },
-    undefined,
-    'HEAD',
+    { headers: {}, header_pairs: pairs, body: undefined }, undefined, 'HEAD',
   );
   const { status, lines, rest } = framing(raw);
   expect([status, lines.filter((l) => /^content-length:/i.test(l)), rest]).toStrictEqual(['200', [], '']);
