@@ -253,7 +253,7 @@ impl OutpunchServer {
             }
         }
         drop(pending);
-        result
+        result.map(protocol::response_without_hop_by_hop)
     }
 
     /// False only for a `request` message whose request is no longer pending, i.e. its

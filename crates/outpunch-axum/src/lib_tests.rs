@@ -1105,6 +1105,29 @@ async fn conflicting_response_content_lengths_are_replaced() {
 }
 
 #[tokio::test]
+async fn a_transfer_encoding_from_the_client_is_left_out() {
+    let in_pairs = framing_of(
+        "GET",
+        serde_json::json!({"status": 200, "headers": {}, "body": "ok",
+            "header_pairs": [["Transfer-Encoding", "chunked"], ["Content-Length", "2"]]}),
+    )
+    .await;
+    assert_eq!(in_pairs, framing("200", &["2"], "ok"));
+}
+
+/// What a 0.6.0 client, which sends no pairs, relays of a chunked response.
+#[tokio::test]
+async fn a_transfer_encoding_in_the_map_is_left_out() {
+    let got = framing_of(
+        "GET",
+        serde_json::json!({"status": 200, "headers": {"transfer-encoding": "chunked"},
+            "body": "ok"}),
+    )
+    .await;
+    assert_eq!(got, framing("200", &["2"], "ok"));
+}
+
+#[tokio::test]
 async fn a_response_content_length_that_matches_the_body_goes_through() {
     let got = framing_of(
         "GET",
