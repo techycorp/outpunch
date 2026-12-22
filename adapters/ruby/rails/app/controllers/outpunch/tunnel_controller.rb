@@ -27,13 +27,15 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
     return render_error(413, "Request body too large") if body.bytesize > limit
 
     request_id = SecureRandom.uuid
+    raw_path = raw_path(service_name)
     payload = {
       request_id: request_id,
       method: request.method,
       path: service_path,
       query: request.query_parameters,
-      raw_path: raw_path(service_name),
-      raw_query: request.query_string.presence,
+      raw_path: raw_path,
+      # With no raw path the client uses the decoded path and query, so no raw query either.
+      raw_query: raw_path && request.query_string.presence,
       headers: OutpunchRails.extract_proxy_headers(request.headers),
       body: body
     }

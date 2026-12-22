@@ -23,7 +23,7 @@ Chosen option: "The raw request target as the wire form, the old decoded fields 
 because it is the user's decision (2026-12-21, Q7 (url encoding) a).
 
 * Every adapter passes the raw request target in two new `request` fields: `raw_path`, the path after
-  `/tunnel/<service>/` as sent, percent-encoding intact, and `raw_query`, the query string after `?`
+  the tunnel prefix and service (`/tunnel/<service>/`, or the Rails `route_prefix`) as sent, percent-encoding intact, and `raw_query`, the query string after `?`
   as sent, absent when empty. Both are optional and left out of the JSON when absent.
 * The client appends them to `forward_to` unchanged: no decoding, no re-encoding.
 * The client refuses, with a 400 and without forwarding, a path whose dot segments climb above the
@@ -44,6 +44,9 @@ because it is the user's decision (2026-12-21, Q7 (url encoding) a).
 * Bad, because an old client behind a new server still gets the decoded fields, with their
   corruption and no climb check, until it is upgraded.
 * Bad, because a request carries its path and query twice.
+* Bad, because a Rails `before_proxy` hook that rewrites `payload[:path]` or `payload[:query]` no
+  longer changes what a new client forwards; it must rewrite `payload[:raw_path]` and
+  `payload[:raw_query]` instead.
 * Bad, because the client's HTTP library resolves `.` and `..` segments that stay inside the prefix
   (`a/../b` is sent as `b`), so those reach the service resolved, not as sent.
 * Bad, because the climb check guesses how a local service reads a path: a service that decodes

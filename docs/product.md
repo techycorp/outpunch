@@ -128,15 +128,16 @@ Client → Server:  {
 ```
 
 The URL travels in its raw form ([ADR 0005](decisions/0005-raw-request-target-on-the-wire.md)
-(raw request target)). `raw_path` is the path after `/tunnel/<service>/` exactly as the caller sent it,
-percent-encoding intact and with no leading slash (`""` when there is none); `raw_query` is the query
-string after `?` exactly as sent, left out when there is none or it is empty. Every adapter sends both.
-The client builds the local URL as `forward_to` (without its trailing `/`), `/`, `raw_path`, then
+(raw request target)). `raw_path` is the path after the tunnel prefix and the service
+(`/tunnel/<service>/` for axum and Node, `<route_prefix>/<service>/` for Rails, `/outpunch` by default)
+exactly as the caller sent it, percent-encoding intact and with no leading slash (`""` when there is
+none); `raw_query` is the query string after `?` exactly as sent. Every adapter sends `raw_path`, and
+`raw_query` whenever the query is not empty, except in the fallback below. The client builds the local URL as `forward_to` (without its trailing `/`), `/`, `raw_path`, then
 `?` and `raw_query` when there is one, re-encoding and decoding nothing; its HTTP client resolves `.`
 and `..` segments by the URL standard. `path` (decoded) and `query` (decoded, one value per key) still
 travel for clients that predate the raw fields, and a client uses them when a server sends no
-`raw_path`; adapters also send no `raw_path` when dot segments or an encoded service name make the
-target disagree with the service it was routed to.
+`raw_path`. The fallback: the Node and Rails adapters send neither raw field when dot segments or an
+encoded service name make the target disagree with the service it was routed to.
 
 The client refuses a path whose `..` segments climb above `forward_to`'s path: it answers 400
 (`{"error":"path climbs above the service root"}`) and forwards nothing. It reads the path as a local

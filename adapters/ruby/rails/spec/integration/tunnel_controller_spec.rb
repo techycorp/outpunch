@@ -149,10 +149,10 @@ RSpec.describe Outpunch::TunnelController, type: :request do
       expect(forwarded.slice(:raw_path, :raw_query)).to eq(raw_path: "x", raw_query: nil)
     end
 
-    it "passes no raw path when the service name is encoded, so the client uses the decoded one" do
+    it "passes no raw path or query when the service name is encoded, so the client uses the decoded ones" do
       forwarded = forwarded_for("/outpunch/test%73ervice/x?a=1")
 
-      expect(forwarded.slice(:path, :raw_path)).to eq(path: "x", raw_path: nil)
+      expect(forwarded.slice(:path, :raw_path, :raw_query)).to eq(path: "x", raw_path: nil, raw_query: nil)
     end
 
     it "still passes the decoded path and query for old clients" do

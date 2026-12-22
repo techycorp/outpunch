@@ -10,6 +10,10 @@
   takes them as optional 7th and 8th arguments, `Outpunch::Rack::Server#handle_request` as `raw_path:`
   and `raw_query:` keywords, and the Rails hook payload holds them. The decoded `path` and `query`
   are still sent.
+- **Rails: a `before_proxy` hook that rewrites `payload[:path]` or `payload[:query]` no longer
+  changes what a new client forwards.** The client forwards `payload[:raw_path]` and
+  `payload[:raw_query]` when there is a raw path; rewrite those instead (or set both to `nil` to
+  have the decoded fields used).
 - **The copyright holder is TechyCorp.** The MIT license's notice now reads "Copyright (c) 2026
   TechyCorp"; the license itself is unchanged.
 - **Logging follows `docs/logging.md`.** The Rust crates log through `tracing`; the client CLI and the

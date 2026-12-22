@@ -49,7 +49,7 @@ async fn tunnel_handler_no_path(
 }
 
 /// `uri`'s path after `/tunnel/<service>/`, percent-encoding intact. Inside a nested router,
-/// `uri` is the part the nest matched on, so it starts with `/tunnel`.
+/// axum strips the nest prefix from `uri`, so it still starts with `/tunnel`.
 fn raw_path(uri: &Uri) -> String {
     uri.path().splitn(4, '/').nth(3).unwrap_or("").to_string()
 }
