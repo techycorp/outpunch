@@ -18,7 +18,9 @@ module Outpunch
         ::Rails.application.routes.prepend do
           # format: false keeps a trailing ".pdf" in the path instead of moving it to params[:format]; on the single-segment route it stops "/svc.json" from matching service "svc".
           match "#{prefix}/:service_name/*service_path", to: "outpunch/tunnel#proxy", via: :all, format: false
-          match "#{prefix}/:service_name",               to: "outpunch/tunnel#proxy", via: :all, format: false
+          # The default keeps a query or body parameter from setting params[:service_path], which the host app may read.
+          match "#{prefix}/:service_name",               to: "outpunch/tunnel#proxy", via: :all, format: false,
+                                                         defaults: { service_path: "" }
         end
       end
     end

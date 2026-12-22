@@ -37,3 +37,9 @@ Standing rule, same day: "the tunnel must be transparent, never normalise or rew
 the hop-by-hop headers a proxy must drop (`Connection`, `Keep-Alive`, `Proxy-Authenticate`,
 `Proxy-Authorization`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade`, and headers named in
 `Connection`), which are dropped on purpose.
+
+Clarified 2026-12-21 (recorded by main-director): the user said agents take their words too literally,
+and that this was about not losing or corrupting data, not about removing normal proxy behaviour. The
+local service's own `Host`, dropped hop-by-hop headers and headers the host app adds are normal
+([Q10 (host header)](Q10-host-header.md), [Q12 (rails added headers)](Q12-rails-added-headers.md)). Header
+pairs stay as decided.

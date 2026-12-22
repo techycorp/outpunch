@@ -138,10 +138,10 @@ exactly as the caller sent it, percent-encoding intact and with no leading slash
 none); `raw_query` is the query string after `?` exactly as sent. Every adapter sends `raw_path`, and
 `raw_query` whenever the query is not empty, except in the fallback below. The client builds the local URL as `forward_to` (without its trailing `/`), `/`, `raw_path`, then
 `?` and `raw_query` when there is one, re-encoding and decoding nothing; its HTTP client resolves `.`
-and `..` segments by the URL standard. `path` (decoded) and `query` (decoded, one value per key) still
-travel for clients that predate the raw fields, and a client uses them when a server sends no
-`raw_path`. The fallback: the Node and Rails adapters send neither raw field when dot segments or an
-encoded service name make the target disagree with the service it was routed to.
+and `..` segments by the URL standard. `path` (decoded; the Rails adapter keeps some characters
+percent-encoded, below) and `query` (decoded, one value per key) still travel for clients that predate the raw fields, and a client uses them when a server sends no
+`raw_path`. The fallback: the Node and Rails adapters send neither raw field when an encoded service
+name, or on Node dot segments, make the target disagree with the service it was routed to.
 
 The client refuses a path whose `..` segments climb above `forward_to`'s path: it answers 400
 (`{"error":"path climbs above the service root"}`) and forwards nothing. It reads the path as a local
@@ -150,13 +150,38 @@ service might: each segment percent-decoded once (so `..%2F`, `%2e%2e/` and `..%
 counted. It then parses the URL it is about to send, as its HTTP client will (cut at `?` and `#`,
 spaces trimmed, dot segments resolved), and refuses it unless its path is `forward_to`'s path or
 below it, so a decoded `..#` or `..?x` can't climb either. Dot segments that stay inside (`a/../b`)
-are forwarded. Both checks apply to `raw_path` and to the decoded `path` alike.
+are forwarded, but the Rails adapter refuses them before they get here (below). Both checks apply to
+`raw_path` and to `path` alike.
 
-Headers travel verbatim as [header pairs](glossary.md#header-pair)
+Rails hooks are chosen by matching the decoded path, so the Rails adapter makes sure the local
+service gets the path the hooks matched, whatever the client's version:
+
+- It answers 400 (`Invalid path`) before any hook runs when the path has a `.` or `..` segment (read as
+  the client's check above reads them, and also when still percent-encoded once in the decoded path),
+  or the raw path has a literal `\`, `#`, space or control character. Browsers and HTTP libraries
+  resolve dot segments before sending.
+- It percent-encodes `%`, `?`, `#`, `\`, spaces and control characters in the `path` it sends, because a
+  client that uses `path` pastes it into the URL. `payload[:path]` itself is decoded, and a hook that
+  rewrites it writes a decoded path.
+- Patterns are matched with encoded slashes treated as Rails treats literal ones: repeats squeezed, none
+  at either end. `api%2F/report` and `api/report%2F` match as `api/report`, which handlers get as
+  `path:`; what is forwarded keeps them.
+- On a URL with no path, the path is empty for the hooks, for the service and in the host app's
+  `params[:service_path]`, whatever a `service_path` query or body parameter says.
+
+A service that reads paths in ways of its own (letter case ignored, `;` parameters dropped, a second
+decoding) needs hook patterns that allow for it. Some, such as Starlette and FastAPI, ignore a final line
+break (`%0A`): end a pattern with `$`, which matches before one, not with `\z`.
+
+The rule for headers: the tunnel does not lose or corrupt what either side sent. It is still a reverse
+proxy, so the local service gets its own `Host`, hop-by-hop headers are dropped, and the host app may
+add headers of its own.
+
+Headers travel as [header pairs](glossary.md#header-pair)
 ([ADR 0006](decisions/0006-headers-as-ordered-pairs.md) (header pairs)): `header_pairs` lists every
 header in order, repeated names kept, each as `[name, value]`, or `[name, base64 of the value,
 "base64"]` when the value's bytes are not UTF-8. Adapters fill the request's pairs as their framework
-gives them, the client forwards them unchanged and returns every header of the local service's
+gives them, the client forwards the ones it receives and returns the headers of the local service's
 response the same way, and adapters write those back, repeats kept. `headers` (one value per name)
 still travels both ways for peers that predate the pairs, and is used when a peer sends none. A pair
 list is left out of the JSON only when there are none to send; an empty list is sent and means no
@@ -164,7 +189,7 @@ headers. A Rails hook that edits only `headers` (or only the decoded `path` and 
 used: the controller then sends no pairs (or no raw URL fields), and likewise writes `headers` when
 an `after_proxy` hook edits only them.
 
-The tunnel never rewrites a header, except these, dropped on purpose:
+These are dropped or replaced on purpose:
 
 - **Hop-by-hop headers**, which describe one connection, not the message: `Connection` and every
   header it names, `Keep-Alive`, `Proxy-Connection`, `Proxy-Authenticate`, `Proxy-Authorization`,
@@ -174,9 +199,11 @@ The tunnel never rewrites a header, except these, dropped on purpose:
   `Connection` and the headers it names before the `before_proxy` hook runs, so a caller cannot have
   a header the hook adds removed. Bodies are buffered whole, so `Transfer-Encoding: chunked` could
   not be honoured anyway, and an `Upgrade` cannot pass through.
-- **`Host`.** The core drops the caller's `Host` and the client's HTTP library sends `forward_to`'s
-  (`localhost:8080`); no `X-Forwarded-Host` or `Forwarded` is added. Whether to send the caller's
-  `Host` instead is open: [Q10 (host header)](questions/open/Q10-host-header.md).
+- **`Host`**, which is not a hop-by-hop header. The core drops the caller's and the client's HTTP
+  library sends `forward_to`'s (`localhost:8080`), as reverse proxies commonly do, so a local service
+  that checks or routes by host works as when called directly. There is no setting for it, and no
+  `X-Forwarded-Host` or `Forwarded` is added: the service cannot tell which host the caller used
+  ([Q10 (host header)](questions/closed/Q10-host-header.md)).
 - **`Content-Length` that does not match the body.** On a request (a Rails `before_proxy` hook
   rewrote the body), the client leaves it out and its HTTP library sets the right one; the caller's
   own `Content-Length` goes through, `0` on an empty POST included. On a response, every adapter
@@ -203,11 +230,12 @@ What each side can keep is what its framework or HTTP library gives:
 
 Rails would rewrite some of a response: the controller puts the local service's `Cache-Control`
 back as sent after Rails normalises it, and keeps its `Content-Length` (so a `HEAD` gets the length a
-`GET` would). What the host app adds stays: its default headers (`X-Frame-Options` and others), a
-`Content-Type` when the local service sent none, middleware such as `Rack::ETag` and
-`Rack::ConditionalGet` (which can turn a 200 into a 304), session cookies; whether the tunnel should
-bypass them is open: [Q12 (rails added headers)](questions/open/Q12-rails-added-headers.md). The
-servers on both ends add headers of their own hop, such as `Date`, and Node `Connection` and
+`GET` would). When the local service sent no `Content-Type` (and no hook or `before_action` set one), the
+response goes out without one: Rails would label the body `text/plain` or `text/html`, which may be
+wrong. What the host app adds stays, as on its other responses: its default headers (`X-Frame-Options`
+and others, where the local service did not set them), middleware such as `Rack::ETag` and
+`Rack::ConditionalGet` (which can turn a 200 into a 304), session cookies
+([Q12 (rails added headers)](questions/closed/Q12-rails-added-headers.md)). The servers on both ends add headers of their own hop, such as `Date`, and Node `Connection` and
 `Keep-Alive`. The client's HTTP library adds `Accept: */*` when the caller sent no `Accept` (it cannot
 be turned off; by HTTP a missing `Accept` means the same, so it stays:
 [Q11 (default accept header)](questions/closed/Q11-default-accept-header.md)), and the client never

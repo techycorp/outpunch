@@ -65,6 +65,14 @@ The axum, Node and Ruby adapters queue messages for a client without a limit. A 
 ([spec/FINDINGS.md](../spec/FINDINGS.md), F7): a sizing concern for small servers (a 512 MB dyno) with
 sustained large uploads. A bounded queue that fails new requests fast (503) when full would cap it lower.
 
+## Bound Memory Before Auth
+
+The axum and Node adapters close a connection whose message before auth is over 8 KiB, but only after
+the WebSocket library has read it whole (up to 64 MiB on axum, 100 MiB on Node), so many unauthenticated
+connections at once can make the server buffer that much each. Left so
+([Q13 (memory before auth)](questions/closed/Q13-memory-before-auth.md)): neither library has a supported way to
+raise its limit once the peer has authenticated. When one does, set a small limit until then.
+
 ## Request Deadline in the Protocol
 
 After a 504, a request can still reach the client and run: the one being written when its caller timed

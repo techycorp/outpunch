@@ -1,7 +1,7 @@
 # Q13 (memory before auth): bounding what an unauthenticated peer can make the server buffer
 
-Status: open, for the user. Follows
-[Q9 (response size limit)](../closed/Q9-response-size-limit.md).
+Status: answered by main-director, 2026-12-21. Follows
+[Q9 (response size limit)](Q9-response-size-limit.md).
 
 ## Problem
 
@@ -24,3 +24,15 @@ relies on a private field.
 ## Recommendation
 
 c. The same peer can already make the server buffer a request body of up to `max_body_size` (10 MB by default) per connection without authenticating, so a cap here lowers the worst case by about 6 to 10 times but closes nothing.
+
+## Outcome
+
+Decided by main-director (not the user), 2026-12-21: a, leave it, documented, with an item in
+[future.md](../../future.md#bound-memory-before-auth). No workaround for the libraries, and no issues
+opened on their projects. So the 8 KiB check closes the connection, but only after the library has
+read the message whole: before auth, memory is bounded only by the library's own limit
+([architecture.md](../../architecture.md#outpunchservernewconfig)).
+
+Basis, for this and the two questions decided with it ([Q10 (host header)](Q10-host-header.md) and
+[Q12 (rails added headers)](Q12-rails-added-headers.md)): the user said agents take their words too
+literally.

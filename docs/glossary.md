@@ -60,9 +60,9 @@ An entry in [spec/FINDINGS.md](../spec/FINDINGS.md), each with a reproducing tes
 
 ### Header Pair
 
-Short: one header line, as given.
+Short: one header line, name and value.
 
-One line of a request's or response's headers, its name and value exactly as they arrived.
+One line of a request's or response's headers: its name and its value, neither lost nor corrupted on the way.
 
 On the wire it is `[name, value]`, or `[name, base64 of the value, "base64"]` when the value is not UTF-8, and a [Tunnel Request](#tunnel-request) or [Tunnel Response](#tunnel-response) carries them in order in `header_pairs`, repeated names kept, beside the old one-value `headers` map that still travels for older peers ([ADR 0006](decisions/0006-headers-as-ordered-pairs.md) (header pairs)).
 
@@ -142,7 +142,7 @@ The outpunch client: the `outpunch-client` binary, or the same Rust library run 
 
 Short: a request on the wire, server to client.
 
-The wire protocol type sent over the WebSocket from server to client. Contains: `request_id`, `service`, `method`, `path`, `query`, `headers`, `body`, `body_encoding` when the body is base64, and `raw_path` and `raw_query`, the URL exactly as the caller sent it, which clients forward instead of the decoded `path` and `query` ([ADR 0005](decisions/0005-raw-request-target-on-the-wire.md) (raw request target)), and `header_pairs`, the [header pairs](#header-pair) clients forward instead of `headers`. Built by the core from an `IncomingRequest` plus a generated `request_id`. Adapters never see this type.
+The wire protocol type sent over the WebSocket from server to client. Contains: `request_id`, `service`, `method`, `path`, `query`, `headers`, `body`, `body_encoding` when the body is base64, and `raw_path` and `raw_query`, the URL exactly as the caller sent it, which clients forward instead of the decoded `path` (the Rails adapter percent-encodes what a URL needs encoded in it) and `query` ([ADR 0005](decisions/0005-raw-request-target-on-the-wire.md) (raw request target)), and `header_pairs`, the [header pairs](#header-pair) clients forward instead of `headers`. Built by the core from an `IncomingRequest` plus a generated `request_id`. Adapters never see this type.
 
 ### Tunnel Response
 
