@@ -154,12 +154,33 @@ async fn handle_ws(server: Arc<OutpunchServer>, socket: WebSocket) {
         }
     });
 
-    // Incoming: WS stream → connection.push_message
+    // Incoming: WS stream → connection.push_message. The core takes the first text message as the
+    // auth message, so until one arrives the peer is unauthenticated and a data message over
+    // MAX_AUTH_MESSAGE_SIZE closes the connection. axum's WebSocket cannot change its size limits
+    // after the upgrade, so the message has already been read in full by then (up to axum's
+    // max_message_size); this keeps it out of the core and ends the connection at once.
     let conn_for_read = connection.clone();
     let read_handle = tokio::spawn(async move {
+        let mut before_auth = true;
         while let Some(Ok(msg)) = ws_stream.next().await {
+            let size = match &msg {
+                WsMessage::Text(text) => text.len(),
+                WsMessage::Binary(data) => data.len(),
+                _ => 0,
+            };
+            if before_auth && size > protocol::MAX_AUTH_MESSAGE_SIZE {
+                warn!(
+                    conn = conn_for_read.id(),
+                    reason = %"too_large",
+                    size,
+                    limit = protocol::MAX_AUTH_MESSAGE_SIZE,
+                    "auth rejected"
+                );
+                break;
+            }
             match msg {
                 WsMessage::Text(text) => {
+                    before_auth = false;
                     conn_for_read.push_message(text.to_string()).await;
                 }
                 WsMessage::Close(_) => break,

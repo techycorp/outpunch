@@ -95,7 +95,7 @@ The catalog. An event not listed here is added here first.
 | Level | Message | Fields |
 |---|---|---|
 | info | `client authenticated` | `conn`, `service` |
-| warn | `auth rejected` | `conn`, `reason` (`invalid_token`; `secret_not_set`, the server's own misconfiguration; `not_auth`, the first message is not an auth message or not valid JSON) |
+| warn | `auth rejected` | `conn`, `reason` (`invalid_token`; `secret_not_set`, the server's own misconfiguration; `not_auth`, the first message is not an auth message or not valid JSON; `too_large`, axum only, a message before auth over `MAX_AUTH_MESSAGE_SIZE`, with `size` and `limit`, followed by `auth not completed` `reason=closed`) |
 | info | `auth not completed` | `conn`, `reason` (`timeout`, `closed`) |
 | info | `service registered` | `service`, `conn` |
 | warn | `service registered; older connection replaced` | `service`, `conn`, `replaced` |
