@@ -98,13 +98,19 @@ async fn handle_tunnel(
     };
 
     let resp = server.handle_request(incoming).await;
+    framed_response(resp, method == Method::HEAD)
+}
+
+/// The response to write, framed right whatever `Content-Length` the client sent; `head` when it
+/// answers a HEAD.
+fn framed_response(resp: protocol::TunnelResponse, head: bool) -> Response {
     let mut response = tunnel_response_to_axum(resp);
-    let head = method == Method::HEAD;
     if !content_length_fits(&response, head) {
         response.headers_mut().remove(CONTENT_LENGTH);
         // From an empty body axum would write `content-length: 0`, which tells the caller a GET's
         // body is empty; from one of unknown length it writes none.
-        if head && response.body().is_end_stream() {
+        let no_body = head || response.status() == StatusCode::NOT_MODIFIED;
+        if no_body && response.body().is_end_stream() {
             *response.body_mut() =
                 Body::from_stream(stream::empty::<Result<Vec<u8>, Infallible>>());
         }

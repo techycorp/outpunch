@@ -1210,6 +1210,13 @@ fn a_304_keeps_the_local_services_content_length() {
     assert!(content_length_fits(&resp, false));
 }
 
+/// Over HTTP/2 nothing removes the `content-length: 0` axum writes for a body it knows is empty.
+#[test]
+fn a_304_without_a_content_length_has_a_body_of_unknown_length() {
+    let response = framed_response(blank_response(304), false);
+    assert_eq!(response.body().size_hint().exact(), None);
+}
+
 /// A 304 has no body; one from the client is not written, whatever length it claims.
 #[tokio::test]
 async fn a_304_with_a_body_and_a_wrong_content_length_is_answered_without_the_body() {
