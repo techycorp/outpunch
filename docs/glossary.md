@@ -142,7 +142,7 @@ The outpunch client: the `outpunch-client` binary, or the same Rust library run 
 
 Short: a request on the wire, server to client.
 
-The wire protocol type sent over the WebSocket from server to client. Contains: `request_id`, `service`, `method`, `path`, `query`, `headers`, `body`, `body_encoding` when the body is base64, and `raw_path` and `raw_query`, the URL exactly as the caller sent it, which clients forward instead of the decoded `path` and `query` ([ADR 0005](decisions/0005-raw-request-target-on-the-wire.md) (raw request target)), and `header_pairs`, the [header pairs](#header-pair) clients forward instead of `headers`. Built by the core from an `IncomingRequest` plus a generated `request_id`. Adapters never see this type.
+The wire protocol type sent over the WebSocket from server to client. Contains: `request_id`, `service`, `method`, `path`, `query`, `headers`, `body`, `body_encoding` when the body is base64, and `raw_path` and `raw_query`, the URL exactly as the caller sent it, which clients forward instead of the decoded `path` (the Rails adapter percent-encodes what a URL needs encoded in it) and `query` ([ADR 0005](decisions/0005-raw-request-target-on-the-wire.md) (raw request target)), and `header_pairs`, the [header pairs](#header-pair) clients forward instead of `headers`. Built by the core from an `IncomingRequest` plus a generated `request_id`. Adapters never see this type.
 
 ### Tunnel Response
 

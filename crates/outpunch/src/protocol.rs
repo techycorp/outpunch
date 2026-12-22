@@ -105,8 +105,9 @@ pub struct TunnelRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_query: Option<String>,
     /// The request headers, in order, repeats kept, less the ones [`build_tunnel_request`] drops
-    /// (`Host` and the hop-by-hop ones). Clients that have them forward these instead of `headers`, even when the list is empty; left out of the
-    /// JSON when `None` (servers that predate them), and then clients use `headers`.
+    /// (`Host` and the hop-by-hop ones). Clients that have them forward these instead of
+    /// `headers`, even when the list is empty; left out of the JSON when `None` (servers that
+    /// predate them), and then clients use `headers`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub header_pairs: Option<Vec<HeaderPair>>,
 }

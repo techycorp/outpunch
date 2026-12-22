@@ -82,8 +82,9 @@
   any client version. Paths with a `.` or `..` segment, or a literal `\`, now get a 400; the decoded path
   sent to the client is percent-encoded where a URL needs it (so a hook that rewrites `payload[:path]`
   must write it decoded); patterns also match when the path's slashes are written `%2F`, at its ends or
-  repeated; and a `service_path` query parameter no longer stands in for a missing path. See
-  [product.md](docs/product.md#requestresponse).
+  repeated, and handlers get that squeezed path in `path:`; and on a URL with no path, a `service_path`
+  query or body parameter no longer sets the path, for hooks or for the host app's
+  `params[:service_path]`. See [product.md](docs/product.md#requestresponse).
 - **Repeated headers and header values that are not ASCII cross the tunnel.** A response with two
   `Set-Cookie` lines reached the caller with only the last (likewise `Link`, `Vary`,
   `WWW-Authenticate`); repeated request headers kept one value (axum, Node) or Node dropped all but
@@ -145,9 +146,11 @@
   ([ADR 0005](docs/decisions/0005-raw-request-target-on-the-wire.md) (raw request target)).
 - **A path can no longer climb out of `forward_to`'s path.** `..%2F`, `%2e%2e/`, `..%5c` and plain
   `../` that would reach above a `forward_to` such as `http://host/base` get a 400 from the client and
-  are not forwarded; `a/../b` still is. Mixed versions: a new client behind an old server applies the
-  check to the decoded path and forwards the decoded query as before; an old client behind a new
-  server ignores the raw fields and keeps the old behaviour, so upgrade clients to get both fixes.
+  are not forwarded; `a/../b` still is, except on Rails, whose server refuses every dot segment (above).
+  Mixed versions: a new client behind an old server applies the check to the decoded path and forwards
+  the decoded query as before. An old client behind a new server ignores the raw fields and has no
+  check of its own, so upgrade clients to get both fixes; behind a new Rails server, dot segments are
+  refused and the path arrives intact whatever the client, but the query still needs a new one.
 - **Rust: `ServerConfig`, `ClientConfig` and `AuthMessage` no longer print the secret.** Their `Debug`
   output shows `secret: "<redacted>"` (`token` for `AuthMessage`, also inside `Message::Auth`) and
   every other field; `ClientConfig` shows `server_url` without its query string.

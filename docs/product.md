@@ -138,8 +138,8 @@ exactly as the caller sent it, percent-encoding intact and with no leading slash
 none); `raw_query` is the query string after `?` exactly as sent. Every adapter sends `raw_path`, and
 `raw_query` whenever the query is not empty, except in the fallback below. The client builds the local URL as `forward_to` (without its trailing `/`), `/`, `raw_path`, then
 `?` and `raw_query` when there is one, re-encoding and decoding nothing; its HTTP client resolves `.`
-and `..` segments by the URL standard. `path` (decoded) and `query` (decoded, one value per key) still
-travel for clients that predate the raw fields, and a client uses them when a server sends no
+and `..` segments by the URL standard. `path` (decoded; the Rails adapter keeps some characters
+percent-encoded, below) and `query` (decoded, one value per key) still travel for clients that predate the raw fields, and a client uses them when a server sends no
 `raw_path`. The fallback: the Node and Rails adapters send neither raw field when an encoded service
 name, or on Node dot segments, make the target disagree with the service it was routed to.
 
@@ -150,7 +150,8 @@ service might: each segment percent-decoded once (so `..%2F`, `%2e%2e/` and `..%
 counted. It then parses the URL it is about to send, as its HTTP client will (cut at `?` and `#`,
 spaces trimmed, dot segments resolved), and refuses it unless its path is `forward_to`'s path or
 below it, so a decoded `..#` or `..?x` can't climb either. Dot segments that stay inside (`a/../b`)
-are forwarded. Both checks apply to `raw_path` and to the decoded `path` alike.
+are forwarded, but the Rails adapter refuses them before they get here (below). Both checks apply to
+`raw_path` and to `path` alike.
 
 Rails hooks are chosen by matching the decoded path, so the Rails adapter makes sure the local
 service gets the path the hooks matched, whatever the client's version:
@@ -163,10 +164,14 @@ service gets the path the hooks matched, whatever the client's version:
   client that uses `path` pastes it into the URL. `payload[:path]` itself is decoded, and a hook that
   rewrites it writes a decoded path.
 - Patterns are matched with encoded slashes treated as Rails treats literal ones: repeats squeezed, none
-  at either end. `api%2F/report` and `api/report%2F` match as `api/report`; what is forwarded keeps them.
+  at either end. `api%2F/report` and `api/report%2F` match as `api/report`, which handlers get as
+  `path:`; what is forwarded keeps them.
+- On a URL with no path, the path is empty for the hooks, for the service and in the host app's
+  `params[:service_path]`, whatever a `service_path` query or body parameter says.
 
 A service that reads paths in ways of its own (letter case ignored, `;` parameters dropped, a second
-decoding) needs hook patterns that allow for it.
+decoding) needs hook patterns that allow for it. Some, such as Starlette and FastAPI, ignore a final line
+break (`%0A`): end a pattern with `$`, which matches before one, not with `\z`.
 
 The rule for headers: the tunnel does not lose or corrupt what either side sent. It is still a reverse
 proxy, so the local service gets its own `Host`, hop-by-hop headers are dropped, and the host app may
