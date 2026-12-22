@@ -56,6 +56,7 @@ struct TunnelRequest {
     path: String,
     query: HashMap<String, String>,
     headers: HashMap<String, String>,
+    header_pairs: Option<Vec<HeaderPair>>, // every header as given, in order; None: use headers
     body: Option<String>,
 }
 
@@ -63,10 +64,13 @@ struct TunnelResponse {
     request_id: String,
     status: u16,
     headers: HashMap<String, String>,
+    header_pairs: Option<Vec<HeaderPair>>,
     body: Option<String>,
     body_encoding: Option<String>,
 }
 ```
+
+(Abridged: [product.md](product.md#requestresponse) lists every field.)
 
 These same types are what gets serialized to/from JSON over the WebSocket. They're also what adapters translate to and from.
 
@@ -79,8 +83,11 @@ The core owns:
 - Pending request map: track in-flight requests by `request_id`, wait for responses with timeout
 - Connection state management (register/unregister, connected check, atomic compare-and-set on disconnect)
 - Auth validation (constant-time shared secret comparison)
+- Dropping hop-by-hop headers and `Host` from a request's [header pairs](glossary.md#header-pair)
+  (`build_tunnel_request`); the client drops hop-by-hop ones from the response's with the same
+  function, `protocol::without_hop_by_hop`
 
-The core does **not** own: HTTP routing, header filtering (each adapter drops hop-by-hop headers such as `host`, `connection` and `upgrade`), WebSocket upgrade mechanics, WebSocket I/O, or anything framework- or library-specific.
+The core does **not** own: HTTP routing, the old `headers` map's filtering (each adapter leaves `host`, `connection`, `upgrade`, `transfer-encoding` and `content-length` out of it, as before), WebSocket upgrade mechanics, WebSocket I/O, or anything framework- or library-specific.
 
 ### Connection-Based WebSocket Interface
 
@@ -157,7 +164,7 @@ Creates the server with a shared secret, the request timeout (25 s), the auth ti
 
 The core does not read HTTP bodies, so each adapter enforces the maximum body size itself: it reads at most that many bytes (plus one) from the request stream and answers 413 past it, forwarding nothing. Rails parameter parsing and the app server in front of the Rails adapter may still buffer a larger body before the controller runs. The setting is `max_body_size` in `ServerConfig` (axum), `maxBodySize` in the Node adapter's options, and `max_body_size` in the Rack configuration, which the Rails controller applies.
 
-WebSocket messages keep each library's own size limit (axum: 64 MiB per message, 16 MiB per frame; Node's `ws`: 100 MiB), except before auth: the axum and Node adapters drop a connection whose message before the auth message is larger than `protocol::MAX_AUTH_MESSAGE_SIZE` (8 KiB; the auth message is about 60 bytes plus the token and service name), with no close handshake (Node terminates the socket: after `ws.close()`, `ws` keeps reading the peer's messages for up to 30 s), so it never reaches the core and an unauthenticated peer cannot hold such a message until the auth timeout. Neither library can change its limit once the socket is up, so the check runs once the message has arrived: before auth, memory is still bounded only by the library's limit ([Q9 (response size limit)](questions/closed/Q9-response-size-limit.md)). The Rack and Rails adapters have no such cap.
+WebSocket messages keep each library's own size limit (axum: 64 MiB per message, 16 MiB per frame; Node's `ws`: 100 MiB), except before auth: the axum and Node adapters drop a connection whose message before the auth message is larger than `protocol::MAX_AUTH_MESSAGE_SIZE` (8 KiB; the auth message is about 60 bytes plus the token and service name), with no close handshake (Node terminates the socket: after `ws.close()`, `ws` keeps reading the peer's messages for up to 30 s), so it never reaches the core and an unauthenticated peer cannot hold such a message until the auth timeout. Neither library can change its limit once the socket is up, so the check runs once the message has arrived: before auth, memory is still bounded only by the library's limit ([Q9 (response size limit)](questions/closed/Q9-response-size-limit.md); open: [Q13 (memory before auth)](questions/open/Q13-memory-before-auth.md)). The Rack and Rails adapters have no such cap.
 
 ```rust
 let server = OutpunchServer::new(ServerConfig {

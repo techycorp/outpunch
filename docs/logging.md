@@ -110,7 +110,8 @@ The catalog. An event not listed here is added here first.
 | debug | `socket write failed` | `conn`, `error` (the socket was already gone; the connection closes) |
 | info | `request body too large` | `service`, `limit` |
 | warn | `response body not valid base64; sent as is` | `req` (axum: the client marked the body base64) |
-| warn | `invalid response header; responding 500` | `req` (axum: a header name or value from the client is not valid HTTP) |
+| warn | `invalid response header; responding 502` | `req` (axum: a header name or value from the client is not valid HTTP) |
+| warn | `invalid response status; responding 502` | `req`, `status` (axum: the client's status is not 100 to 999) |
 
 ### Client (`outpunch-client`)
 
@@ -129,6 +130,7 @@ The catalog. An event not listed here is added here first.
 | info | `request` | `req`, `method`, `path`, `status`, `duration_ms` (one line when it completes) |
 | warn | `local service failed` | `req`, `status` (502 or 504), `error` |
 | warn | `path climbs above the forward_to path; not forwarded` | `req`, `status` (400); never the path |
+| warn | `invalid method; not forwarded` | `req`, `status` (400); never the method |
 
 ## Limitations
 

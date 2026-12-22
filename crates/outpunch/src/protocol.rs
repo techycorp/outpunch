@@ -20,6 +20,61 @@ pub struct IncomingRequest {
     pub raw_path: Option<String>,
     /// The query string after `?` as the caller sent it; `None` when there is none or it is empty.
     pub raw_query: Option<String>,
+    /// Every request header as the framework gave it: repeats, order and name case kept. The
+    /// core drops the ones a proxy must not forward; see [`build_tunnel_request`]. `None` sends
+    /// no pairs, so clients use `headers`.
+    pub header_pairs: Option<Vec<HeaderPair>>,
+}
+
+/// One header line: its name as the framework gave it and the bytes of its value.
+///
+/// On the wire a JSON array: `[name, value]` when the value is UTF-8, otherwise
+/// `[name, base64 of the value, "base64"]`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeaderPair {
+    pub name: String,
+    pub value: Vec<u8>,
+}
+
+impl HeaderPair {
+    pub fn new(name: impl Into<String>, value: impl Into<Vec<u8>>) -> Self {
+        Self {
+            name: name.into(),
+            value: value.into(),
+        }
+    }
+}
+
+impl Serialize for HeaderPair {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match std::str::from_utf8(&self.value) {
+            Ok(text) => (&self.name, text).serialize(serializer),
+            Err(_) => (&self.name, BASE64.encode(&self.value), "base64").serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for HeaderPair {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+        let items: Vec<String> = Deserialize::deserialize(deserializer)?;
+        match <[String; 2]>::try_from(items) {
+            Ok([name, value]) => Ok(Self::new(name, value)),
+            Err(items) => match <[String; 3]>::try_from(items) {
+                Ok([name, value, encoding]) if encoding == "base64" => BASE64
+                    .decode(&value)
+                    .map(|bytes| Self::new(name, bytes))
+                    .map_err(|e| D::Error::custom(format!("header value not base64: {e}"))),
+                Ok([_, _, encoding]) => Err(D::Error::custom(format!(
+                    "unknown header value encoding: {encoding}"
+                ))),
+                Err(items) => Err(D::Error::invalid_length(
+                    items.len(),
+                    &"[name, value] or [name, value, \"base64\"]",
+                )),
+            },
+        }
+    }
 }
 
 /// Wire protocol: request sent from server to client over WebSocket.
@@ -49,6 +104,11 @@ pub struct TunnelRequest {
     /// it is empty. Used with `raw_path` instead of `query`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_query: Option<String>,
+    /// The request headers as the caller sent them, in order, repeats kept. Clients that have
+    /// them forward these instead of `headers`, even when the list is empty; left out of the
+    /// JSON when `None` (servers that predate them), and then clients use `headers`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header_pairs: Option<Vec<HeaderPair>>,
 }
 
 /// Wire protocol: response sent from client to server over WebSocket.
@@ -64,6 +124,11 @@ pub struct TunnelResponse {
     pub body: Option<String>,
     #[serde(default)]
     pub body_encoding: Option<String>,
+    /// The local service's response headers, in order, repeats kept. Adapters write these
+    /// instead of `headers`, even when the list is empty; left out of the JSON when `None`
+    /// (clients that predate them, and error responses), and then adapters write `headers`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header_pairs: Option<Vec<HeaderPair>>,
 }
 
 /// Largest message, in bytes, a server adapter accepts from a client that has not authenticated
@@ -191,6 +256,8 @@ pub fn serialize_response(resp: &TunnelResponse) -> String {
 }
 
 /// Build a TunnelRequest from an IncomingRequest, generating a request_id.
+/// The request headers go as given, less [`without_hop_by_hop`] and `Host`: the client's HTTP
+/// library sets `Host` from `forward_to`.
 pub fn build_tunnel_request(incoming: &IncomingRequest) -> TunnelRequest {
     TunnelRequest {
         msg_type: "request".to_string(),
@@ -204,7 +271,51 @@ pub fn build_tunnel_request(incoming: &IncomingRequest) -> TunnelRequest {
         body_encoding: incoming.body_encoding.clone(),
         raw_path: incoming.raw_path.clone(),
         raw_query: incoming.raw_query.clone(),
+        header_pairs: incoming.header_pairs.as_deref().map(|pairs| {
+            without_hop_by_hop(pairs)
+                .into_iter()
+                .filter(|pair| !pair.name.eq_ignore_ascii_case("host"))
+                .collect()
+        }),
     }
+}
+
+const HOP_BY_HOP: [&str; 9] = [
+    "connection",
+    "keep-alive",
+    "proxy-connection",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "te",
+    "trailer",
+    "transfer-encoding",
+    "upgrade",
+];
+
+/// `pairs` without the headers a proxy must not forward: the hop-by-hop ones (`Connection`,
+/// `Keep-Alive`, `Proxy-Connection`, `Proxy-Authenticate`, `Proxy-Authorization`, `TE`, `Trailer`,
+/// `Transfer-Encoding`, `Upgrade`, and every header named in a `Connection` header), and
+/// `Content-Length` when there is a `Transfer-Encoding`. Names compare without case; everything
+/// else is kept as it is, in order.
+pub fn without_hop_by_hop(pairs: &[HeaderPair]) -> Vec<HeaderPair> {
+    let named = |name: &str| pairs.iter().any(|p| p.name.eq_ignore_ascii_case(name));
+    let in_connection: Vec<String> = pairs
+        .iter()
+        .filter(|p| p.name.eq_ignore_ascii_case("connection"))
+        .flat_map(|p| p.value.split(|&b| b == b','))
+        .map(|option| String::from_utf8_lossy(option).trim().to_ascii_lowercase())
+        .collect();
+    let chunked = named("transfer-encoding");
+    pairs
+        .iter()
+        .filter(|p| {
+            let name = p.name.to_ascii_lowercase();
+            !HOP_BY_HOP.contains(&name.as_str())
+                && !in_connection.contains(&name)
+                && !(chunked && name == "content-length")
+        })
+        .cloned()
+        .collect()
 }
 
 /// A request body as it goes on the wire: `(body, body_encoding)`. No body when `bytes` is
@@ -238,8 +349,9 @@ pub fn error_response(request_id: &str, status: u16, message: &str) -> TunnelRes
         request_id: request_id.to_string(),
         status,
         headers: HashMap::from([("Content-Type".to_string(), "application/json".to_string())]),
-        body: Some(format!("{{\"error\":\"{message}\"}}")),
+        body: Some(serde_json::json!({ "error": message }).to_string()),
         body_encoding: None,
+        header_pairs: None,
     }
 }
 

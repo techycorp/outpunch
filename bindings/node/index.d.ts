@@ -17,6 +17,12 @@ export declare class OutpunchServer {
   handleRequest(request: IncomingRequest): Promise<TunnelResponse>
 }
 
+/** One header line: its name as given and the bytes of its value. */
+export interface HeaderPair {
+  name: string
+  value: Buffer
+}
+
 export interface IncomingRequest {
   service: string
   method: string
@@ -30,6 +36,8 @@ export interface IncomingRequest {
   rawPath?: string
   /** The query string after `?` as the caller sent it; absent when there is none or it is empty. */
   rawQuery?: string
+  /** Every request header as received (`req.rawHeaders`): repeats, order and name case kept. */
+  headerPairs?: Array<HeaderPair>
 }
 
 export interface ServerConfig {
@@ -46,7 +54,13 @@ export interface ServerConfig {
 export interface TunnelResponse {
   requestId: string
   status: number
+  /** One value per name; for clients that predate `headerPairs`. */
   headers: Record<string, string>
+  /**
+   * Every response header, repeats kept; absent from clients that predate them (and on error
+   * responses), and then `headers` is what to write.
+   */
+  headerPairs?: Array<HeaderPair>
   body?: string
   bodyEncoding?: string
 }

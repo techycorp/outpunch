@@ -58,11 +58,19 @@ A problem the formal models, a review or production turned up, recorded with its
 
 An entry in [spec/FINDINGS.md](../spec/FINDINGS.md), each with a reproducing test and, where modeled, a TLC config and a mutation in `spec/mutations.txt` that undoes its fix.
 
+### Header Pair
+
+Short: one header line, as given.
+
+One line of a request's or response's headers, its name and value exactly as they arrived.
+
+On the wire it is `[name, value]`, or `[name, base64 of the value, "base64"]` when the value is not UTF-8, and a [Tunnel Request](#tunnel-request) or [Tunnel Response](#tunnel-response) carries them in order in `header_pairs`, repeated names kept, beside the old one-value `headers` map that still travels for older peers ([ADR 0006](decisions/0006-headers-as-ordered-pairs.md) (header pairs)).
+
 ### Incoming Request
 
 Short: what an adapter hands the core.
 
-What the adapter passes to the core: service, method, path, query, headers, body, body encoding (`base64` for a body that is not UTF-8), and the raw path and raw query (the path after the service and the query string exactly as the caller sent them). No `request_id` — the core generates that. This is the boundary type between the adapter and the core.
+What the adapter passes to the core: service, method, path, query, headers, body, body encoding (`base64` for a body that is not UTF-8), the raw path and raw query (the path after the service and the query string exactly as the caller sent them), and the request's [header pairs](#header-pair) as the framework gave them. No `request_id` — the core generates that. This is the boundary type between the adapter and the core.
 
 ### nmax
 
@@ -134,10 +142,10 @@ The outpunch client: the `outpunch-client` binary, or the same Rust library run 
 
 Short: a request on the wire, server to client.
 
-The wire protocol type sent over the WebSocket from server to client. Contains: `request_id`, `service`, `method`, `path`, `query`, `headers`, `body`, `body_encoding` when the body is base64, and `raw_path` and `raw_query`, the URL exactly as the caller sent it, which clients forward instead of the decoded `path` and `query` ([ADR 0005](decisions/0005-raw-request-target-on-the-wire.md) (raw request target)). Built by the core from an `IncomingRequest` plus a generated `request_id`. Adapters never see this type.
+The wire protocol type sent over the WebSocket from server to client. Contains: `request_id`, `service`, `method`, `path`, `query`, `headers`, `body`, `body_encoding` when the body is base64, and `raw_path` and `raw_query`, the URL exactly as the caller sent it, which clients forward instead of the decoded `path` and `query` ([ADR 0005](decisions/0005-raw-request-target-on-the-wire.md) (raw request target)), and `header_pairs`, the [header pairs](#header-pair) clients forward instead of `headers`. Built by the core from an `IncomingRequest` plus a generated `request_id`. Adapters never see this type.
 
 ### Tunnel Response
 
 Short: a response from the proxied service.
 
-A plain data struct representing the response from the proxied service. Contains: `request_id`, `status`, `headers`, `body`, `body_encoding`. Used as both the core's internal type and the JSON message sent back over the WebSocket.
+A plain data struct representing the response from the proxied service. Contains: `request_id`, `status`, `headers`, `header_pairs` (every response header as [header pairs](#header-pair), which adapters write instead of `headers`), `body`, `body_encoding`. Used as both the core's internal type and the JSON message sent back over the WebSocket.

@@ -92,6 +92,7 @@ async fn handle_tunnel(
         body_encoding,
         raw_path: Some(raw_path(&uri)),
         raw_query,
+        header_pairs: Some(header_pairs(&headers)),
     };
 
     let resp = server.handle_request(incoming).await;
@@ -242,6 +243,15 @@ fn extract_headers(headers: &HeaderMap) -> HashMap<String, String> {
         .collect()
 }
 
+/// Every header as hyper parsed it: each value of a repeated name (grouped by name, in order
+/// of the name's first line), names lowercase, values as bytes. The core drops hop-by-hop ones.
+fn header_pairs(headers: &HeaderMap) -> Vec<protocol::HeaderPair> {
+    headers
+        .iter()
+        .map(|(name, value)| protocol::HeaderPair::new(name.as_str(), value.as_bytes()))
+        .collect()
+}
+
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod tests;
@@ -250,8 +260,11 @@ fn tunnel_response_to_axum(resp: outpunch::protocol::TunnelResponse) -> Response
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD as BASE64;
 
-    let status = StatusCode::from_u16(resp.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     let req = protocol::short_id(&resp.request_id);
+    let Ok(status) = StatusCode::from_u16(resp.status) else {
+        warn!(req = %req, status = resp.status, "invalid response status; responding 502");
+        return bad_gateway();
+    };
 
     let body_bytes = match (resp.body, resp.body_encoding.as_deref()) {
         (Some(encoded), Some("base64")) => BASE64.decode(&encoded).unwrap_or_else(|_| {
@@ -264,15 +277,27 @@ fn tunnel_response_to_axum(resp: outpunch::protocol::TunnelResponse) -> Response
 
     let mut builder = Response::builder().status(status);
 
-    for (key, value) in &resp.headers {
-        builder = builder.header(key.as_str(), value.as_str());
+    // `header` appends, so repeated names keep every value.
+    match &resp.header_pairs {
+        Some(pairs) => {
+            for pair in pairs {
+                builder = builder.header(pair.name.as_str(), pair.value.as_slice());
+            }
+        }
+        None => {
+            for (key, value) in &resp.headers {
+                builder = builder.header(key.as_str(), value.as_str());
+            }
+        }
     }
 
     builder.body(Body::from(body_bytes)).unwrap_or_else(|_| {
-        warn!(req = %req, "invalid response header; responding 500");
-        Response::builder()
-            .status(StatusCode::INTERNAL_SERVER_ERROR)
-            .body(Body::from("internal error"))
-            .unwrap()
+        warn!(req = %req, "invalid response header; responding 502");
+        bad_gateway()
     })
+}
+
+/// The answer to a response from the client that is not valid HTTP.
+fn bad_gateway() -> Response {
+    (StatusCode::BAD_GATEWAY, "invalid response from client").into_response()
 }

@@ -37,10 +37,17 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
       # With no raw path the client uses the decoded path and query, so no raw query either.
       raw_query: raw_path && request.query_string.presence,
       headers: OutpunchRails.extract_proxy_headers(request.headers),
+      # What a new client forwards instead of :headers.
+      header_pairs: OutpunchRails.extract_proxy_header_pairs(request.headers),
       body: body
     }
 
+    sent = payload.slice(:path, :query, :headers, :raw_path, :raw_query, :header_pairs).deep_dup
     run_hook(:before_proxy, service_name, service_path, payload)
+    # A hook that edited only the fields older clients read must still take effect, so the newer
+    # fields that would override them are not sent.
+    old_url = edited_only?(payload, sent, %i[path query], %i[raw_path raw_query])
+    old_headers = edited_only?(payload, sent, %i[headers], %i[header_pairs])
 
     response_data = OutpunchRails.handle_request(
       service: service_name,
@@ -49,12 +56,15 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
       query: payload[:query],
       headers: payload[:headers],
       body: payload[:body],
-      raw_path: payload[:raw_path],
-      raw_query: payload[:raw_query]
+      raw_path: old_url ? nil : payload[:raw_path],
+      raw_query: old_url ? nil : payload[:raw_query],
+      header_pairs: old_headers ? nil : payload[:header_pairs]
     )
     result = OutpunchRails.success_response(response_data)
 
+    received = result.slice(:headers, :header_pairs).deep_dup
     run_hook(:after_proxy, service_name, service_path, payload, result: result)
+    result[:header_pairs] = nil if edited_only?(result, received, %i[headers], %i[header_pairs])
 
     render_tunnel_result(result)
   rescue Outpunch::HookHalt => e
@@ -110,17 +120,56 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
     end
   end
 
-  # Headers that describe the hop to the local service, not the response Rails sends.
-  SKIPPED_RESPONSE_HEADERS = %w[connection keep-alive transfer-encoding content-length].freeze
+  # Whether a hook changed some of the `old` fields of `now` (against `before`) and none of the
+  # `new` ones.
+  def edited_only?(now, before, old, new)
+    now.slice(*old) != before.slice(*old) && now.slice(*new) == before.slice(*new)
+  end
 
+  # Headers that describe the hop to the local service, not the response Rails sends (a new
+  # client already leaves them out of the pairs).
+  SKIPPED_RESPONSE_HEADERS = %w[connection keep-alive transfer-encoding].freeze
+
+  # Writes the local service's headers: the pairs, every value of a repeated name kept, or the
+  # map from a client that predates them.
   def render_tunnel_result(result)
-    (result[:headers] || {}).each do |key, value|
-      next if SKIPPED_RESPONSE_HEADERS.include?(key.downcase)
+    pairs = result[:header_pairs] || (result[:headers] || {}).to_a
+    body = result[:body].to_s
+    pairs.group_by { |key, _| key.downcase }.each do |name, named|
+      next if SKIPPED_RESPONSE_HEADERS.include?(name)
+      next if name == "content-length" && !keep_content_length?(named.map(&:last), body)
+      next @tunnel_cache_control = header_value(named.map(&:last)) if name == "cache-control"
 
       # Rails' cookie handling looks up "Set-Cookie" by its canonical spelling.
-      response.headers[key.split("-").map(&:capitalize).join("-")] = value
+      response.headers[name.split("-").map(&:capitalize).join("-")] = header_value(named.map(&:last))
     end
     render body: result[:body], status: result[:status]
+  end
+
+  # The Rack response. Rails rewrites Cache-Control when it commits the response
+  # (`max-age=60` becomes `max-age=60, private`) and expects one string there, so the local
+  # service's goes in only here, after the commit, as sent.
+  def to_a
+    status, headers, body = super
+    if @tunnel_cache_control
+      name = headers.keys.find { |key| key.casecmp?("cache-control") } || "cache-control"
+      headers[name] = @tunnel_cache_control
+    end
+    [status, headers, body]
+  end
+
+  # The local service's Content-Length, unless it does not fit the body (a hook rewrote the body):
+  # for HEAD the body is empty and the length is the one a GET would get.
+  def keep_content_length?(values, body)
+    request.head? || values == [body.bytesize.to_s]
+  end
+
+  # Rack 3 takes the values of a repeated header as an array, Rack 2 as one string with a
+  # newline between them.
+  def header_value(values)
+    return values.first if values.one?
+
+    Gem::Version.new(::Rack.release) >= Gem::Version.new("3") ? values : values.join("\n")
   end
 
   def render_error(status, message)

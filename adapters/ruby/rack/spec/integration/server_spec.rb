@@ -49,6 +49,14 @@ RSpec.describe Outpunch::Rack::Server do
       expect(result[:headers]).not_to have_key("Content-Type")
     end
 
+    it "passes the header pairs on as they are, an empty list as empty, nil when the client sent none" do
+      pairs = [%w[set-cookie a=1], %w[set-cookie b=2], ["x-bytes", "Jos\xE9".b]]
+
+      expect([server.success_response("header_pairs" => pairs)[:header_pairs],
+              server.success_response("header_pairs" => [])[:header_pairs],
+              server.success_response("header_pairs" => nil)[:header_pairs]]).to eq([pairs, [], nil])
+    end
+
     it "decodes base64 body" do
       original = "Hello, World!"
       encoded = Base64.encode64(original)
@@ -102,6 +110,32 @@ RSpec.describe Outpunch::Rack::Server do
       expect(result).to eq(
         "AUTHORIZATION" => "Bearer token",
       )
+    end
+  end
+
+  describe "#extract_proxy_header_pairs" do
+    it "lists every header in the env's order, Content-Type and Content-Length included, values as they are" do
+      env = {
+        "HTTP_HOST" => "example.com",
+        "CONTENT_TYPE" => "text/plain",
+        "HTTP_COOKIE" => "a=1, b=2",
+        "CONTENT_LENGTH" => "0",
+        "HTTP_X_BYTES" => "Jos\xE9".b,
+        "HTTP_VERSION" => "HTTP/1.1",
+        "rack.input" => StringIO.new
+      }
+
+      expect(server.extract_proxy_header_pairs(env)).to eq(
+        [%w[HOST example.com], %w[CONTENT-TYPE text/plain], ["COOKIE", "a=1, b=2"], %w[CONTENT-LENGTH 0],
+         ["X-BYTES", "Jos\xE9".b]]
+      )
+    end
+
+    it "leaves out the caller's Connection header and every header it names, whatever the case" do
+      env = { "HTTP_CONNECTION" => "X-User-Id, keep-alive,x_role", "HTTP_X_USER_ID" => "forged",
+              "HTTP_KEEP_ALIVE" => "timeout=5", "HTTP_X_ROLE" => "admin", "HTTP_X_KEPT" => "1" }
+
+      expect(server.extract_proxy_header_pairs(env)).to eq([%w[X-KEPT 1]])
     end
   end
 end
