@@ -52,6 +52,13 @@ pub struct TunnelResponse {
     pub body_encoding: Option<String>,
 }
 
+/// Largest message, in bytes, a server adapter accepts from a client that has not authenticated
+/// yet; a larger one closes the connection. The only message expected then is the auth message,
+/// `{"type":"auth","token":…,"service":…}`, about 60 bytes plus the token and the service name:
+/// 8 KiB leaves room for a token of several KiB, far below the tens of MiB a WebSocket library
+/// accepts by default. Authenticated clients get the library's own limits.
+pub const MAX_AUTH_MESSAGE_SIZE: usize = 8 * 1024;
+
 /// Wire protocol: auth message sent from client to server.
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 pub struct AuthMessage {
