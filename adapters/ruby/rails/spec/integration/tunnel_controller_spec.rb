@@ -14,6 +14,11 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     allow(OutpunchRails).to receive(:handle_request) { |**kwargs| responder.call(kwargs) }
   end
 
+  # Runs the example with the controller extended by `body`, as a host's base controller could.
+  def host_controller(&body)
+    stub_const("Outpunch::TunnelController", Class.new(described_class, &body))
+  end
+
   before do
     Outpunch::Rack::Hooks.clear!
     OutpunchRails.configuration.authorize_service = nil
@@ -252,6 +257,20 @@ RSpec.describe Outpunch::TunnelController, type: :request do
       status = status_of("/outpunch/#{service_name}?service_path=api/generate-report")
 
       expect([status, @forwarded.slice(:path, :raw_path), hook_calls]).to eq([200, { path: "", raw_path: "" }, []])
+    end
+
+    # A host app may decide on params in a before_action (whether a path needs a login, say).
+    it "gives the host app's before_action the service and path of the URL, whatever the other parameters say" do
+      seen = []
+      host_controller { before_action { seen << params.values_at(:service_name, :service_path) } }
+      connect_tunnel
+      forged = { service_name: "other", service_path: "api/geocode" }
+      ["", "/api/test"].each do |path|
+        get "/outpunch/#{service_name}#{path}?#{forged.to_query}"
+        post "/outpunch/#{service_name}#{path}", params: forged.to_json, headers: { "CONTENT_TYPE" => "application/json" }
+      end
+
+      expect(seen).to eq([[service_name, ""]] * 2 + [[service_name, "api/test"]] * 2)
     end
   end
 
@@ -521,6 +540,26 @@ RSpec.describe Outpunch::TunnelController, type: :request do
       failed = status_and_type({}) { |_result| raise "boom" }
 
       expect([halted, failed]).to eq([[402, ["application/json; charset=utf-8"]], [502, ["application/json; charset=utf-8"]]])
+    end
+
+    it "is the one a host after_action set" do
+      host_controller { after_action { response.headers["Content-Type"] = "text/csv" } }
+
+      expect(status_and_type({})).to eq([200, ["text/csv"]])
+    end
+
+    # Assigned, since Rails refuses a second render.
+    it "is the one of a host's error answer when an after_action raised" do
+      host_controller do
+        after_action { raise "boom" }
+        rescue_from(RuntimeError) do
+          self.status = 500
+          self.content_type = "application/json"
+          self.response_body = '{"error":"host"}'
+        end
+      end
+
+      expect(status_and_type({})).to eq([500, ["application/json; charset=utf-8"]])
     end
 
     it "is JSON on the error when the local service's response cannot be rendered" do

@@ -5,7 +5,7 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
 
   def proxy
     service_name = params[:service_name]
-    # From the route: params would take a service_path query parameter when the URL has no path.
+    # From the route, never from a query or body parameter.
     service_path = request.path_parameters[:service_path].to_s
 
     return render_error(400, "Service name required") if service_name.blank?
@@ -116,8 +116,9 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
 
   # Whether the client's URL parser could turn the path into another one than the hooks match: it
   # resolves dot segments, reads "\" as "/", cuts at "#" and drops control characters and spaces.
-  # Dot segments count as the client's own climb check reads them, in the decoded path and in that
-  # path decoded once more: "\" separates, tabs and line breaks are ignored, ";" ends a segment.
+  # Dot segments count as the client's own climb check reads them: "\" separates, tabs and line
+  # breaks are ignored, ";" ends a segment. The path is decoded once more first, which only protects
+  # services that decode twice: what is sent keeps "%252e" encoded.
   def ambiguous_path?(path, raw_path)
     return true if raw_path&.b&.match?(/[\\#\x00-\x20\x7f]/n)
 
@@ -171,17 +172,21 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
     end
     untyped = response.headers["Content-Type"].blank?
     render body: result[:body], status: result[:status]
-    # Set only once rendered: a failed render is answered with a JSON error, which keeps its type.
-    @tunnel_untyped = untyped
+    return unless untyped
+
+    # Without the type render gave it; a host after_action or rescue_from may still set one.
+    response.headers.delete("Content-Type")
+    @tunnel_untyped = true
   end
 
   # The Rack response. Rails rewrites Cache-Control when it commits the response
   # (`max-age=60` becomes `max-age=60, private`) and expects one string there, so the local
-  # service's goes in only here, after the commit, as sent. Rails also gives a body without a
-  # Content-Type one of its own (text/plain or text/html), taken out here.
+  # service's goes in only here, after the commit, as sent. The commit also gives a response still
+  # without a Content-Type text/html, taken out here.
   def to_a
+    untyped = @tunnel_untyped && response.headers["Content-Type"].blank?
     status, headers, body = super
-    headers.delete_if { |key, _| key.casecmp?("content-type") } if @tunnel_untyped
+    headers.delete_if { |key, _| key.casecmp?("content-type") } if untyped
     if @tunnel_cache_control
       name = headers.keys.find { |key| key.casecmp?("cache-control") } || "cache-control"
       headers[name] = @tunnel_cache_control
