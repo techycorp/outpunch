@@ -488,6 +488,128 @@ async fn client_sending_close_frame_disconnects_cleanly() {
     }
 }
 
+// --- the pre-auth message cap (Q9, docs/questions/closed/Q9-response-size-limit.md) ---
+
+fn server_with_long_auth_timeout() -> OutpunchServer {
+    OutpunchServer::new(ServerConfig {
+        secret: "test-secret".to_string(),
+        timeout: Duration::from_secs(5),
+        auth_timeout: Duration::from_secs(60),
+        ..ServerConfig::default()
+    })
+}
+
+/// A valid auth message for "my-service", padded with an extra field to exactly `len` bytes.
+fn padded_auth(len: usize) -> String {
+    let unpadded = r#"{"type":"auth","token":"test-secret","service":"my-service","pad":""}"#.len();
+    format!(
+        r#"{{"type":"auth","token":"test-secret","service":"my-service","pad":"{}"}}"#,
+        "x".repeat(len - unpadded)
+    )
+}
+
+/// Sends `msg` as the first message of a new connection and returns what the server sends first:
+/// `None` when the connection ends instead (closed, reset or a close frame), within 10 s.
+async fn first_reply_to(base_url: &str, msg: WsMessage) -> Option<String> {
+    let ws_url = base_url.replace("http://", "ws://") + "/ws";
+    let (ws, _) = connect_async(&ws_url).await.unwrap();
+    let (mut sink, mut stream) = ws.split();
+    sink.send(msg).await.unwrap();
+    let first = tokio::time::timeout(Duration::from_secs(10), stream.next())
+        .await
+        .expect("the connection is still open, with no reply");
+    match first {
+        Some(Ok(WsMessage::Text(text))) => Some(text.to_string()),
+        Some(Ok(WsMessage::Close(_))) | Some(Err(_)) | None => None,
+        Some(Ok(other)) => panic!("unexpected message: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn oversized_auth_message_closes_the_connection_unregistered() {
+    let (logs, _guard) = capture::start();
+    let base_url = start_server(server_with_long_auth_timeout()).await;
+    let auth = padded_auth(protocol::MAX_AUTH_MESSAGE_SIZE + 1);
+
+    let reply = first_reply_to(&base_url, WsMessage::text(auth)).await;
+
+    assert_eq!(reply, None, "the server answered instead of closing");
+    let resp = reqwest::get(format!("{base_url}/tunnel/my-service/api/test"))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 502, "the service was registered");
+    let event = logs.find("auth rejected");
+    assert_eq!(
+        (event.level, event.field("reason")),
+        (tracing::Level::WARN, Some("too_large"))
+    );
+    let fields = logs
+        .events()
+        .iter()
+        .flat_map(|e| e.fields.values().cloned())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(!fields.contains("test-secret"), "{fields}");
+}
+
+#[tokio::test]
+async fn auth_message_of_exactly_the_cap_is_accepted() {
+    let base_url = start_server(server_with_long_auth_timeout()).await;
+    let auth = padded_auth(protocol::MAX_AUTH_MESSAGE_SIZE);
+
+    let reply = first_reply_to(&base_url, WsMessage::text(auth)).await;
+
+    assert!(
+        matches!(
+            reply.as_deref().map(protocol::parse_message),
+            Some(Ok(Message::AuthOk(_)))
+        ),
+        "{reply:?}"
+    );
+}
+
+#[tokio::test]
+async fn oversized_binary_message_before_auth_closes_the_connection() {
+    let base_url = start_server(server_with_long_auth_timeout()).await;
+    let blob = vec![0u8; protocol::MAX_AUTH_MESSAGE_SIZE + 1];
+
+    let reply = first_reply_to(&base_url, WsMessage::Binary(blob.into())).await;
+
+    assert_eq!(reply, None);
+}
+
+#[tokio::test]
+async fn large_response_after_auth_goes_through() {
+    const BODY_SIZE: usize = 8 * 1024 * 1024;
+    let base_url = start_server(server_with_long_auth_timeout()).await;
+    let (mut sink, mut stream) = connect_client(&base_url, "test-secret", "my-service").await;
+    let client_handle = tokio::spawn(async move {
+        while let Some(Ok(WsMessage::Text(text))) = stream.next().await {
+            if let Ok(Message::Request(req)) = protocol::parse_message(&text) {
+                let resp = protocol::TunnelResponse {
+                    msg_type: "response".to_string(),
+                    request_id: req.request_id,
+                    status: 200,
+                    headers: HashMap::new(),
+                    body: Some("x".repeat(BODY_SIZE)),
+                    body_encoding: None,
+                };
+                sink.send(WsMessage::text(protocol::serialize_response(&resp)))
+                    .await
+                    .unwrap();
+            }
+        }
+    });
+
+    let resp = reqwest::get(format!("{base_url}/tunnel/my-service/big"))
+        .await
+        .unwrap();
+
+    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.bytes().await.unwrap().len(), BODY_SIZE);
+    client_handle.abort();
+}
+
 #[tokio::test]
 async fn client_sending_binary_frame_is_ignored() {
     // Binary WS frames should be silently ignored — only text matters.

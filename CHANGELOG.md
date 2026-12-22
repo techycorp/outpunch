@@ -94,6 +94,13 @@
   instead of a 500.
 - **Error bodies are valid JSON whatever the message.** `{"error": "..."}` was built by pasting the
   message in, so a `"` or `\` in an HTTP library error made it invalid.
+- **axum and Node: a message over 8 KiB before auth closes the connection.** An unauthenticated
+  peer's first message (axum: any message before the first text message) larger than
+  `outpunch::protocol::MAX_AUTH_MESSAGE_SIZE` ends the connection at once, with no close handshake
+  (Node terminates the socket), and never reaches the core; before, it was taken as the auth message, padding and all. axum logs
+  `auth rejected` with `reason=too_large`. Authenticated clients keep the WebSocket library's own
+  limits, so large responses still go through. The message is still read in full before the check
+  (up to 64 MiB in axum, 100 MiB in Node). Rack and Rails are unchanged.
 - **Local services receive the URL exactly as the caller sent it.** Node and Rails decoded the query
   and the client joined it back unencoded, so `?q=a%26b` arrived as `q=a&b` and a value with `#`,
   `=` or `%` was corrupted; axum and Rails decoded `%2F` in the path; axum dropped `?flag` and
