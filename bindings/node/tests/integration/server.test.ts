@@ -480,11 +480,12 @@ test('response header pairs must be written with repeats, case and raw bytes', a
 });
 
 /** Starts the server with `hostMiddleware`, answers every request with `response`'s fields,
- * and returns the header lines the caller gets. */
-async function responseLinesFor(
+ * and returns the raw HTTP response the caller gets to a `method` request. */
+async function rawResponseFor(
   response: Record<string, unknown>,
   hostMiddleware?: (res: ServerResponse) => void,
-): Promise<string[]> {
+  method = 'GET',
+): Promise<Buffer> {
   const port = await startServer({ secret: 's', timeoutMs: 5000 }, hostMiddleware);
   const ws = await connectAndAuth(port, 's', 'svc');
   ws.on('message', (data) => {
@@ -495,11 +496,30 @@ async function responseLinesFor(
   });
   const raw = await rawExchange(
     port,
-    Buffer.from('GET /tunnel/svc/x HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n'),
+    Buffer.from(`${method} /tunnel/svc/x HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`),
   );
   ws.close();
+  return raw;
+}
+
+/** The header lines of `rawResponseFor`'s response, a 200. */
+async function responseLinesFor(
+  response: Record<string, unknown>,
+  hostMiddleware?: (res: ServerResponse) => void,
+): Promise<string[]> {
+  const raw = await rawResponseFor(response, hostMiddleware);
   expect(raw.toString('latin1')).toMatch(/^HTTP\/1\.1 200 /);
   return headerLines(raw);
+}
+
+/** A raw response's status, its lines that frame the body, and everything after the head. */
+function framing(raw: Buffer): { status: string; lines: string[]; rest: string } {
+  const text = raw.toString('latin1');
+  return {
+    status: text.split(' ')[1],
+    lines: headerLines(raw).filter((l) => /^(content-length|transfer-encoding):/i.test(l)),
+    rest: text.slice(text.indexOf('\r\n\r\n') + 4),
+  };
 }
 
 test('an empty response pair list must write no header from the map', async () => {
@@ -518,6 +538,73 @@ test('repeated response headers must survive headers the host app set before wri
   expect(lines.filter((l) => /^(set-cookie|x-powered-by):/i.test(l)).sort()).toStrictEqual([
     'Set-Cookie: a=1',
     'Set-Cookie: b=2',
+    'X-Powered-By: Express',
+  ]);
+});
+
+// --- Response framing ---
+
+// Node frames a body whose length it is not told as chunks.
+const CHUNKED_OK = { status: '200', lines: ['Transfer-Encoding: chunked'], rest: '2\r\nok\r\n0\r\n\r\n' };
+
+test.each([
+  { name: 'longer than the body', response: { headers: {}, header_pairs: [['Content-Length', '99']] } },
+  { name: 'shorter than the body', response: { headers: {}, header_pairs: [['content-length', '1']] } },
+  { name: 'longer than the body, in the map', response: { headers: { 'Content-Length': '99' } } },
+  {
+    name: 'sent twice with different values',
+    response: { headers: {}, header_pairs: [['Content-Length', '2'], ['content-length', '99']] },
+  },
+])('a Content-Length $name must be left out', async ({ response }) => {
+  const raw = await rawResponseFor(response);
+  expect(framing(raw)).toStrictEqual(CHUNKED_OK);
+});
+
+test('a Content-Length that matches the body in bytes must go through', async () => {
+  const raw = await rawResponseFor({ headers: {}, header_pairs: [['Content-Length', '3']], body: 'é!' });
+  expect(framing(raw)).toStrictEqual({ status: '200', lines: ['Content-Length: 3'], rest: 'Ã©!' });
+});
+
+test("a HEAD response must keep the local service's Content-Length", async () => {
+  const raw = await rawResponseFor(
+    { headers: {}, header_pairs: [['Content-Length', '52341']], body: undefined }, undefined, 'HEAD',
+  );
+  expect(framing(raw)).toStrictEqual({ status: '200', lines: ['Content-Length: 52341'], rest: '' });
+});
+
+test('conflicting Content-Lengths must be left out of a HEAD response', async () => {
+  const raw = await rawResponseFor(
+    { headers: {}, header_pairs: [['Content-Length', '5'], ['Content-Length', '99']], body: undefined },
+    undefined,
+    'HEAD',
+  );
+  const { status, lines, rest } = framing(raw);
+  expect([status, lines.filter((l) => /^content-length:/i.test(l)), rest]).toStrictEqual(['200', [], '']);
+});
+
+test("a 304 must keep the local service's Content-Length", async () => {
+  const raw = await rawResponseFor(
+    { status: 304, headers: {}, header_pairs: [['Content-Length', '52341']], body: undefined },
+  );
+  expect(framing(raw)).toStrictEqual({ status: '304', lines: ['Content-Length: 52341'], rest: '' });
+});
+
+// --- Rejected responses ---
+
+test("a 502 for an invalid header must keep the host's headers and none of the response's", async () => {
+  const raw = await rawResponseFor(
+    {
+      headers: {},
+      header_pairs: [['Set-Cookie', 'a=1'], ['Content-Length', '2'], ['Bad Name', 'x']],
+    },
+    (res) => res.setHeader('X-Powered-By', 'Express'),
+  );
+  expect(framing(raw)).toStrictEqual({
+    status: '502',
+    lines: ['Transfer-Encoding: chunked'],
+    rest: '1c\r\ninvalid response from client\r\n0\r\n\r\n',
+  });
+  expect(headerLines(raw).filter((l) => /^(set-cookie|x-powered-by):/i.test(l))).toStrictEqual([
     'X-Powered-By: Express',
   ]);
 });
