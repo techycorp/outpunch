@@ -113,7 +113,9 @@ Server → Client:  {
   "query": {"foo": "a&b"},
   "raw_path": "api/do%20thing",
   "raw_query": "foo=a%26b",
-  "headers": {"Authorization": "Bearer eyJ...", "Content-Type": "application/json"},
+  "headers": {"Authorization": "Bearer eyJ...", "Cookie": "b=2"},
+  "header_pairs": [["Authorization", "Bearer eyJ..."], ["Cookie", "a=1"], ["Cookie", "b=2"],
+                   ["X-Name", "Sm9z6Q==", "base64"]],
   "body": "...",
   "body_encoding": "base64"
 }
@@ -123,7 +125,8 @@ Client → Server:  {
   "request_id": "550e8400-e29b-41d4-a716-446655440000",
   "status": 200,
   "body": "...",
-  "headers": {"Content-Type": "application/pdf"},
+  "headers": {"content-type": "application/pdf", "set-cookie": "b=2"},
+  "header_pairs": [["content-type", "application/pdf"], ["set-cookie", "a=1"], ["set-cookie", "b=2"]],
   "body_encoding": "base64"
 }
 ```
@@ -149,11 +152,68 @@ spaces trimmed, dot segments resolved), and refuses it unless its path is `forwa
 below it, so a decoded `..#` or `..?x` can't climb either. Dot segments that stay inside (`a/../b`)
 are forwarded. Both checks apply to `raw_path` and to the decoded `path` alike.
 
+Headers travel verbatim as [header pairs](glossary.md#header-pair)
+([ADR 0006](decisions/0006-headers-as-ordered-pairs.md) (header pairs)): `header_pairs` lists every
+header in order, repeated names kept, each as `[name, value]`, or `[name, base64 of the value,
+"base64"]` when the value's bytes are not UTF-8. Adapters fill the request's pairs as their framework
+gives them, the client forwards them unchanged and returns every header of the local service's
+response the same way, and adapters write those back, repeats kept. `headers` (one value per name)
+still travels both ways for peers that predate the pairs, and is used when a peer sends none. A pair
+list is left out of the JSON only when there are none to send; an empty list is sent and means no
+headers. A Rails hook that edits only `headers` (or only the decoded `path` and `query`) gets those
+used: the controller then sends no pairs (or no raw URL fields), and likewise writes `headers` when
+an `after_proxy` hook edits only them.
+
+The tunnel never rewrites a header, except these, dropped on purpose:
+
+- **Hop-by-hop headers**, which describe one connection, not the message: `Connection` and every
+  header it names, `Keep-Alive`, `Proxy-Connection`, `Proxy-Authenticate`, `Proxy-Authorization`,
+  `TE`, `Trailer`, `Transfer-Encoding` and `Upgrade` (compared without case). The core drops them
+  from the request's pairs for every adapter, and the client from the response's; with a
+  `Transfer-Encoding`, `Content-Length` goes too. The Rack and Rails adapters drop the caller's
+  `Connection` and the headers it names before the `before_proxy` hook runs, so a caller cannot have
+  a header the hook adds removed. Bodies are buffered whole, so `Transfer-Encoding: chunked` could
+  not be honoured anyway, and an `Upgrade` cannot pass through.
+- **`Host`.** The core drops the caller's `Host` and the client's HTTP library sends `forward_to`'s
+  (`localhost:8080`); no `X-Forwarded-Host` or `Forwarded` is added. Whether to send the caller's
+  `Host` instead is open: [Q10 (host header)](questions/open/Q10-host-header.md).
+- **`Content-Length` that does not match the body.** On a request (a Rails `before_proxy` hook
+  rewrote the body), the client leaves it out and its HTTP library sets the right one; the caller's
+  own `Content-Length` goes through, `0` on an empty POST included. On a response (a Rails
+  `after_proxy` hook rewrote the body), the Rails controller leaves it out and Rails sets the right
+  one; a `HEAD` keeps the local service's.
+- **`Content-Type` and `Content-Length` on a 204 or 304, on Rails.** Rails removes both, and
+  `Rack::ConditionalGet` does so on the 304s it makes. On axum, hyper leaves out a `Content-Length`
+  other than `0` when the body is empty, except for a `HEAD`. Node keeps both.
+
+What each side can keep is what its framework or HTTP library gives:
+
+| Side | Order | Repeats | Name case | Value bytes |
+|---|---|---|---|---|
+| axum adapter (hyper), and the client both ways | grouped by name, in the order each name first appears | kept | lowercase | kept |
+| Node adapter (`req.rawHeaders`, `writeHead` with a list) | as received | kept | as received | kept |
+| Rails adapter, request (Rack env) | the env's | joined by the app server into one value | `X-FOO` | kept |
+| Rails adapter, response | grouped by name | kept (an array on Rack 3, newline-joined on Rack 2) | `X-Foo` (Rack 3: lowercase) | kept |
+
+Rails would rewrite some of a response: the controller puts the local service's `Cache-Control`
+back as sent after Rails normalises it, and keeps its `Content-Length` (so a `HEAD` gets the length a
+`GET` would). What the host app adds stays: its default headers (`X-Frame-Options` and others), a
+`Content-Type` when the local service sent none, middleware such as `Rack::ETag` and
+`Rack::ConditionalGet` (which can turn a 200 into a 304), session cookies; whether the tunnel should
+bypass them is open: [Q12 (rails added headers)](questions/open/Q12-rails-added-headers.md). The
+servers on both ends add headers of their own hop, such as `Date`, and Node `Connection` and
+`Keep-Alive`. The client's HTTP library adds `Accept: */*` when the caller sent no `Accept` (it cannot
+be turned off; by HTTP a missing `Accept` means the same, so it stays:
+[Q11 (default accept header)](questions/closed/Q11-default-accept-header.md)), and the client never
+uses a proxy from the environment or the system to reach the local service. The status
+code travels, not the reason phrase or HTTP version; 1xx responses and trailers do not travel.
+
 Bodies are JSON strings. A request body that is valid UTF-8 is sent as text with no `body_encoding`;
 any other request body is sent as base64 with `"body_encoding": "base64"`, and the client decodes it
-before forwarding. The adapters do not forward the caller's `Content-Length`; the client's HTTP library
-sets it from the body it sends. The client sends the local service's response bodies as base64; its
-own error responses (502, 504) are plain JSON text.
+before forwarding. The client sends the local service's response bodies as base64; its own error
+responses (400, 502, 504) are JSON text built by a JSON encoder, `{"error": "..."}`. An invalid method
+gets a 400 (`invalid method`) and is not forwarded. An adapter answers 502 when the client's
+response has a status or header its framework refuses.
 
 ### Heartbeat
 

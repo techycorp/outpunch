@@ -74,6 +74,10 @@ module Outpunch
       def extract_proxy_headers(headers)
         server.extract_proxy_headers(headers)
       end
+
+      def extract_proxy_header_pairs(env)
+        server.extract_proxy_header_pairs(env)
+      end
     end
   end
 end

@@ -66,7 +66,7 @@ A catch-all HTTP endpoint that accepts any method and any sub-path under `/tunne
 5. Block the current thread on a queue/promise, waiting for the response (with a timeout, e.g., 25 seconds).
 6. When the response arrives (or times out), return it to the original HTTP caller.
 
-**Header filtering:** Strip hop-by-hop headers (`Host`, `Connection`, `Upgrade`) before forwarding. Only forward meaningful request headers (e.g., `Authorization`, `Content-Type`, custom headers).
+**Header filtering:** Strip hop-by-hop headers (`Connection`, `Upgrade`) and `Host` before forwarding. Only forward meaningful request headers (e.g., `Authorization`, `Content-Type`, custom headers). (Outpunch today forwards every header but the hop-by-hop ones and `Host`, verbatim: see [product.md](product.md#requestresponse).)
 
 **Error responses:**
 - `502` — Tunnel offline or tunnel error

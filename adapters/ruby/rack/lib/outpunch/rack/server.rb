@@ -9,6 +9,7 @@ module Outpunch
     # Ruby-facing wrapper around the native outpunch core server.
     class Server
       HOP_BY_HOP = %w[HOST CONNECTION UPGRADE TRANSFER-ENCODING].freeze
+      BODY_KEYS = %w[CONTENT_TYPE CONTENT_LENGTH].freeze
       DEFAULT_MAX_BODY_SIZE = 10 * 1024 * 1024
 
       # client_idle_timeout: seconds a connected client may send nothing (not even a WebSocket
@@ -40,7 +41,8 @@ module Outpunch
       # forward these instead of the decoded path and query.
       # Raises Outpunch::NotConnectedError (a RuntimeError) when no client is connected
       # and Outpunch::TunnelTimeoutError (a Timeout::Error) on timeout.
-      def handle_request(service:, method:, path:, query:, headers:, body:, raw_path: nil, raw_query: nil)
+      def handle_request(service:, method:, path:, query:, headers:, body:, raw_path: nil, raw_query: nil,
+                         header_pairs: nil)
         @native.handle_request(
           service.to_s,
           method.to_s,
@@ -49,7 +51,8 @@ module Outpunch
           stringify(headers),
           body&.to_s,
           raw_path&.to_s,
-          raw_query.to_s.empty? ? nil : raw_query.to_s
+          raw_query.to_s.empty? ? nil : raw_query.to_s,
+          header_pairs&.map { |name, value| [name.to_s, value.to_s] }
         )
       end
 
@@ -67,6 +70,9 @@ module Outpunch
           status: data["status"] || 200,
           body: body,
           headers: headers,
+          # Every response header as [name, binary value], repeats kept; nil from clients that
+          # predate them, which send only the map in :headers.
+          header_pairs: data["header_pairs"],
           body_encoding: data["body_encoding"]
         }
       end
@@ -89,6 +95,21 @@ module Outpunch
           .select { |k, _| k.to_s.start_with?("HTTP_") || k.to_s == "CONTENT_TYPE" }
           .transform_keys { |k| k.to_s.delete_prefix("HTTP_").tr("_", "-") }
           .reject { |k, _| HOP_BY_HOP.include?(k) }
+      end
+
+      # Every request header in a Rack env as [name, value] pairs, in the env's order: the HTTP_
+      # keys and CONTENT_TYPE and CONTENT_LENGTH, named as Rack gives them ("X-FOO"), values as
+      # they are. The app server has already joined repeated headers into one value. HTTP_VERSION
+      # is the request line's version, not a header. The caller's Connection header and the
+      # headers it names are left out here, before a hook can add one of those names; the core
+      # drops the other hop-by-hop headers and Host.
+      def extract_proxy_header_pairs(env)
+        env = env.to_h
+        in_connection = env["HTTP_CONNECTION"].to_s.split(",").map { |name| name.strip.upcase.tr("_", "-") }
+        env
+          .select { |k, _| (k.to_s.start_with?("HTTP_") && k.to_s != "HTTP_VERSION") || BODY_KEYS.include?(k.to_s) }
+          .map { |k, v| [k.to_s.delete_prefix("HTTP_").tr("_", "-"), v.to_s] }
+          .reject { |name, _| name == "CONNECTION" || in_connection.include?(name) }
       end
 
       private

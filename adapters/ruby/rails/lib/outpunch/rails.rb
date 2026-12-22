@@ -60,5 +60,9 @@ module OutpunchRails
     def extract_proxy_headers(headers)
       Outpunch::Rack.extract_proxy_headers(headers)
     end
+
+    def extract_proxy_header_pairs(headers)
+      Outpunch::Rack.extract_proxy_header_pairs(headers)
+    end
   end
 end

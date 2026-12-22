@@ -49,6 +49,49 @@ RSpec.describe Outpunch::Server do
     runner&.join
   end
 
+  it "relays header pairs both ways, with repeats, case and raw bytes kept" do
+    conn, runner = authed_connection("svc")
+    client = Thread.new do
+      req = JSON.parse(conn.next_outgoing)
+      conn.push_message(JSON.generate(type: "response", request_id: req["request_id"], status: 200,
+                                      header_pairs: [%w[set-cookie a=1], %w[set-cookie b=2],
+                                                     ["x-bytes", "Sm9z6Q==", "base64"]]))
+      req
+    end
+
+    result = server.handle_request("svc", "GET", "x", {}, {}, nil, nil, nil,
+                                   [%w[Cookie a=1], %w[cookie b=2], ["X-Bytes", "Jos\xE9".b]])
+    sent = client.value
+
+    expect(sent["header_pairs"]).to eq([%w[Cookie a=1], %w[cookie b=2], ["X-Bytes", "Sm9z6Q==", "base64"]])
+    expect(result["header_pairs"]).to eq([%w[set-cookie a=1], %w[set-cookie b=2], ["x-bytes", "Jos\xE9".b]])
+  ensure
+    conn&.close
+    runner&.join
+  end
+
+  it "keeps an empty pair list apart from none, both ways" do
+    conn, runner = authed_connection("svc")
+    client = Thread.new do
+      2.times.map do |i|
+        req = JSON.parse(conn.next_outgoing)
+        extra = i.zero? ? { header_pairs: [] } : {}
+        conn.push_message(JSON.generate(type: "response", request_id: req["request_id"], status: 200, **extra))
+        req
+      end
+    end
+
+    empty = server.handle_request("svc", "GET", "x", {}, {}, nil, nil, nil, [])
+    none = server.handle_request("svc", "GET", "x", {}, {}, nil, nil, nil, nil)
+    sent = client.value
+
+    expect(sent.map { |req| req.fetch("header_pairs", :absent) }).to eq([[], :absent])
+    expect([empty["header_pairs"], none["header_pairs"]]).to eq([[], nil])
+  ensure
+    conn&.close
+    runner&.join
+  end
+
   def sent_body(body)
     conn, runner = authed_connection("svc")
     client = Thread.new do

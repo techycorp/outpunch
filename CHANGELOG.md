@@ -10,10 +10,29 @@
   takes them as optional 7th and 8th arguments, `Outpunch::Rack::Server#handle_request` as `raw_path:`
   and `raw_query:` keywords, and the Rails hook payload holds them. The decoded `path` and `query`
   are still sent.
-- **Rails: a `before_proxy` hook that rewrites `payload[:path]` or `payload[:query]` no longer
-  changes what a new client forwards.** The client forwards `payload[:raw_path]` and
-  `payload[:raw_query]` when there is a raw path; rewrite those instead (or set both to `nil` to
-  have the decoded fields used).
+- **Rails: a `before_proxy` hook that rewrites the URL is forwarded as it left it.** A new client
+  forwards `payload[:raw_path]` and `payload[:raw_query]` when there is a raw path. A hook that
+  changes only `payload[:path]` or `payload[:query]` and leaves the raw fields alone still has its
+  way: the controller then sends no raw fields, so the client uses the decoded ones. A hook that
+  changes the raw fields gets those forwarded.
+- **`request` and `response` messages carry `header_pairs`**, every header in order with repeats
+  kept ([ADR 0006](docs/decisions/0006-headers-as-ordered-pairs.md) (header pairs)). Rust:
+  `IncomingRequest`, `TunnelRequest` and `TunnelResponse` gain
+  `header_pairs: Option<Vec<HeaderPair>>`, so struct literals must set it (`None` sends none; an
+  empty list is sent and means no headers); `protocol::without_hop_by_hop` is new. Node:
+  `handleRequest` accepts `headerPairs` and its result may have `headerPairs`
+  (`{name, value: Buffer}`). Ruby: `Outpunch::Server#handle_request` takes them as an optional 9th
+  argument and returns `"header_pairs"` (`nil` when the client sent none);
+  `Outpunch::Rack::Server#handle_request` takes `header_pairs:`, `extract_proxy_header_pairs` is
+  new, `success_response` returns `:header_pairs`; the Rails hook payload holds `:header_pairs`.
+  The `headers` map is still sent both ways.
+- **Rails: hooks that edit headers are forwarded as they left them.** A new client forwards
+  `payload[:header_pairs]` instead of `payload[:headers]`. A `before_proxy` hook that changes only
+  `payload[:headers]` still has its way: the controller then sends no pairs, so the client uses the
+  map. Likewise in `after_proxy`: the controller writes `result[:header_pairs]`, unless the hook
+  changed only `result[:headers]`, which is then written. The caller's `Connection` header and the
+  headers it names are left out of `payload[:header_pairs]` before the hook runs, so a caller can no
+  longer have a header the hook added (`X-User-Id`, say) dropped as hop-by-hop.
 - **The copyright holder is TechyCorp.** The MIT license's notice now reads "Copyright (c) 2026
   TechyCorp"; the license itself is unchanged.
 - **Logging follows `docs/logging.md`.** The Rust crates log through `tracing`; the client CLI and the
@@ -58,10 +77,34 @@
 
 ### Fixed
 
+- **Repeated headers and header values that are not ASCII cross the tunnel.** A response with two
+  `Set-Cookie` lines reached the caller with only the last (likewise `Link`, `Vary`,
+  `WWW-Authenticate`); repeated request headers kept one value (axum, Node) or Node dropped all but
+  the first; values with bytes above 127 were dropped (axum, the client) or garbled (Node), and failed
+  the request on Rails. Headers now travel as they arrived, less the hop-by-hop ones a proxy must
+  drop; [product.md](docs/product.md#requestresponse) lists what each framework keeps (order, case).
+  Mixed versions: both sides must be from this release; an older peer on either side still sends and
+  reads one value per name, as before.
+- **An empty POST keeps its `Content-Length: 0`.** The caller's `Content-Length` was dropped and the
+  client's HTTP library sends none for an empty body, so some services answered 411. It now goes
+  through (new server and client).
+- **Rails: the local service's `Cache-Control` and `Content-Length` reach the caller as sent.** Rails
+  rewrote `Cache-Control` (`max-age=60` became `max-age=60, private`, `s-maxage=300` became `private,
+  s-maxage=300`, `no-cache, no-store` became `no-store`), and the controller dropped
+  `Content-Length`, so a `HEAD` got the wrong length. Two `Cache-Control` lines both reach the
+  caller (on Rails 8 they no longer give a 500). With any client version.
+- **The client no longer reaches the local service through a proxy.** With `HTTP_PROXY` or
+  `ALL_PROXY` set (or a system proxy), requests for `forward_to` went through it, which failed or
+  altered them.
+- **The client answers an invalid method with 400** instead of sending the request as `GET`.
+- **axum: a response from the client with an invalid status or header gets a 502**, as on Node,
+  instead of a 500.
+- **Error bodies are valid JSON whatever the message.** `{"error": "..."}` was built by pasting the
+  message in, so a `"` or `\` in an HTTP library error made it invalid.
 - **axum and Node: a message over 8 KiB before auth closes the connection.** An unauthenticated
   peer's first message (axum: any message before the first text message) larger than
-  `outpunch::protocol::MAX_AUTH_MESSAGE_SIZE` ends the connection at once, with no close handshake (Node terminates the socket), and
-  never reaches the core; before, it was taken as the auth message, padding and all. axum logs
+  `outpunch::protocol::MAX_AUTH_MESSAGE_SIZE` ends the connection at once, with no close handshake
+  (Node terminates the socket), and never reaches the core; before, it was taken as the auth message, padding and all. axum logs
   `auth rejected` with `reason=too_large`. Authenticated clients keep the WebSocket library's own
   limits, so large responses still go through. The message is still read in full before the check
   (up to 64 MiB in axum, 100 MiB in Node). Rack and Rails are unchanged.
@@ -83,8 +126,8 @@
   now gets `400 could not read request body`; only a body over `max_body_size` gets `413 request body
   too large` (and its log line).
 - **axum: a malformed response from the client is logged.** A body marked base64 that is not
-  base64 (still sent as is) and an invalid response header (still a 500) each log a warning with the
-  request id.
+  base64 (still sent as is) and an invalid response header or status (answered 502) each log a
+  warning with the request id.
 - **Rails keeps a file extension in the forwarded path.** `/outpunch/svc/files/report.pdf` reached the
   forward `files/report.pdf`. A single-segment URL with an extension (`/outpunch/svc.json`) no longer
   matches the route; it used to reach service `svc` with the extension dropped.
@@ -109,12 +152,13 @@
   Node server turned a request body that is not UTF-8 (an image, a zip) into text, replacing invalid
   bytes with U+FFFD, so uploads arrived corrupted and with the wrong length. Such a body now travels
   base64-encoded, with `"body_encoding": "base64"` on the `request` message, and the tunnel client
-  decodes it before forwarding; UTF-8 bodies travel as text, as before. The adapters no longer forward
-  the caller's `Content-Length`; the client sets it from the body it sends. Binary uploads need both
+  decodes it before forwarding; UTF-8 bodies travel as text, as before. The adapters leave the
+  caller's `Content-Length` out of the `headers` map; the client sets it from the body it sends (the
+  header pairs carry the caller's own, which the client keeps when it matches). Binary uploads need both
   the server and the client from this release: an older client forwards the base64 text as is.
 - **Ruby (Rack, Rails): the request's `Content-Type` reaches the local service.** Rack keeps it outside
   the `HTTP_` keys, so every POST or PUT arrived without one. `Content-Length` and
-  `Transfer-Encoding` are no longer forwarded.
+  `Transfer-Encoding` are left out of the `headers` map.
 - **Ruby (Rails): tunnelled responses keep their headers.** Every response went through `send_data`,
   which dropped `Set-Cookie`, `Location`, `Cache-Control` and `ETag` and forced `Content-Disposition:
   attachment`, so browsers downloaded HTML and JSON. The upstream headers are now copied as sent.

@@ -96,6 +96,7 @@ async fn response_plain_body() {
         headers: HashMap::from([("content-type".to_string(), "text/plain".to_string())]),
         body: Some("hello world".to_string()),
         body_encoding: None,
+        header_pairs: None,
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -126,6 +127,7 @@ async fn response_base64_body() {
         headers: HashMap::new(),
         body: Some(encoded),
         body_encoding: Some("base64".to_string()),
+        header_pairs: None,
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -144,6 +146,7 @@ async fn response_invalid_base64_falls_back_to_raw() {
         headers: HashMap::new(),
         body: Some("not valid base64!!!".to_string()),
         body_encoding: Some("base64".to_string()),
+        header_pairs: None,
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -163,6 +166,7 @@ async fn response_empty_body() {
         headers: HashMap::new(),
         body: None,
         body_encoding: None,
+        header_pairs: None,
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -192,6 +196,7 @@ async fn response_preserves_status_codes() {
             headers: HashMap::new(),
             body: None,
             body_encoding: None,
+            header_pairs: None,
         };
 
         let axum_resp = tunnel_response_to_axum(resp);
@@ -215,6 +220,7 @@ async fn response_multiple_headers() {
         ]),
         body: None,
         body_encoding: None,
+        header_pairs: None,
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -230,7 +236,7 @@ async fn response_multiple_headers() {
 }
 
 #[tokio::test]
-async fn response_with_invalid_header_name_returns_500() {
+async fn response_with_invalid_header_name_returns_502() {
     let resp = TunnelResponse {
         msg_type: "response".to_string(),
         request_id: "abc".to_string(),
@@ -238,11 +244,12 @@ async fn response_with_invalid_header_name_returns_500() {
         headers: HashMap::from([("invalid header\n".to_string(), "value".to_string())]),
         body: Some("ok".to_string()),
         body_encoding: None,
+        header_pairs: None,
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
-    // Invalid header name causes builder to fail, falls back to 500
-    assert_eq!(axum_resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    // Invalid header name causes builder to fail, falls back to 502
+    assert_eq!(axum_resp.status(), StatusCode::BAD_GATEWAY);
 }
 
 /// The fields of every captured event, so a test can check nothing from a message leaked.
@@ -264,6 +271,7 @@ async fn invalid_base64_response_body_is_logged() {
         headers: HashMap::new(),
         body: Some("not valid base64!!!".to_string()),
         body_encoding: Some("base64".to_string()),
+        header_pairs: None,
     };
 
     tunnel_response_to_axum(resp);
@@ -286,12 +294,13 @@ async fn invalid_response_header_is_logged() {
         headers: HashMap::from([("x-bad".to_string(), "secret-value\n".to_string())]),
         body: Some("ok".to_string()),
         body_encoding: None,
+        header_pairs: None,
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
 
-    assert_eq!(axum_resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    let event = logs.find("invalid response header; responding 500");
+    assert_eq!(axum_resp.status(), StatusCode::BAD_GATEWAY);
+    let event = logs.find("invalid response header; responding 502");
     assert_eq!(
         (event.level, event.field("req")),
         (tracing::Level::WARN, Some("abcdef12"))
@@ -829,6 +838,13 @@ async fn tunneled_target(target: &str) -> protocol::TunnelRequest {
 
 /// [`tunneled_target`] with the router nested under `nest` ("" for not nested).
 async fn tunneled_target_nested(nest: &str, target: &str) -> protocol::TunnelRequest {
+    let request = format!("GET {nest}{target} HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    tunneled_raw_nested(nest, request.as_bytes()).await
+}
+
+/// Sends `request` (raw bytes) over a plain TCP socket to a router nested under `nest`, and
+/// returns the request the client receives.
+async fn tunneled_raw_nested(nest: &str, request: &[u8]) -> protocol::TunnelRequest {
     use tokio::io::AsyncWriteExt;
     use tokio_tungstenite::tungstenite::Message as ClientMessage;
 
@@ -851,10 +867,7 @@ async fn tunneled_target_nested(nest: &str, target: &str) -> protocol::TunnelReq
     .unwrap();
     let _auth_ok = ws.next().await.unwrap().unwrap();
     let mut caller = tokio::net::TcpStream::connect(addr).await.unwrap();
-    caller
-        .write_all(format!("GET {nest}{target} HTTP/1.1\r\nHost: localhost\r\n\r\n").as_bytes())
-        .await
-        .unwrap();
+    caller.write_all(request).await.unwrap();
     let Some(Ok(ClientMessage::Text(text))) = ws.next().await else {
         panic!("no request reached the client");
     };
@@ -911,6 +924,106 @@ async fn the_decoded_path_and_query_are_still_sent_for_old_clients() {
     let req = tunneled_target("/tunnel/my-service/files/a%20b?q=1").await;
     assert_eq!(req.path, "files/a b");
     assert_eq!(req.query.get("q").map(String::as_str), Some("1"));
+}
+
+// --- headers verbatim ---
+
+fn pair(name: &str, value: &[u8]) -> protocol::HeaderPair {
+    protocol::HeaderPair::new(name, value)
+}
+
+fn blank_response(status: u16) -> TunnelResponse {
+    TunnelResponse {
+        msg_type: "response".to_string(),
+        request_id: "abc".to_string(),
+        status,
+        headers: HashMap::new(),
+        body: None,
+        body_encoding: None,
+        header_pairs: None,
+    }
+}
+
+#[tokio::test]
+async fn request_headers_are_sent_as_pairs_with_repeats_and_raw_bytes() {
+    let req = tunneled_raw_nested(
+        "",
+        b"POST /tunnel/my-service/x HTTP/1.1\r\nHost: localhost\r\nCookie: a=1\r\n\
+          X-Multi: one\r\nCookie: b=2\r\nX-Multi: two\r\nX-Bytes: Jos\xe9\r\n\
+          Connection: keep-alive\r\nContent-Length: 0\r\n\r\n",
+    )
+    .await;
+
+    assert_eq!(
+        req.header_pairs,
+        Some(vec![
+            pair("cookie", b"a=1"),
+            pair("cookie", b"b=2"),
+            pair("x-multi", b"one"),
+            pair("x-multi", b"two"),
+            pair("x-bytes", b"Jos\xe9"),
+            pair("content-length", b"0"),
+        ])
+    );
+}
+
+#[tokio::test]
+async fn an_empty_response_pair_list_writes_no_header_from_the_map() {
+    let resp = TunnelResponse {
+        headers: HashMap::from([
+            ("keep-alive".to_string(), "timeout=5".to_string()),
+            ("x-map".to_string(), "from-the-map".to_string()),
+        ]),
+        header_pairs: Some(vec![]),
+        ..blank_response(200)
+    };
+
+    let axum_resp = tunnel_response_to_axum(resp);
+
+    let names: Vec<&str> = axum_resp.headers().keys().map(|k| k.as_str()).collect();
+    assert_eq!(names, Vec::<&str>::new());
+}
+
+#[tokio::test]
+async fn response_header_pairs_are_written_with_repeats_and_raw_bytes() {
+    let resp = TunnelResponse {
+        headers: HashMap::from([("set-cookie".to_string(), "from-the-map".to_string())]),
+        header_pairs: Some(vec![
+            pair("set-cookie", b"a=1"),
+            pair("x-bytes", b"Jos\xe9"),
+            pair("set-cookie", b"b=2"),
+        ]),
+        ..blank_response(200)
+    };
+
+    let axum_resp = tunnel_response_to_axum(resp);
+
+    let cookies: Vec<&[u8]> = axum_resp
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .map(HeaderValue::as_bytes)
+        .collect();
+    assert_eq!(cookies, [b"a=1".as_slice(), b"b=2"]);
+    assert_eq!(
+        axum_resp
+            .headers()
+            .get("x-bytes")
+            .map(HeaderValue::as_bytes),
+        Some(b"Jos\xe9".as_slice())
+    );
+}
+
+#[tokio::test]
+async fn an_invalid_status_from_the_client_is_a_502() {
+    let (logs, _guard) = capture::start();
+    let axum_resp = tunnel_response_to_axum(blank_response(1000));
+    assert_eq!(axum_resp.status(), StatusCode::BAD_GATEWAY);
+    let event = logs.find("invalid response status; responding 502");
+    assert_eq!(
+        (event.level, event.field("req"), event.field("status")),
+        (tracing::Level::WARN, Some("abc"), Some("1000"))
+    );
 }
 
 #[tokio::test]

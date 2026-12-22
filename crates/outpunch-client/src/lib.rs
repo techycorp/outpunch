@@ -5,7 +5,9 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use futures_util::{SinkExt, StreamExt};
-use outpunch::protocol::{self, AuthMessage, Message, TunnelRequest, TunnelResponse, short_id};
+use outpunch::protocol::{
+    self, AuthMessage, HeaderPair, Message, TunnelRequest, TunnelResponse, short_id,
+};
 use tokio_tungstenite::connect_async_tls_with_config;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tracing::{error, info, warn};
@@ -317,9 +319,11 @@ async fn authenticate(
 
 /// The HTTP client for the local service.
 fn http_client() -> reqwest::Client {
-    // Redirects go back to the caller, with their Location and Set-Cookie.
+    // Redirects go back to the caller, with their Location and Set-Cookie. No proxy: the
+    // environment's or the system's proxy settings would send local requests through it.
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
         .build()
         .expect("reqwest client builds with default settings")
 }
@@ -427,24 +431,51 @@ pub async fn forward_request(
         );
     }
 
-    let mut http_req = client.request(req.method.parse().unwrap_or(reqwest::Method::GET), &url);
+    let Ok(method) = reqwest::Method::from_bytes(req.method.as_bytes()) else {
+        warn!(
+            req = %short_id(&req.request_id),
+            status = 400,
+            "invalid method; not forwarded"
+        );
+        return protocol::error_response(&req.request_id, 400, "invalid method");
+    };
+    let mut http_req = client.request(method, &url);
+    let body = req
+        .body
+        .as_deref()
+        .map(|body| protocol::decode_body(body, req.body_encoding.as_deref()));
 
-    for (key, value) in &req.headers {
-        http_req = http_req.header(key.as_str(), value.as_str());
+    // Pairs, even an empty list, win over the map, which only servers without pairs rely on.
+    if let Some(pairs) = &req.header_pairs {
+        let body_len = body.as_ref().map_or(0, Vec::len).to_string();
+        for pair in pairs {
+            // A Content-Length the body does not have (a server hook rewrote the body) would
+            // misframe the request; the HTTP library sets the right one instead.
+            if pair.name.eq_ignore_ascii_case("content-length") && pair.value != body_len.as_bytes()
+            {
+                continue;
+            }
+            http_req = http_req.header(pair.name.as_str(), pair.value.as_slice());
+        }
+    } else {
+        for (key, value) in &req.headers {
+            http_req = http_req.header(key.as_str(), value.as_str());
+        }
     }
 
-    if let Some(body) = &req.body {
-        http_req = http_req.body(protocol::decode_body(body, req.body_encoding.as_deref()));
+    if let Some(body) = body {
+        http_req = http_req.body(body);
     }
 
     match fetch(http_req.timeout(config.request_timeout)).await {
-        Ok((status, headers, body)) => TunnelResponse {
+        Ok((status, headers, header_pairs, body)) => TunnelResponse {
             msg_type: "response".to_string(),
             request_id: req.request_id.clone(),
             status,
             headers,
             body: Some(body),
             body_encoding: Some("base64".to_string()),
+            header_pairs,
         },
         Err(e) if e.is_timeout() => {
             warn!(
@@ -474,10 +505,17 @@ pub async fn forward_request(
     }
 }
 
-/// Sends the request and reads the whole response: its status, headers and base64 body.
-async fn fetch(
-    http_req: reqwest::RequestBuilder,
-) -> Result<(u16, HashMap<String, String>, String), reqwest::Error> {
+/// The response's status, its headers as a map (one value per name, for servers that predate
+/// header pairs), every header but the hop-by-hop ones as pairs, and its base64 body.
+type Fetched = (
+    u16,
+    HashMap<String, String>,
+    Option<Vec<HeaderPair>>,
+    String,
+);
+
+/// Sends the request and reads the whole response.
+async fn fetch(http_req: reqwest::RequestBuilder) -> Result<Fetched, reqwest::Error> {
     let resp = http_req.send().await?;
     let status = resp.status().as_u16();
     let headers = resp
@@ -485,7 +523,18 @@ async fn fetch(
         .iter()
         .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.to_string(), v.to_string())))
         .collect();
-    Ok((status, headers, BASE64.encode(resp.bytes().await?)))
+    let pairs: Vec<HeaderPair> = resp
+        .headers()
+        .iter()
+        .map(|(k, v)| HeaderPair::new(k.as_str(), v.as_bytes()))
+        .collect();
+    let header_pairs = Some(protocol::without_hop_by_hop(&pairs));
+    Ok((
+        status,
+        headers,
+        header_pairs,
+        BASE64.encode(resp.bytes().await?),
+    ))
 }
 
 #[cfg(test)]

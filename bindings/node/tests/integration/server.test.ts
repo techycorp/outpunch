@@ -1,5 +1,11 @@
 import { test, expect, afterEach } from 'vitest';
-import { createServer, request as httpRequest, type IncomingMessage, type Server } from 'node:http';
+import {
+  createServer,
+  request as httpRequest,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from 'node:http';
 import { connect, type Socket } from 'node:net';
 import { WebSocket } from 'ws';
 import { createOutpunchMiddleware } from '../../js/server.js';
@@ -11,11 +17,16 @@ afterEach(() => {
   httpServer = null;
 });
 
-function startServer(options: Parameters<typeof createOutpunchMiddleware>[0]): Promise<number> {
+/** `hostMiddleware` runs on each request before the adapter, as a host app's middleware would. */
+function startServer(
+  options: Parameters<typeof createOutpunchMiddleware>[0],
+  hostMiddleware: (res: ServerResponse) => void = () => {},
+): Promise<number> {
   return new Promise((resolve) => {
     const { handleRequest, handleUpgrade } = createOutpunchMiddleware(options);
 
     httpServer = createServer((req, res) => {
+      hostMiddleware(res);
       if (!handleRequest(req, res)) {
         res.writeHead(404);
         res.end('not found');
@@ -385,6 +396,130 @@ test('response headers are forwarded back to client', async () => {
   expect(resp.headers.get('x-custom-resp')).toBe('resp-value');
   expect(resp.headers.get('content-type')).toBe('application/json');
   ws.close();
+});
+
+/** Writes `request` (raw bytes, with `Connection: close`) to the server over TCP and returns
+ * everything it answers until it closes the connection. */
+function rawExchange(port: number, request: Buffer): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(port, '127.0.0.1', () => socket.write(request));
+    const chunks: Buffer[] = [];
+    socket.on('data', (chunk: Buffer) => chunks.push(chunk));
+    socket.on('end', () => resolve(Buffer.concat(chunks)));
+    socket.on('error', reject);
+  });
+}
+
+/** The header lines of a raw HTTP response head, as latin1 text (one char per byte). */
+function headerLines(raw: Buffer): string[] {
+  const head = raw.toString('latin1').split('\r\n\r\n')[0];
+  return head.split('\r\n').slice(1);
+}
+
+test('request headers must be sent as pairs with repeats, order, case and raw bytes', async () => {
+  const port = await startServer({ secret: 's', timeoutMs: 5000 });
+  const ws = await connectAndAuth(port, 's', 'svc');
+  const received = waitForMessage(ws);
+  const request = Buffer.concat([
+    Buffer.from(
+      'POST /tunnel/svc/x HTTP/1.1\r\nHost: localhost\r\nCookie: a=1\r\nX-Multi: one\r\n' +
+        'cookie: b=2\r\nX-Multi: two\r\nX-Bytes: Jos',
+    ),
+    Buffer.from([0xe9]),
+    Buffer.from('\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'),
+  ]);
+  const exchange = rawExchange(port, request).catch(() => Buffer.alloc(0));
+
+  const msg = JSON.parse(await received);
+
+  expect(msg.header_pairs).toStrictEqual([
+    ['Cookie', 'a=1'],
+    ['X-Multi', 'one'],
+    ['cookie', 'b=2'],
+    ['X-Multi', 'two'],
+    ['X-Bytes', Buffer.from('Jos\u00e9', 'latin1').toString('base64'), 'base64'],
+    ['Content-Length', '0'],
+  ]);
+  ws.close();
+  await exchange;
+});
+
+test('response header pairs must be written with repeats, case and raw bytes', async () => {
+  const port = await startServer({ secret: 's', timeoutMs: 5000 });
+  const ws = await connectAndAuth(port, 's', 'svc');
+  ws.on('message', (data) => {
+    const msg = JSON.parse(data.toString());
+    if (msg.type === 'request') {
+      ws.send(JSON.stringify({
+        type: 'response',
+        request_id: msg.request_id,
+        status: 200,
+        headers: { 'set-cookie': 'from-the-map' },
+        header_pairs: [
+          ['Set-Cookie', 'a=1'],
+          ['X-Bytes', Buffer.from('Jos\u00e9', 'latin1').toString('base64'), 'base64'],
+          ['set-cookie', 'b=2'],
+        ],
+        body: 'ok',
+      }));
+    }
+  });
+
+  const raw = await rawExchange(
+    port,
+    Buffer.from('GET /tunnel/svc/x HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n'),
+  );
+
+  const lines = headerLines(raw);
+  expect(lines.filter((l) => /^(set-cookie|x-bytes):/i.test(l))).toStrictEqual([
+    'Set-Cookie: a=1',
+    'X-Bytes: Jos\u00e9',
+    'set-cookie: b=2',
+  ]);
+  ws.close();
+});
+
+/** Starts the server with `hostMiddleware`, answers every request with `response`'s fields,
+ * and returns the header lines the caller gets. */
+async function responseLinesFor(
+  response: Record<string, unknown>,
+  hostMiddleware?: (res: ServerResponse) => void,
+): Promise<string[]> {
+  const port = await startServer({ secret: 's', timeoutMs: 5000 }, hostMiddleware);
+  const ws = await connectAndAuth(port, 's', 'svc');
+  ws.on('message', (data) => {
+    const msg = JSON.parse(data.toString());
+    if (msg.type === 'request') {
+      ws.send(JSON.stringify({ type: 'response', request_id: msg.request_id, status: 200, body: 'ok', ...response }));
+    }
+  });
+  const raw = await rawExchange(
+    port,
+    Buffer.from('GET /tunnel/svc/x HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n'),
+  );
+  ws.close();
+  expect(raw.toString('latin1')).toMatch(/^HTTP\/1\.1 200 /);
+  return headerLines(raw);
+}
+
+test('an empty response pair list must write no header from the map', async () => {
+  const lines = await responseLinesFor({
+    headers: { 'x-map': 'from-the-map', 'keep-alive': 'timeout=99' },
+    header_pairs: [],
+  });
+  expect(lines.filter((l) => /^(x-map|keep-alive):/i.test(l))).toStrictEqual([]);
+});
+
+test('repeated response headers must survive headers the host app set before writeHead', async () => {
+  const lines = await responseLinesFor(
+    { headers: {}, header_pairs: [['Set-Cookie', 'a=1'], ['Set-Cookie', 'b=2']] },
+    (res) => res.setHeader('X-Powered-By', 'Express'),
+  );
+  expect(lines.filter((l) => /^(set-cookie|x-powered-by):/i.test(l)).sort()).toStrictEqual([
+    'Set-Cookie: a=1',
+    'Set-Cookie: b=2',
+    'X-Powered-By: Express',
+  ]);
 });
 
 // --- Response body handling ---

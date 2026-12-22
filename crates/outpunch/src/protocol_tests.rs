@@ -14,6 +14,7 @@ fn serialize_and_parse_tunnel_request() {
         body_encoding: None,
         raw_path: Some("api/a%2Fb".to_string()),
         raw_query: Some("q=a%26b&x=1&x=2&flag".to_string()),
+        header_pairs: None,
     };
 
     let json = serialize_request(&req);
@@ -31,6 +32,7 @@ fn serialize_and_parse_tunnel_response() {
         headers: HashMap::from([("Content-Type".to_string(), "application/json".to_string())]),
         body: Some("ok".to_string()),
         body_encoding: None,
+        header_pairs: None,
     };
 
     let json = serialize_response(&resp);
@@ -134,6 +136,7 @@ fn build_tunnel_request_generates_unique_ids() {
         body_encoding: None,
         raw_path: None,
         raw_query: None,
+        header_pairs: None,
     };
 
     let req1 = build_tunnel_request(&incoming);
@@ -186,6 +189,7 @@ fn request_id_of_reads_only_request_messages() {
         body_encoding: None,
         raw_path: None,
         raw_query: None,
+        header_pairs: None,
     });
     assert_eq!(
         request_id_of(&serialize_request(&req)),
@@ -276,6 +280,7 @@ fn incoming_with_body(body: Option<&str>, encoding: Option<&str>) -> IncomingReq
         body_encoding: encoding.map(str::to_string),
         raw_path: None,
         raw_query: None,
+        header_pairs: None,
     }
 }
 
@@ -331,6 +336,177 @@ fn raw_fields_and_the_decoded_fallback_travel_together() {
     assert_eq!(value["raw_query"], "q=a%26b");
     assert_eq!(value["path"], "files/a/b");
     assert_eq!(value["query"]["q"], "a&b");
+}
+
+// --- header pairs ---
+
+fn pairs(list: &[(&str, &[u8])]) -> Vec<HeaderPair> {
+    list.iter().map(|(n, v)| HeaderPair::new(*n, *v)).collect()
+}
+
+#[test]
+fn a_header_pair_with_a_utf8_value_is_a_name_and_text() {
+    let json = serde_json::to_string(&HeaderPair::new("X-Name", "José")).unwrap();
+    assert_eq!(json, r#"["X-Name","José"]"#);
+}
+
+#[test]
+fn a_header_pair_with_a_non_utf8_value_is_base64_with_a_marker() {
+    let json = serde_json::to_string(&HeaderPair::new("x-raw", vec![0xe9, b'A'])).unwrap();
+    assert_eq!(json, r#"["x-raw","6UE=","base64"]"#);
+}
+
+#[test]
+fn header_pairs_round_trip_with_repeats_order_case_and_bytes() {
+    let req = build_tunnel_request(&IncomingRequest {
+        header_pairs: Some(pairs(&[
+            ("Cookie", b"a=1"),
+            ("X-Multi", b"one"),
+            ("cookie", b"b=2"),
+            ("X-Multi", b"two"),
+            ("X-Latin1", &[0x4a, 0x6f, 0x73, 0xe9]),
+        ])),
+        ..incoming_with_body(None, None)
+    });
+
+    let parsed = parse_message(&serialize_request(&req)).unwrap();
+
+    assert_eq!(parsed, Message::Request(req.clone()));
+    assert_eq!(req.header_pairs.map(|p| p.len()), Some(5));
+}
+
+/// The response message holding `pairs_json` as its `header_pairs`.
+fn response_with_pairs(pairs_json: &str) -> String {
+    format!(r#"{{"type":"response","request_id":"r","status":200,"header_pairs":{pairs_json}}}"#)
+}
+
+#[test]
+fn a_header_pair_with_an_unknown_encoding_is_refused() {
+    assert!(parse_message(&response_with_pairs(r#"[["a","YQ==","gzip"]]"#)).is_err());
+}
+
+#[test]
+fn a_header_pair_with_the_wrong_number_of_elements_is_refused() {
+    for pairs_json in [r#"[["a"]]"#, r#"[[]]"#, r#"[["a","b","base64","x"]]"#] {
+        assert!(
+            parse_message(&response_with_pairs(pairs_json)).is_err(),
+            "{pairs_json}"
+        );
+    }
+}
+
+#[test]
+fn a_header_pair_with_invalid_base64_is_refused() {
+    assert!(parse_message(&response_with_pairs(r#"[["a","not base64!","base64"]]"#)).is_err());
+}
+
+#[test]
+fn an_empty_pair_list_travels_and_is_not_the_same_as_none() {
+    // Every header given is hop-by-hop, so none is left to forward.
+    let req = build_tunnel_request(&IncomingRequest {
+        header_pairs: Some(pairs(&[("Connection", b"close"), ("TE", b"trailers")])),
+        ..incoming_with_body(None, None)
+    });
+    let json = serialize_request(&req);
+    let parsed = parse_message(&json).unwrap();
+    let response = parse_message(&response_with_pairs("[]")).unwrap();
+
+    assert_eq!(req.header_pairs, Some(vec![]));
+    assert!(json.contains(r#""header_pairs":[]"#), "{json}");
+    assert_eq!(parsed, Message::Request(req));
+    let Message::Response(response) = response else {
+        panic!("expected a response");
+    };
+    assert_eq!(response.header_pairs, Some(vec![]));
+}
+
+#[test]
+fn messages_without_header_pairs_parse_with_none() {
+    let request = r#"{"type":"request","request_id":"r1","service":"s","method":"GET","path":"p","headers":{"a":"1"}}"#;
+    let response = r#"{"type":"response","request_id":"r1","status":200,"headers":{"a":"1"}}"#;
+    let pairs_of = |raw: &str| match parse_message(raw) {
+        Ok(Message::Request(req)) => Some(req.header_pairs),
+        Ok(Message::Response(resp)) => Some(resp.header_pairs),
+        _ => None,
+    };
+    assert_eq!(
+        (pairs_of(request), pairs_of(response)),
+        (Some(None), Some(None))
+    );
+}
+
+#[test]
+fn header_pairs_are_left_out_of_the_json_when_none() {
+    let req = serialize_request(&build_tunnel_request(&incoming_with_body(None, None)));
+    let resp = serialize_response(&error_response("r", 502, "x"));
+    assert!(!req.contains("header_pairs"), "{req}");
+    assert!(!resp.contains("header_pairs"), "{resp}");
+}
+
+#[test]
+fn build_tunnel_request_carries_header_pairs_as_given() {
+    let given = pairs(&[
+        ("Cookie", b"a=1"),
+        ("X-Multi", b"one"),
+        ("cookie", b"b=2"),
+        ("X-Multi", b"two"),
+        ("Content-Length", b"0"),
+    ]);
+    let req = build_tunnel_request(&IncomingRequest {
+        header_pairs: Some(given.clone()),
+        ..incoming_with_body(None, None)
+    });
+    assert_eq!(req.header_pairs, Some(given));
+}
+
+#[test]
+fn build_tunnel_request_drops_hop_by_hop_headers_and_host() {
+    let req = build_tunnel_request(&IncomingRequest {
+        header_pairs: Some(pairs(&[
+            ("Host", b"app.example.com"),
+            ("Connection", b"keep-alive, X-Hop"),
+            ("X-Hop", b"named in Connection"),
+            ("Keep-Alive", b"timeout=5"),
+            ("Proxy-Connection", b"keep-alive"),
+            ("Proxy-Authorization", b"Basic x"),
+            ("Proxy-Authenticate", b"Basic"),
+            ("TE", b"trailers"),
+            ("Trailer", b"X-T"),
+            ("Transfer-Encoding", b"chunked"),
+            ("Content-Length", b"5"),
+            ("Upgrade", b"websocket"),
+            ("X-Kept", b"1"),
+        ])),
+        ..incoming_with_body(None, None)
+    });
+    assert_eq!(req.header_pairs, Some(pairs(&[("X-Kept", b"1")])));
+}
+
+#[test]
+fn without_hop_by_hop_ignores_case_and_keeps_content_length_alone() {
+    let kept = without_hop_by_hop(&pairs(&[
+        ("CONNECTION", b"X-FOO"),
+        ("x-foo", b"dropped"),
+        ("Content-Length", b"0"),
+        ("Set-Cookie", b"a=1"),
+        ("Set-Cookie", b"b=2"),
+    ]));
+    assert_eq!(
+        kept,
+        pairs(&[
+            ("Content-Length", b"0"),
+            ("Set-Cookie", b"a=1"),
+            ("Set-Cookie", b"b=2"),
+        ])
+    );
+}
+
+#[test]
+fn error_response_body_is_valid_json_whatever_the_message() {
+    let message = r#"local service error: "quoted" \ back	tab"#;
+    let resp = error_response("r", 502, message);
+    let body = serde_json::from_str::<serde_json::Value>(resp.body.as_deref().unwrap()).ok();
+    assert_eq!(body, Some(serde_json::json!({ "error": message })));
 }
 
 #[test]

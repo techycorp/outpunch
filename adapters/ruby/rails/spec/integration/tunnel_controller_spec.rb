@@ -275,6 +275,86 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     end
   end
 
+  describe "headers verbatim" do
+    # Every value of a response header, whichever form the Rack version uses for repeats.
+    def header_values(name)
+      Array(response.headers[name]).flat_map { |v| v.split("\n") }
+    end
+
+    it "passes every request header as a pair, Content-Length and raw bytes included" do
+      forwarded = nil
+      connect_tunnel { |kwargs| forwarded = kwargs; { "status" => 200, "body" => "", "headers" => {} } }
+
+      post "/outpunch/#{service_name}/#{service_path}", params: "",
+           headers: { "X-Multi" => "one", "X-Bytes" => "Jos\xE9".b }
+
+      expect(forwarded[:header_pairs]).to include(%w[X-MULTI one], ["X-BYTES", "Jos\xE9".b], %w[CONTENT-LENGTH 0])
+    end
+
+    it "writes every response header pair, repeats kept, instead of the map" do
+      connect_tunnel do |_kwargs|
+        { "status" => 200, "body" => "ok", "headers" => { "set-cookie" => "map=1" },
+          "header_pairs" => [%w[set-cookie a=1], %w[x-multi one], %w[set-cookie b=2], %w[x-multi two]] }
+      end
+
+      get "/outpunch/#{service_name}/#{service_path}"
+
+      expect([header_values("Set-Cookie"), header_values("X-Multi")]).to eq([%w[a=1 b=2], %w[one two]])
+    end
+
+    ["max-age=60", "s-maxage=300", "no-cache, no-store", "no-cache, max-age=0", "public, max-age=60"].each do |sent|
+      it "keeps the local service's Cache-Control #{sent.inspect} as sent" do
+        connect_tunnel do |_kwargs|
+          { "status" => 200, "body" => "ok", "headers" => {}, "header_pairs" => [["cache-control", sent]] }
+        end
+
+        get "/outpunch/#{service_name}/#{service_path}"
+
+        expect(response.headers["Cache-Control"]).to eq(sent)
+      end
+    end
+
+    # Calls the app directly: the request-spec response parses Cache-Control as one string.
+    it "writes every Cache-Control line of the local service" do
+      connect_tunnel do |_kwargs|
+        { "status" => 200, "body" => "ok", "headers" => {},
+          "header_pairs" => [%w[cache-control max-age=60], %w[cache-control public]] }
+      end
+
+      status, headers, body = Rails.application.call(::Rack::MockRequest.env_for("/outpunch/#{service_name}/x"))
+      body.close if body.respond_to?(:close)
+      values = headers.select { |key, _| key.casecmp?("cache-control") }.values
+                      .flat_map { |value| Array(value).flat_map { |v| v.split("\n") } }
+
+      expect([status, values]).to eq([200, %w[max-age=60 public]])
+    end
+
+    it "keeps the local service's Content-Length for a HEAD request" do
+      connect_tunnel do |_kwargs|
+        { "status" => 200, "body" => "", "headers" => {},
+          "header_pairs" => [%w[content-type application/pdf], %w[content-length 52341]] }
+      end
+
+      head "/outpunch/#{service_name}/#{service_path}"
+
+      expect([response.status, response.headers["Content-Length"]]).to eq([200, "52341"])
+    end
+
+    # Calls the app directly: the request-spec response recomputes Content-Length from the body.
+    it "keeps a Content-Length that matches the body and drops one that does not" do
+      lengths = %w[2 99].map do |length|
+        connect_tunnel do |_kwargs|
+          { "status" => 200, "body" => "ok", "headers" => {}, "header_pairs" => [["content-length", length]] }
+        end
+        _status, headers, body = Rails.application.call(::Rack::MockRequest.env_for("/outpunch/#{service_name}/x"))
+        body.close if body.respond_to?(:close)
+        headers.find { |key, _| key.casecmp?("content-length") }&.last
+      end
+
+      expect(lengths).to eq(["2", nil])
+    end
+  end
+
   describe "base64 response that is not a download" do
     it "keeps the upstream headers and sends no Content-Disposition" do
       connect_tunnel do |_kwargs|
@@ -372,10 +452,88 @@ RSpec.describe Outpunch::TunnelController, type: :request do
 
       expect(hook_module.calls[:before].length).to eq(1)
       expect(hook_module.calls[:before].first[:path]).to eq(service_path)
-      expect(hook_module.calls[:before].first[:payload]).to include(:request_id, :method, :path)
+      expect(hook_module.calls[:before].first[:payload]).to include(:request_id, :method, :path, :header_pairs)
 
       expect(hook_module.calls[:after].length).to eq(1)
       expect(hook_module.calls[:after].first[:result]).to include(:status, :body)
+    end
+  end
+
+  describe "hooks that edit headers or the URL" do
+    after { OutpunchRails.configuration.hooks = Outpunch::Rack::Hooks }
+
+    # Installs hooks whose before_proxy and after_proxy run the given blocks, and returns the
+    # kwargs handle_request receives for a GET of `target` with `headers`.
+    def forwarded_with(before: ->(_payload) {}, after: ->(_result) {}, target: "/outpunch/#{service_name}/a%2Fb?q=1",
+                       headers: {}, response: { "status" => 200, "body" => "ok", "headers" => {} })
+      forwarded = nil
+      connect_tunnel { |kwargs| forwarded = kwargs; response }
+      hooks = Module.new
+      hooks.define_singleton_method(:before_proxy) { |payload:, **| before.call(payload) }
+      hooks.define_singleton_method(:after_proxy) { |result:, **| after.call(result) }
+      OutpunchRails.configuration.hooks = hooks
+      get target, headers: headers
+      forwarded
+    end
+
+    it "keeps a header a before_proxy hook adds when the caller names it in Connection" do
+      forwarded = forwarded_with(
+        headers: { "Connection" => "x-user-id", "X-User-Id" => "forged" },
+        before: lambda do |payload|
+          payload[:header_pairs].reject! { |name, _| name.casecmp?("x-user-id") }
+          payload[:header_pairs] << %w[X-User-Id 42]
+        end
+      )
+
+      names = forwarded[:header_pairs].map { |name, _| name.downcase }
+      expect([names.include?("connection"), forwarded[:header_pairs].select { |n, _| n.casecmp?("x-user-id") }])
+        .to eq([false, [%w[X-User-Id 42]]])
+    end
+
+    it "sends no header pairs when a before_proxy hook changed only the header map" do
+      forwarded = forwarded_with(
+        headers: { "X-User-Id" => "forged" },
+        before: ->(payload) { payload[:headers].delete("X-USER-ID") }
+      )
+
+      expect([forwarded[:header_pairs], forwarded[:headers].key?("X-USER-ID")]).to eq([nil, false])
+    end
+
+    it "keeps the header pairs when a before_proxy hook changed them too" do
+      forwarded = forwarded_with(
+        headers: { "X-User-Id" => "forged" },
+        before: lambda do |payload|
+          payload[:headers].delete("X-USER-ID")
+          payload[:header_pairs].reject! { |name, _| name.casecmp?("x-user-id") }
+        end
+      )
+
+      expect(forwarded[:header_pairs]).to be_an(Array).and(satisfy { |pairs| pairs.none? { |n, _| n == "X-USER-ID" } })
+    end
+
+    it "sends no raw path or query when a before_proxy hook changed only the decoded ones" do
+      results = [->(p) { p[:path] = "other" }, ->(p) { p[:query] = { "q" => "2" } }].map do |edit|
+        forwarded = forwarded_with(before: edit)
+        [forwarded[:raw_path], forwarded[:raw_query]]
+      end
+
+      expect(results).to eq([[nil, nil], [nil, nil]])
+    end
+
+    it "keeps the raw path and query when a before_proxy hook changed none of the URL fields" do
+      forwarded = forwarded_with(before: ->(p) { p[:body] = "x" })
+
+      expect([forwarded[:raw_path], forwarded[:raw_query]]).to eq(["a%2Fb", "q=1"])
+    end
+
+    it "writes the header map when an after_proxy hook changed only the map" do
+      forwarded_with(
+        response: { "status" => 200, "body" => "ok", "headers" => { "x-secret" => "1", "x-kept" => "1" },
+                    "header_pairs" => [%w[x-secret 1], %w[x-kept 1]] },
+        after: ->(result) { result[:headers].delete("x-secret") }
+      )
+
+      expect([response.headers["X-Secret"], response.headers["X-Kept"]]).to eq([nil, "1"])
     end
   end
 
