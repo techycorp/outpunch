@@ -454,8 +454,7 @@ pub async fn forward_request(
         for pair in &req.header_pairs {
             // A Content-Length the body does not have (a server hook rewrote the body) would
             // misframe the request; the HTTP library sets the right one instead.
-            if pair.name.eq_ignore_ascii_case("content-length")
-                && pair.value != body_len.as_bytes()
+            if pair.name.eq_ignore_ascii_case("content-length") && pair.value != body_len.as_bytes()
             {
                 continue;
             }
@@ -524,7 +523,12 @@ async fn fetch(http_req: reqwest::RequestBuilder) -> Result<Fetched, reqwest::Er
         .map(|(k, v)| HeaderPair::new(k.as_str(), v.as_bytes()))
         .collect();
     let header_pairs = protocol::without_hop_by_hop(&pairs);
-    Ok((status, headers, header_pairs, BASE64.encode(resp.bytes().await?)))
+    Ok((
+        status,
+        headers,
+        header_pairs,
+        BASE64.encode(resp.bytes().await?),
+    ))
 }
 
 #[cfg(test)]

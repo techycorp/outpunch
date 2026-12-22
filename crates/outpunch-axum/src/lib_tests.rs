@@ -989,7 +989,10 @@ async fn response_header_pairs_are_written_with_repeats_and_raw_bytes() {
         .collect();
     assert_eq!(cookies, [b"a=1".as_slice(), b"b=2"]);
     assert_eq!(
-        axum_resp.headers().get("x-bytes").map(HeaderValue::as_bytes),
+        axum_resp
+            .headers()
+            .get("x-bytes")
+            .map(HeaderValue::as_bytes),
         Some(b"Jos\xe9".as_slice())
     );
 }

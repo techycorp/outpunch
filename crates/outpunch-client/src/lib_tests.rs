@@ -635,7 +635,9 @@ fn header_lines(head: &[u8], names: &[&str]) -> Vec<Vec<u8>> {
         .map(|line| line.strip_suffix(b"\r").unwrap_or(line).to_vec())
         .filter(|line| {
             let name = line.split(|&b| b == b':').next().unwrap_or_default();
-            names.iter().any(|n| n.as_bytes() == name.to_ascii_lowercase())
+            names
+                .iter()
+                .any(|n| n.as_bytes() == name.to_ascii_lowercase())
         })
         .collect()
 }
@@ -805,7 +807,9 @@ async fn proxy_env_child() {
 
     let resp = forward_request(&http_client(), &config, &make_request("h", HashMap::new())).await;
 
-    let body = BASE64.decode(resp.body.unwrap_or_default()).unwrap_or_default();
+    let body = BASE64
+        .decode(resp.body.unwrap_or_default())
+        .unwrap_or_default();
     println!(
         "proxy_env_child: {} {}",
         resp.status,

@@ -377,7 +377,8 @@ fn header_pairs_round_trip_with_repeats_order_case_and_bytes() {
 
 #[test]
 fn a_header_pair_with_an_unknown_encoding_is_refused() {
-    let raw = r#"{"type":"response","request_id":"r","status":200,"header_pairs":[["a","YQ==","gzip"]]}"#;
+    let raw =
+        r#"{"type":"response","request_id":"r","status":200,"header_pairs":[["a","YQ==","gzip"]]}"#;
     assert!(parse_message(raw).is_err());
 }
 
