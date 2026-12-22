@@ -73,7 +73,7 @@ slow-system-node:
 # Build or pack every published package and check it ships the root LICENSE
 slow-license: license-check
 
-# Mutation and trace checks (duration unmeasured: the mutation check's unmutated baselines are exhaustive runs); run weekly on GitHub
+# Mutation and trace checks (about 27 minutes on a GitHub runner); run weekly on GitHub
 slow-tla: tla-mutants tla-traces
 
 # Every model (about 5 hours on all cores); local only
