@@ -129,6 +129,7 @@ The catalog. An event not listed here is added here first.
 | info | `request` | `req`, `method`, `path`, `status`, `duration_ms` (one line when it completes) |
 | warn | `local service failed` | `req`, `status` (502 or 504), `error` |
 | warn | `path climbs above the forward_to path; not forwarded` | `req`, `status` (400); never the path |
+| warn | `invalid method; not forwarded` | `req`, `status` (400); never the method |
 
 ## Limitations
 

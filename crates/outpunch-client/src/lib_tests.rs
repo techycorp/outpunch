@@ -592,6 +592,227 @@ async fn forward_request_forwards_headers() {
     assert_eq!(String::from_utf8(decoded).unwrap(), "my-value");
 }
 
+// --- headers verbatim ---
+
+/// A local service that answers `response` to every request and records each request head
+/// (request line and header lines, as bytes) exactly as it arrived.
+async fn start_head_recording_server(
+    response: &'static [u8],
+) -> (String, std::sync::Arc<std::sync::Mutex<Vec<Vec<u8>>>>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let heads = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let recorded = heads.clone();
+    tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let recorded = recorded.clone();
+            tokio::spawn(async move {
+                let mut head = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = stream.read(&mut buf).await.unwrap();
+                    assert!(n > 0, "the client closed before its request head ended");
+                    head.extend_from_slice(&buf[..n]);
+                }
+                let end = head.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+                head.truncate(end);
+                recorded.lock().unwrap().push(head);
+                stream.write_all(response).await.unwrap();
+            });
+        }
+    });
+    (format!("http://127.0.0.1:{}", addr.port()), heads)
+}
+
+const OK_EMPTY: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
+/// The header lines of `head` whose (lowercase) name is in `names`, in the order they arrived.
+fn header_lines(head: &[u8], names: &[&str]) -> Vec<Vec<u8>> {
+    head.split(|&b| b == b'\n')
+        .skip(1)
+        .map(|line| line.strip_suffix(b"\r").unwrap_or(line).to_vec())
+        .filter(|line| {
+            let name = line.split(|&b| b == b':').next().unwrap_or_default();
+            names.iter().any(|n| n.as_bytes() == name.to_ascii_lowercase())
+        })
+        .collect()
+}
+
+fn pair(name: &str, value: &[u8]) -> outpunch::protocol::HeaderPair {
+    outpunch::protocol::HeaderPair::new(name, value)
+}
+
+#[tokio::test]
+async fn forward_request_sends_header_pairs_with_repeats_and_raw_bytes() {
+    let (base_url, heads) = start_head_recording_server(OK_EMPTY).await;
+    let config = ClientConfig {
+        forward_to: base_url,
+        ..ClientConfig::default()
+    };
+    let mut req = make_request("h", HashMap::new());
+    req.header_pairs = vec![
+        pair("Cookie", b"a=1"),
+        pair("X-Multi", b"one"),
+        pair("cookie", b"b=2"),
+        pair("X-Multi", b"two"),
+        pair("X-Bytes", &[b'J', b'o', b's', 0xe9]),
+    ];
+    req.headers = HashMap::from([("x-map".to_string(), "from the map".to_string())]);
+
+    let resp = forward_request(&http_client(), &config, &req).await;
+
+    assert_eq!(resp.status, 200);
+    let head = heads.lock().unwrap()[0].clone();
+    let expected: Vec<Vec<u8>> = vec![
+        b"cookie: a=1".to_vec(),
+        b"cookie: b=2".to_vec(),
+        b"x-multi: one".to_vec(),
+        b"x-multi: two".to_vec(),
+        [b"x-bytes: Jos".as_slice(), &[0xe9]].concat(),
+    ];
+    assert_eq!(
+        header_lines(&head, &["cookie", "x-multi", "x-bytes", "x-map"]),
+        expected
+    );
+}
+
+#[tokio::test]
+async fn forward_request_keeps_a_content_length_of_zero_on_an_empty_post() {
+    let (base_url, heads) = start_head_recording_server(OK_EMPTY).await;
+    let config = ClientConfig {
+        forward_to: base_url,
+        ..ClientConfig::default()
+    };
+    let mut req = make_request("h", HashMap::new());
+    req.method = "POST".to_string();
+    req.header_pairs = vec![pair("Content-Length", b"0")];
+
+    let resp = forward_request(&http_client(), &config, &req).await;
+
+    assert_eq!(resp.status, 200);
+    let head = heads.lock().unwrap()[0].clone();
+    assert_eq!(
+        header_lines(&head, &["content-length", "transfer-encoding"]),
+        [b"content-length: 0".to_vec()]
+    );
+}
+
+#[tokio::test]
+async fn a_content_length_that_does_not_match_the_body_is_set_from_the_body() {
+    let (base_url, heads) = start_head_recording_server(OK_EMPTY).await;
+    let config = ClientConfig {
+        forward_to: base_url,
+        ..ClientConfig::default()
+    };
+    let mut req = make_request("h", HashMap::new());
+    req.method = "POST".to_string();
+    req.body = Some("abc".to_string());
+    req.header_pairs = vec![pair("Content-Length", b"99")];
+
+    let resp = forward_request(&http_client(), &config, &req).await;
+
+    assert_eq!(resp.status, 200);
+    let head = heads.lock().unwrap()[0].clone();
+    assert_eq!(
+        header_lines(&head, &["content-length"]),
+        [b"content-length: 3".to_vec()]
+    );
+}
+
+#[tokio::test]
+async fn forward_request_refuses_an_invalid_method_without_forwarding() {
+    let (base_url, heads) = start_head_recording_server(OK_EMPTY).await;
+    let config = ClientConfig {
+        forward_to: base_url,
+        ..ClientConfig::default()
+    };
+    let mut req = make_request("h", HashMap::new());
+    req.method = "PO ST".to_string();
+
+    let resp = forward_request(&http_client(), &config, &req).await;
+
+    assert_eq!(
+        (resp.status, resp.body.as_deref()),
+        (400, Some(r#"{"error":"invalid method"}"#))
+    );
+    assert!(heads.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn forward_request_returns_every_response_header_in_order() {
+    let (base_url, _) = start_head_recording_server(
+        b"HTTP/1.1 200 OK\r\nSet-Cookie: a=1\r\nX-Bytes: Jos\xe9\r\nSet-Cookie: b=2\r\n\
+          Connection: close\r\nContent-Length: 2\r\n\r\nok",
+    )
+    .await;
+    let config = ClientConfig {
+        forward_to: base_url,
+        ..ClientConfig::default()
+    };
+
+    let resp = forward_request(&http_client(), &config, &make_request("h", HashMap::new())).await;
+
+    assert_eq!(
+        resp.header_pairs,
+        [
+            pair("set-cookie", b"a=1"),
+            pair("set-cookie", b"b=2"),
+            pair("x-bytes", &[b'J', b'o', b's', 0xe9]),
+            pair("content-length", b"2"),
+        ]
+    );
+    // The map is still filled, one value per name, for servers that predate the pairs.
+    assert_eq!(
+        resp.headers.get("set-cookie").map(String::as_str),
+        Some("b=2")
+    );
+}
+
+/// The local service is reached directly even when the environment names a proxy. The proxy
+/// variables are set only in a child process running [`proxy_env_child`], so no other test sees
+/// them; the proxy they name refuses connections, so only a direct request gets the 200.
+#[test]
+fn the_local_service_is_reached_directly_when_the_environment_names_a_proxy() {
+    let refused = "http://127.0.0.1:1";
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "tests::proxy_env_child", "--ignored"])
+        .args(["--test-threads=1", "--nocapture"])
+        .env("OUTPUNCH_PROXY_ENV_CHILD", "1")
+        .envs(["HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"].map(|k| (k, refused)))
+        .env_remove("NO_PROXY")
+        .env_remove("no_proxy")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("1 passed"), "{stdout}");
+    assert!(stdout.contains("proxy_env_child: 200 direct"), "{stdout}");
+}
+
+/// Run only by the test above, in its own process with the proxy variables set.
+#[tokio::test]
+#[ignore = "run in a child process by the_local_service_is_reached_directly_when_the_environment_names_a_proxy"]
+async fn proxy_env_child() {
+    if std::env::var_os("OUTPUNCH_PROXY_ENV_CHILD").is_none() {
+        return;
+    }
+    let app = Router::new().route("/h", get(|| async { "direct" }));
+    let config = ClientConfig {
+        forward_to: start_local_server(app).await,
+        ..ClientConfig::default()
+    };
+
+    let resp = forward_request(&http_client(), &config, &make_request("h", HashMap::new())).await;
+
+    let body = BASE64.decode(resp.body.unwrap_or_default()).unwrap_or_default();
+    println!(
+        "proxy_env_child: {} {}",
+        resp.status,
+        String::from_utf8_lossy(&body)
+    );
+}
+
 #[tokio::test]
 async fn forward_request_returns_redirects_instead_of_following_them() {
     use axum::response::IntoResponse;
