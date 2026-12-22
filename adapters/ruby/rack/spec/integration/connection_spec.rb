@@ -276,6 +276,16 @@ RSpec.describe Outpunch::Rack::Connection do
       expect(request.keys & %w[raw_path raw_query]).to eq([])
     end
 
+    it "relays header pairs as given, the value's bytes kept" do
+      client = authed_client(port, service: "svc", token: secret)
+      thread = request_thread(server, "svc", header_pairs: [%w[COOKIE a=1], %w[COOKIE b=2], ["X-BYTES", "Jos\xE9".b]])
+      request = client.next_message
+      client.respond(request, status: 200, body: "ok")
+      thread.value
+
+      expect(request["header_pairs"]).to eq([%w[COOKIE a=1], %w[COOKIE b=2], ["X-BYTES", "Sm9z6Q==", "base64"]])
+    end
+
     it "sends no raw query when it is empty" do
       client = authed_client(port, service: "svc", token: secret)
       thread = request_thread(server, "svc", raw_path: "x", raw_query: "")
