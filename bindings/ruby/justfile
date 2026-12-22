@@ -25,4 +25,4 @@ test-rust:
 
 # Clippy on the extension: its Cargo workspace is separate, so the root's `just clippy` skips it
 clippy:
-    {{ruby}} cargo clippy -- -D warnings
+    {{ruby}} cargo clippy --all-targets -- -D warnings

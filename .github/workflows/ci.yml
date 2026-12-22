@@ -217,7 +217,7 @@ jobs:
         working-directory: bindings/ruby
         run: |
           cargo test
-          cargo clippy -- -D warnings
+          cargo clippy --all-targets -- -D warnings
       # The Rack and Rails adapters load the native gem, so compile it first.
       - name: Build and test outpunch-ruby (native gem)
         working-directory: bindings/ruby
