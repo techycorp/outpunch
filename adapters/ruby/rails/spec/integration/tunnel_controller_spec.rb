@@ -104,6 +104,64 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     end
   end
 
+  describe "raw request target" do
+    # The kwargs handle_request receives for a GET of `target`.
+    def forwarded_for(target)
+      forwarded = nil
+      connect_tunnel do |kwargs|
+        forwarded = kwargs
+        { "status" => 200, "body" => "ok", "headers" => {} }
+      end
+      get target
+      expect(response.status).to eq(200)
+      forwarded
+    end
+
+    it "passes the path and query string as the caller wrote them" do
+      forwarded = forwarded_for("/outpunch/#{service_name}/files/a%2Fb?q=a%26b&x=1&x=2&flag")
+
+      expect(forwarded.slice(:raw_path, :raw_query))
+        .to eq(raw_path: "files/a%2Fb", raw_query: "q=a%26b&x=1&x=2&flag")
+    end
+
+    it "keeps repeated bracket keys in the raw query" do
+      encoded = forwarded_for("/outpunch/#{service_name}/x?a%5B%5D=1&a%5B%5D=2")
+      literal = forwarded_for("/outpunch/#{service_name}/x?a[]=1&a[]=2&flag")
+
+      expect([encoded[:raw_query], literal[:raw_query]]).to eq(["a%5B%5D=1&a%5B%5D=2", "a[]=1&a[]=2&flag"])
+    end
+
+    it "keeps an encoded ..%2F, doubled slashes and a trailing slash in the raw path" do
+      forwarded = forwarded_for("/outpunch/#{service_name}/..%2Fsecret//x/")
+
+      expect(forwarded[:raw_path]).to eq("..%2Fsecret//x/")
+    end
+
+    it "passes an empty raw path when there is no path" do
+      forwarded = forwarded_for("/outpunch/#{service_name}?a=1")
+
+      expect(forwarded.slice(:raw_path, :raw_query)).to eq(raw_path: "", raw_query: "a=1")
+    end
+
+    it "passes no raw query when the query is empty" do
+      forwarded = forwarded_for("/outpunch/#{service_name}/x?")
+
+      expect(forwarded.slice(:raw_path, :raw_query)).to eq(raw_path: "x", raw_query: nil)
+    end
+
+    it "passes no raw path or query when the service name is encoded, so the client uses the decoded ones" do
+      forwarded = forwarded_for("/outpunch/test%73ervice/x?a=1")
+
+      expect(forwarded.slice(:path, :raw_path, :raw_query)).to eq(path: "x", raw_path: nil, raw_query: nil)
+    end
+
+    it "still passes the decoded path and query for old clients" do
+      forwarded = forwarded_for("/outpunch/#{service_name}/a%20b?q=a%26b")
+
+      expect(forwarded.slice(:path, :query)).to eq(path: "a b", query: { "q" => "a&b" })
+    end
+  end
+
   describe "query parameter forwarding" do
     it "forwards query parameters" do
       forwarded = nil

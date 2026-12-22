@@ -1,5 +1,8 @@
 # Open questions
 
+Q7 onward are one file each in [questions/](questions/): `open/` while waiting, `closed/` once
+answered, such as [Q7 (url encoding)](questions/closed/Q7-url-encoding.md).
+
 ## The network group's claims (all resolved)
 
 What becomes of the network group, the claims that needed the internet to test, which

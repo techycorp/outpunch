@@ -15,6 +15,11 @@ pub struct IncomingRequest {
     pub body: Option<String>,
     /// `Some("base64")` when `body` is base64 of bytes that are not UTF-8; see [`encode_body`].
     pub body_encoding: Option<String>,
+    /// The path after the service as the caller sent it, percent-encoding intact, no leading
+    /// slash; see [`TunnelRequest::raw_path`].
+    pub raw_path: Option<String>,
+    /// The query string after `?` as the caller sent it; `None` when there is none or it is empty.
+    pub raw_query: Option<String>,
 }
 
 /// Wire protocol: request sent from server to client over WebSocket.
@@ -35,6 +40,15 @@ pub struct TunnelRequest {
     /// `Some("base64")` when `body` is base64; left out of the JSON when `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body_encoding: Option<String>,
+    /// The path after the service exactly as the caller sent it (percent-encoding intact, no
+    /// leading slash). Clients that have it forward it instead of `path`; left out of the JSON
+    /// when `None` (servers that predate it), and then clients use `path`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_path: Option<String>,
+    /// The query string after `?` exactly as the caller sent it; `None` when there is none or
+    /// it is empty. Used with `raw_path` instead of `query`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_query: Option<String>,
 }
 
 /// Wire protocol: response sent from client to server over WebSocket.
@@ -188,6 +202,8 @@ pub fn build_tunnel_request(incoming: &IncomingRequest) -> TunnelRequest {
         headers: incoming.headers.clone(),
         body: incoming.body.clone(),
         body_encoding: incoming.body_encoding.clone(),
+        raw_path: incoming.raw_path.clone(),
+        raw_query: incoming.raw_query.clone(),
     }
 }
 
