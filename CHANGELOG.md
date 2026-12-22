@@ -77,6 +77,15 @@
 
 ### Fixed
 
+- **Security, Rails: a caller could skip a `before_proxy` hook.** Hooks are chosen by the decoded path,
+  but the client could then request another one: with a hook on `^api/generate-report$`,
+  `api/generate-report%3Fx`, `api/generate%252Dreport` or `api/x/../generate-report` reached
+  `/api/generate-report` without running it. Affects 0.6.0 and older; upgrading the server fixes it with
+  any client version. Paths with a `.` or `..` segment, or a literal `\`, now get a 400; the decoded path
+  sent to the client is percent-encoded where a URL needs it (so a hook that rewrites `payload[:path]`
+  must write it decoded); patterns also match when the path's slashes are written `%2F`, at its ends or
+  repeated; and a `service_path` query parameter no longer stands in for a missing path. See
+  [product.md](docs/product.md#requestresponse).
 - **Repeated headers and header values that are not ASCII cross the tunnel.** A response with two
   `Set-Cookie` lines reached the caller with only the last (likewise `Link`, `Vary`,
   `WWW-Authenticate`); repeated request headers kept one value (axum, Node) or Node dropped all but

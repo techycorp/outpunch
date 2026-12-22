@@ -152,6 +152,22 @@ spaces trimmed, dot segments resolved), and refuses it unless its path is `forwa
 below it, so a decoded `..#` or `..?x` can't climb either. Dot segments that stay inside (`a/../b`)
 are forwarded. Both checks apply to `raw_path` and to the decoded `path` alike.
 
+Rails hooks are chosen by matching the decoded path, so the Rails adapter makes sure the local
+service gets the path the hooks matched, whatever the client's version:
+
+- It answers 400 (`Invalid path`) before any hook runs when the path has a `.` or `..` segment (read as
+  the client's check above reads them, and also when still percent-encoded once in the decoded path),
+  or the raw path has a literal `\`, `#`, space or control character. Browsers and HTTP libraries
+  resolve dot segments before sending.
+- It percent-encodes `%`, `?`, `#`, `\`, spaces and control characters in the `path` it sends, because a
+  client that uses `path` pastes it into the URL. `payload[:path]` itself is decoded, and a hook that
+  rewrites it writes a decoded path.
+- Patterns are matched with encoded slashes treated as Rails treats literal ones: repeats squeezed, none
+  at either end. `api%2F/report` and `api/report%2F` match as `api/report`; what is forwarded keeps them.
+
+A service that reads paths in ways of its own (letter case ignored, `;` parameters dropped, a second
+decoding) needs hook patterns that allow for it.
+
 Headers travel verbatim as [header pairs](glossary.md#header-pair)
 ([ADR 0006](decisions/0006-headers-as-ordered-pairs.md) (header pairs)): `header_pairs` lists every
 header in order, repeated names kept, each as `[name, value]`, or `[name, base64 of the value,

@@ -131,10 +131,10 @@ RSpec.describe Outpunch::TunnelController, type: :request do
       expect([encoded[:raw_query], literal[:raw_query]]).to eq(["a%5B%5D=1&a%5B%5D=2", "a[]=1&a[]=2&flag"])
     end
 
-    it "keeps an encoded ..%2F, doubled slashes and a trailing slash in the raw path" do
-      forwarded = forwarded_for("/outpunch/#{service_name}/..%2Fsecret//x/")
+    it "keeps an encoded slash, doubled slashes and a trailing slash in the raw path" do
+      forwarded = forwarded_for("/outpunch/#{service_name}/a%2Fsecret//x/")
 
-      expect(forwarded[:raw_path]).to eq("..%2Fsecret//x/")
+      expect(forwarded[:raw_path]).to eq("a%2Fsecret//x/")
     end
 
     it "passes an empty raw path when there is no path" do
@@ -156,9 +156,102 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     end
 
     it "still passes the decoded path and query for old clients" do
-      forwarded = forwarded_for("/outpunch/#{service_name}/a%20b?q=a%26b")
+      forwarded = forwarded_for("/outpunch/#{service_name}/a%2Fb?q=a%26b")
 
-      expect(forwarded.slice(:path, :query)).to eq(path: "a b", query: { "q" => "a&b" })
+      expect(forwarded.slice(:path, :query)).to eq(path: "a/b", query: { "q" => "a&b" })
+    end
+  end
+
+  describe "the path hooks match and the path the service gets" do
+    let(:hook_calls) { [] }
+
+    # The status of a GET of `target`, a request target exactly as written, with a hook registered
+    # for `^api/generate-report$`; what the core is asked to send is in @forwarded.
+    def status_of(target)
+      @forwarded = nil
+      connect_tunnel { |kwargs| @forwarded = kwargs; { "status" => 200, "body" => "ok", "headers" => {} } }
+      path, query = target.split("?", 2)
+      env = ::Rack::MockRequest.env_for("/").merge("PATH_INFO" => path, "QUERY_STRING" => query.to_s)
+      status, _headers, body = Rails.application.call(env)
+      body.close if body.respond_to?(:close)
+      status
+    end
+
+    before do
+      calls = hook_calls
+      handler = Class.new do
+        define_method(:before_proxy) { |path:, payload:, request:| calls << payload[:path] }
+        define_method(:after_proxy) { |**| }
+      end
+      Outpunch::Rack::Hooks.register(service_name, /^api\/generate-report$/, handler)
+    end
+
+    %w[
+      api/x/../generate-report api/./generate-report api/x/%2e%2e/generate-report api/x/.%2E/generate-report
+      api/%2e/generate-report api/x%2F..%2Fgenerate-report api/x/%252e%252e/generate-report
+      api/x/..%5Cgenerate-report api/x%5C..%5Cgenerate-report api/x/.%09./generate-report
+      api/x/.%0D%0A./generate-report api/x/..;a=1/generate-report api/generate-report/.
+      api\generate-report api/x\..\generate-report api/generate-report#x
+    ].each do |path|
+      it "answers 400 to #{path} and forwards nothing" do
+        expect([status_of("/outpunch/#{service_name}/#{path}"), @forwarded]).to eq([400, nil])
+      end
+    end
+
+    it "answers 400 to dot segments when the service name is encoded" do
+      expect([status_of("/outpunch/test%73ervice/api/x/../generate-report"), @forwarded]).to eq([400, nil])
+    end
+
+    # `path` is what a client without the raw path pastes into its URL, `raw_path` what a newer one does.
+    {
+      "api/generate-report%3Fx" => "api/generate-report%3Fx",
+      "api/generate-report%23x" => "api/generate-report%23x",
+      "api/generate-report%20"  => "api/generate-report%20",
+      "api/generate%252Dreport" => "api/generate%252Dreport",
+      "api/generate-report%09"  => "api/generate-report%09",
+      "api%5Cgenerate-report"   => "api%5Cgenerate-report",
+      "100%25"                  => "100%25",
+      "a%20b"                   => "a%20b",
+      "a%2Fb"                   => "a/b",
+      "u/https%3A%2F%2Fx.test"  => "u/https://x.test",
+      "caf%C3%A9"               => "café",
+      ".well-known/a..b/..."    => ".well-known/a..b/..."
+    }.each do |sent, path|
+      it "forwards #{sent} so that its URL decodes to the path the hooks saw" do
+        plain = [status_of("/outpunch/#{service_name}/#{sent}"), @forwarded.slice(:path, :raw_path)]
+        encoded_service = [status_of("/outpunch/test%73ervice/#{sent}"), @forwarded.slice(:path, :raw_path)]
+
+        expect([plain, encoded_service, hook_calls])
+          .to eq([[200, { path: path, raw_path: sent }], [200, { path: path, raw_path: nil }], []])
+      end
+    end
+
+    it "encodes the decoded path a hook writes" do
+      hooks = Module.new do
+        def self.before_proxy(payload:, **) = payload[:path] = "a?b%2Fc"
+        def self.after_proxy(**); end
+      end
+      OutpunchRails.configuration.hooks = hooks
+      status_of("/outpunch/#{service_name}/x")
+
+      expect(@forwarded.slice(:path, :raw_path)).to eq(path: "a%3Fb%252Fc", raw_path: nil)
+    ensure
+      OutpunchRails.configuration.hooks = Outpunch::Rack::Hooks
+    end
+
+    %w[
+      api/generate-report api//generate-report api/generate-report/ api%2Fgenerate-report
+      api%2F/generate-report %2Fapi/generate-report api/generate-report%2F
+    ].each do |path|
+      it "runs the hook for #{path}, however its slashes are written" do
+        expect([status_of("/outpunch/#{service_name}/#{path}"), hook_calls.size]).to eq([200, 1])
+      end
+    end
+
+    it "takes the path from the URL, not from a service_path parameter" do
+      status = status_of("/outpunch/#{service_name}?service_path=api/generate-report")
+
+      expect([status, @forwarded.slice(:path, :raw_path), hook_calls]).to eq([200, { path: "", raw_path: "" }, []])
     end
   end
 
