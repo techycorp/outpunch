@@ -1137,6 +1137,17 @@ async fn conflicting_content_lengths_are_left_out_of_a_head_response() {
     assert_eq!(got, framing("200", &["0"], ""));
 }
 
+#[tokio::test]
+async fn a_content_length_that_is_no_number_is_left_out_of_a_head_response() {
+    let got = framing_of(
+        "HEAD",
+        serde_json::json!({"status": 200, "headers": {},
+            "header_pairs": [["content-length", "5x"]]}),
+    )
+    .await;
+    assert_eq!(got, framing("200", &["0"], ""));
+}
+
 /// hyper leaves a 304's `Content-Length` out over HTTP/1, so this asks the adapter alone.
 #[test]
 fn a_304_keeps_the_local_services_content_length() {
