@@ -17,8 +17,7 @@ env:
 
 jobs:
   # Only the mutation and trace checks. The mutation check first runs each mutated config unmutated,
-  # exhaustively (9 runs, liveness included: DrainDeath.cfg's may take over an hour), so its duration
-  # is unmeasured until the first weekly run; the timeout is near the hosted-runner maximum (360). The
+  # exhaustively (9 runs, liveness included); the job took 27 minutes on 2026-12-21. The
   # full model run (`just tla-all`) takes about 5 hours on all cores of a laptop: past a runner's
   # limits, so it stays local.
   tla:
