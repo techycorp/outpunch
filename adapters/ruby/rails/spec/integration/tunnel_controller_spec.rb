@@ -275,6 +275,71 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     end
   end
 
+  describe "headers verbatim" do
+    # Every value of a response header, whichever form the Rack version uses for repeats.
+    def header_values(name)
+      Array(response.headers[name]).flat_map { |v| v.split("\n") }
+    end
+
+    it "passes every request header as a pair, Content-Length and raw bytes included" do
+      forwarded = nil
+      connect_tunnel { |kwargs| forwarded = kwargs; { "status" => 200, "body" => "", "headers" => {} } }
+
+      post "/outpunch/#{service_name}/#{service_path}", params: "",
+           headers: { "X-Multi" => "one", "X-Bytes" => "Jos\xE9".b }
+
+      expect(forwarded[:header_pairs]).to include(%w[X-MULTI one], ["X-BYTES", "Jos\xE9".b], %w[CONTENT-LENGTH 0])
+    end
+
+    it "writes every response header pair, repeats kept, instead of the map" do
+      connect_tunnel do |_kwargs|
+        { "status" => 200, "body" => "ok", "headers" => { "set-cookie" => "map=1" },
+          "header_pairs" => [%w[set-cookie a=1], %w[x-multi one], %w[set-cookie b=2], %w[x-multi two]] }
+      end
+
+      get "/outpunch/#{service_name}/#{service_path}"
+
+      expect([header_values("Set-Cookie"), header_values("X-Multi")]).to eq([%w[a=1 b=2], %w[one two]])
+    end
+
+    ["max-age=60", "s-maxage=300", "no-cache, no-store", "no-cache, max-age=0", "public, max-age=60"].each do |sent|
+      it "keeps the local service's Cache-Control #{sent.inspect} as sent" do
+        connect_tunnel do |_kwargs|
+          { "status" => 200, "body" => "ok", "headers" => {}, "header_pairs" => [["cache-control", sent]] }
+        end
+
+        get "/outpunch/#{service_name}/#{service_path}"
+
+        expect(response.headers["Cache-Control"]).to eq(sent)
+      end
+    end
+
+    it "keeps the local service's Content-Length for a HEAD request" do
+      connect_tunnel do |_kwargs|
+        { "status" => 200, "body" => "", "headers" => {},
+          "header_pairs" => [%w[content-type application/pdf], %w[content-length 52341]] }
+      end
+
+      head "/outpunch/#{service_name}/#{service_path}"
+
+      expect([response.status, response.headers["Content-Length"]]).to eq([200, "52341"])
+    end
+
+    # Calls the app directly: the request-spec response recomputes Content-Length from the body.
+    it "keeps a Content-Length that matches the body and drops one that does not" do
+      lengths = %w[2 99].map do |length|
+        connect_tunnel do |_kwargs|
+          { "status" => 200, "body" => "ok", "headers" => {}, "header_pairs" => [["content-length", length]] }
+        end
+        _status, headers, body = Rails.application.call(::Rack::MockRequest.env_for("/outpunch/#{service_name}/x"))
+        body.close if body.respond_to?(:close)
+        headers.find { |key, _| key.casecmp?("content-length") }&.last
+      end
+
+      expect(lengths).to eq(["2", nil])
+    end
+  end
+
   describe "base64 response that is not a download" do
     it "keeps the upstream headers and sends no Content-Disposition" do
       connect_tunnel do |_kwargs|
@@ -372,7 +437,7 @@ RSpec.describe Outpunch::TunnelController, type: :request do
 
       expect(hook_module.calls[:before].length).to eq(1)
       expect(hook_module.calls[:before].first[:path]).to eq(service_path)
-      expect(hook_module.calls[:before].first[:payload]).to include(:request_id, :method, :path)
+      expect(hook_module.calls[:before].first[:payload]).to include(:request_id, :method, :path, :header_pairs)
 
       expect(hook_module.calls[:after].length).to eq(1)
       expect(hook_module.calls[:after].first[:result]).to include(:status, :body)
