@@ -538,6 +538,78 @@ test('auth rejection over WebSocket', async () => {
   ws.close();
 });
 
+// --- The pre-auth message cap (Q9, docs/questions/closed/Q9-response-size-limit.md) ---
+
+// The core's protocol::MAX_AUTH_MESSAGE_SIZE.
+const MAX_AUTH_MESSAGE_SIZE = 8 * 1024;
+
+/** A valid auth message for "svc" with secret "s", padded with an extra field to exactly `len` bytes. */
+function paddedAuth(len: number): string {
+  const unpadded = JSON.stringify({ type: 'auth', token: 's', service: 'svc', pad: '' }).length;
+  return JSON.stringify({ type: 'auth', token: 's', service: 'svc', pad: 'x'.repeat(len - unpadded) });
+}
+
+/** Sends `data` as a new connection's first message; resolves with the server's first reply, or null if it closes instead. */
+async function firstReplyTo(port: number, data: string | Buffer): Promise<string | null> {
+  const ws = await connectClient(port);
+  const reply = new Promise<string | null>((resolve) => {
+    ws.once('message', (msg) => resolve(msg.toString()));
+    ws.once('close', () => resolve(null));
+  });
+  ws.send(data);
+  return reply;
+}
+
+test('auth message over the pre-auth cap must close the connection and register nothing', async () => {
+  const port = await startServer({ secret: 's', timeoutMs: 5000 });
+
+  const reply = await firstReplyTo(port, paddedAuth(MAX_AUTH_MESSAGE_SIZE + 1));
+
+  expect(reply).toBe(null);
+  const resp = await fetch(`http://127.0.0.1:${port}/tunnel/svc/x`);
+  expect(resp.status).toBe(502);
+});
+
+test('binary message over the pre-auth cap must close the connection', async () => {
+  const port = await startServer({ secret: 's', timeoutMs: 5000 });
+
+  const reply = await firstReplyTo(port, Buffer.alloc(MAX_AUTH_MESSAGE_SIZE + 1));
+
+  expect(reply).toBe(null);
+});
+
+test('auth message of exactly the pre-auth cap must be accepted', async () => {
+  const port = await startServer({ secret: 's', timeoutMs: 5000 });
+
+  const reply = await firstReplyTo(port, paddedAuth(MAX_AUTH_MESSAGE_SIZE));
+
+  expect(JSON.parse(reply ?? '{}').type).toBe('auth_ok');
+});
+
+test('response of several MB after auth must go through', async () => {
+  const bodySize = 8 * 1024 * 1024;
+  const port = await startServer({ secret: 's', timeoutMs: 5000 });
+  const ws = await connectAndAuth(port, 's', 'svc');
+  ws.on('message', (data) => {
+    const msg = JSON.parse(data.toString());
+    if (msg.type === 'request') {
+      ws.send(JSON.stringify({
+        type: 'response',
+        request_id: msg.request_id,
+        status: 200,
+        headers: {},
+        body: 'x'.repeat(bodySize),
+      }));
+    }
+  });
+
+  const resp = await fetch(`http://127.0.0.1:${port}/tunnel/svc/big`);
+
+  expect(resp.status).toBe(200);
+  expect((await resp.arrayBuffer()).byteLength).toBe(bodySize);
+  ws.close();
+});
+
 // --- WebSocket upgrade filtering ---
 
 test('rejects upgrade on non-ws path', async () => {
