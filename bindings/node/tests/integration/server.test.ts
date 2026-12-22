@@ -498,6 +498,7 @@ async function responseLinesFor(
     Buffer.from('GET /tunnel/svc/x HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n'),
   );
   ws.close();
+  expect(raw.toString('latin1')).toMatch(/^HTTP\/1\.1 200 /);
   return headerLines(raw);
 }
 

@@ -182,8 +182,9 @@ The tunnel never rewrites a header, except these, dropped on purpose:
   own `Content-Length` goes through, `0` on an empty POST included. On a response (a Rails
   `after_proxy` hook rewrote the body), the Rails controller leaves it out and Rails sets the right
   one; a `HEAD` keeps the local service's.
-- **`Content-Type` and `Content-Length` on a 204 or 304.** The frameworks (hyper, Node, Rack) leave
-  them out of such a response, as HTTP says a 204 carries none and a 304's describe another body.
+- **`Content-Type` and `Content-Length` on a 204 or 304, on Rails.** Rails removes both, and
+  `Rack::ConditionalGet` does so on the 304s it makes. On axum, hyper leaves out a `Content-Length`
+  other than `0` when the body is empty, except for a `HEAD`. Node keeps both.
 
 What each side can keep is what its framework or HTTP library gives:
 

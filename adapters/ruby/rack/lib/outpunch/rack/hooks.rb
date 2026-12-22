@@ -19,6 +19,11 @@ module Outpunch
       # them forwarded as it left them. In after_proxy, result[:header_pairs] is what the
       # controller writes, unless the hook edited only result[:headers], which is then written.
       # The caller's Connection header and the headers it names are already gone from the pairs.
+      #
+      # Names in the pairs look like "X-USER-ID". To set a header the caller may also send, first
+      # remove every pair of that name (compare with casecmp?), then append yours: a pair only
+      # appended travels next to the caller's. Clients of 0.6.0 and older read only the older
+      # fields, so while any is in use make the same edit in both.
       def self.before_proxy(service_name:, path:, payload:, request:)
         find_handlers(service_name, path).each do |h|
           h[:handler_class].new.before_proxy(path: path, payload: payload, request: request)

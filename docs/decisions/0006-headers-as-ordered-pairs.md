@@ -41,11 +41,12 @@ normalises or rewrites HTTP beyond the hop-by-hop headers a proxy must drop.
   every header the local service sent, less the hop-by-hop ones. Adapters write the response pairs
   back, repeats kept.
 * `headers` keeps being sent both ways and is read when a peer sends no pairs.
-* Rails hooks: a field a hook edits is never silently ignored. When `before_proxy` changes only
-  `payload[:headers]`, the controller sends no pairs; when it changes only `payload[:path]` or
-  `payload[:query]`, no raw fields; so the client uses the edited ones. When `after_proxy` changes
-  only `result[:headers]`, the controller writes the map instead of the pairs. A hook that edits the
-  newer fields gets those used.
+* Rails hooks: with a client that reads the newer fields, a field a hook edits is never silently
+  ignored. When `before_proxy` changes only `payload[:headers]`, the controller sends no pairs; when
+  it changes only `payload[:path]` or `payload[:query]`, no raw fields; so the client uses the edited
+  ones. When `after_proxy` changes only `result[:headers]`, the controller writes the map instead of
+  the pairs. A hook that edits the newer fields gets those used. An older client reads only the older
+  fields, so while any is in use a hook must make its edit in both.
 
 ### Consequences
 
