@@ -593,6 +593,7 @@ async fn large_response_after_auth_goes_through() {
                     headers: HashMap::new(),
                     body: Some("x".repeat(BODY_SIZE)),
                     body_encoding: None,
+                    header_pairs: Vec::new(),
                 };
                 sink.send(WsMessage::text(protocol::serialize_response(&resp)))
                     .await
