@@ -178,6 +178,7 @@ impl Server {
             body_encoding,
             raw_path,
             raw_query,
+            header_pairs: Vec::new(),
         };
 
         let server = rb_self.inner.clone();

@@ -445,6 +445,7 @@ pub async fn forward_request(
             headers,
             body: Some(body),
             body_encoding: Some("base64".to_string()),
+            header_pairs: Vec::new(),
         },
         Err(e) if e.is_timeout() => {
             warn!(

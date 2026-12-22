@@ -1052,6 +1052,7 @@ fn make_request(path: &str, query: HashMap<String, String>) -> TunnelRequest {
         body_encoding: None,
         raw_path: None,
         raw_query: None,
+        header_pairs: Vec::new(),
     }
 }
 

@@ -101,6 +101,7 @@ fn spawn_echo_client(
                         )]),
                         body: Some(format!("echo: {} /{}", req.method, req.path)),
                         body_encoding: None,
+                        header_pairs: Vec::new(),
                     };
                     sink.send(WsMessage::text(protocol::serialize_response(&resp)))
                         .await
@@ -336,6 +337,7 @@ async fn tunnel_request_with_query_params() {
                         headers: HashMap::new(),
                         body: Some(format!("query: {}", query_parts.join("&"))),
                         body_encoding: None,
+                        header_pairs: Vec::new(),
                     };
                     sink.send(WsMessage::text(protocol::serialize_response(&resp)))
                         .await
@@ -393,6 +395,7 @@ async fn tunnel_request_forwards_headers() {
                         headers: HashMap::new(),
                         body: Some(format!("auth: {auth}")),
                         body_encoding: None,
+                        header_pairs: Vec::new(),
                     };
                     sink.send(WsMessage::text(protocol::serialize_response(&resp)))
                         .await

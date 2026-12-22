@@ -67,6 +67,7 @@ impl OutpunchServer {
             body_encoding: request.body_encoding,
             raw_path: request.raw_path,
             raw_query: request.raw_query,
+            header_pairs: Vec::new(),
         };
         let resp = self.inner.handle_request(incoming).await;
         Ok(TunnelResponse {

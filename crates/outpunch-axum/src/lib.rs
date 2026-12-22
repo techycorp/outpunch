@@ -92,6 +92,7 @@ async fn handle_tunnel(
         body_encoding,
         raw_path: Some(raw_path(&uri)),
         raw_query,
+        header_pairs: Vec::new(),
     };
 
     let resp = server.handle_request(incoming).await;

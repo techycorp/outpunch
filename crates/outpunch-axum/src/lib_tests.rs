@@ -96,6 +96,7 @@ async fn response_plain_body() {
         headers: HashMap::from([("content-type".to_string(), "text/plain".to_string())]),
         body: Some("hello world".to_string()),
         body_encoding: None,
+        header_pairs: Vec::new(),
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -126,6 +127,7 @@ async fn response_base64_body() {
         headers: HashMap::new(),
         body: Some(encoded),
         body_encoding: Some("base64".to_string()),
+        header_pairs: Vec::new(),
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -144,6 +146,7 @@ async fn response_invalid_base64_falls_back_to_raw() {
         headers: HashMap::new(),
         body: Some("not valid base64!!!".to_string()),
         body_encoding: Some("base64".to_string()),
+        header_pairs: Vec::new(),
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -163,6 +166,7 @@ async fn response_empty_body() {
         headers: HashMap::new(),
         body: None,
         body_encoding: None,
+        header_pairs: Vec::new(),
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -192,6 +196,7 @@ async fn response_preserves_status_codes() {
             headers: HashMap::new(),
             body: None,
             body_encoding: None,
+            header_pairs: Vec::new(),
         };
 
         let axum_resp = tunnel_response_to_axum(resp);
@@ -215,6 +220,7 @@ async fn response_multiple_headers() {
         ]),
         body: None,
         body_encoding: None,
+        header_pairs: Vec::new(),
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -238,6 +244,7 @@ async fn response_with_invalid_header_name_returns_500() {
         headers: HashMap::from([("invalid header\n".to_string(), "value".to_string())]),
         body: Some("ok".to_string()),
         body_encoding: None,
+        header_pairs: Vec::new(),
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
@@ -264,6 +271,7 @@ async fn invalid_base64_response_body_is_logged() {
         headers: HashMap::new(),
         body: Some("not valid base64!!!".to_string()),
         body_encoding: Some("base64".to_string()),
+        header_pairs: Vec::new(),
     };
 
     tunnel_response_to_axum(resp);
@@ -286,6 +294,7 @@ async fn invalid_response_header_is_logged() {
         headers: HashMap::from([("x-bad".to_string(), "secret-value\n".to_string())]),
         body: Some("ok".to_string()),
         body_encoding: None,
+        header_pairs: Vec::new(),
     };
 
     let axum_resp = tunnel_response_to_axum(resp);
