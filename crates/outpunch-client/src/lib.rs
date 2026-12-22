@@ -350,6 +350,18 @@ fn climbs_above_prefix(path: &str) -> bool {
     false
 }
 
+/// Whether `url`, as the HTTP client will parse it (cut at `?` and `#`, trimmed, dot segments
+/// resolved), has a path outside `forward_to`'s path. A URL that does not parse is left to the
+/// HTTP client to reject.
+fn leaves_forward_to(forward_to: &str, url: &str) -> bool {
+    let (Ok(base), Ok(url)) = (reqwest::Url::parse(forward_to), reqwest::Url::parse(url)) else {
+        return false;
+    };
+    let prefix = base.path().trim_end_matches('/');
+    let path = url.path();
+    !(path == prefix || path.starts_with(&format!("{prefix}/")))
+}
+
 /// `s` with each `%XX` replaced by its byte; other bytes, and a `%` not followed by two hex
 /// digits, kept as they are.
 fn percent_decode(s: &str) -> Vec<u8> {
@@ -399,7 +411,10 @@ pub async fn forward_request(
     config: &ClientConfig,
     req: &TunnelRequest,
 ) -> TunnelResponse {
-    if climbs_above_prefix(req.raw_path.as_deref().unwrap_or(&req.path)) {
+    let url = forward_url(&config.forward_to, req);
+    if climbs_above_prefix(req.raw_path.as_deref().unwrap_or(&req.path))
+        || leaves_forward_to(&config.forward_to, &url)
+    {
         warn!(
             req = %short_id(&req.request_id),
             status = 400,
@@ -411,7 +426,6 @@ pub async fn forward_request(
             "path climbs above the service root",
         );
     }
-    let url = forward_url(&config.forward_to, req);
 
     let mut http_req = client.request(req.method.parse().unwrap_or(reqwest::Method::GET), &url);
 

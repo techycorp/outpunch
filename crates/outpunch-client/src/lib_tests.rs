@@ -269,6 +269,26 @@ async fn forward_request_refuses_a_decoded_path_that_climbs_from_an_old_server()
     assert_eq!(*targets.lock().unwrap(), Vec::<String>::new());
 }
 
+/// Paths whose `..` the segment check reads as a name, but that the URL parser resolves after
+/// cutting at `?` or `#` or trimming trailing spaces.
+#[tokio::test]
+async fn forward_request_refuses_paths_the_url_parser_resolves_above_the_prefix() {
+    let (base_url, targets) = start_target_recording_server().await;
+    let config = ClientConfig {
+        forward_to: format!("{base_url}/base"),
+        ..ClientConfig::default()
+    };
+    let decoded = ["..#", "..?anything", ".. "].map(|path| make_request(path, HashMap::new()));
+    let raw = ["..#x", "..?x", ".. "].map(|path| raw_request(path, None));
+
+    for req in decoded.iter().chain(raw.iter()) {
+        let resp = forward_request(&http_client(), &config, req).await;
+
+        assert_eq!(resp.status, 400, "{:?} {:?}", req.path, req.raw_path);
+    }
+    assert_eq!(*targets.lock().unwrap(), Vec::<String>::new());
+}
+
 #[tokio::test]
 async fn forward_request_resolves_dot_segments_that_stay_inside_the_prefix() {
     let (base_url, targets) = start_target_recording_server().await;

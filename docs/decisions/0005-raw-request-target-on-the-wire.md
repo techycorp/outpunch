@@ -28,7 +28,8 @@ because it is the user's decision (2026-12-21, Q7 (url encoding) a).
 * The client appends them to `forward_to` unchanged: no decoding, no re-encoding.
 * The client refuses, with a 400 and without forwarding, a path whose dot segments climb above the
   `forward_to` prefix, reading each segment as a local service might (decoded once, `/` and `\` both
-  separators). The check applies to the decoded `path` from an older server too.
+  separators), and refuses too when the URL about to be sent, parsed as its HTTP client parses it,
+  has a path outside `forward_to`'s. Both checks apply to the decoded `path` from an older server too.
 * `path` and `query` keep being sent, for clients that predate the raw fields; a client uses them
   when a server sends no `raw_path`.
 

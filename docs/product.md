@@ -142,8 +142,10 @@ The client refuses a path whose `..` segments climb above `forward_to`'s path: i
 (`{"error":"path climbs above the service root"}`) and forwards nothing. It reads the path as a local
 service might: each segment percent-decoded once (so `..%2F`, `%2e%2e/` and `..%5c` count), `/` and
 `\` both separators, tabs and line breaks dropped, anything after `;` ignored, empty segments not
-counted. Dot segments that stay inside (`a/../b`) are forwarded. The check applies to `raw_path` and
-to the decoded `path` alike.
+counted. It then parses the URL it is about to send, as its HTTP client will (cut at `?` and `#`,
+spaces trimmed, dot segments resolved), and refuses it unless its path is `forward_to`'s path or
+below it, so a decoded `..#` or `..?x` can't climb either. Dot segments that stay inside (`a/../b`)
+are forwarded. Both checks apply to `raw_path` and to the decoded `path` alike.
 
 Bodies are JSON strings. A request body that is valid UTF-8 is sent as text with no `body_encoding`;
 any other request body is sent as base64 with `"body_encoding": "base64"`, and the client decodes it
