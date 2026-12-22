@@ -1,5 +1,6 @@
 import { test, expect, afterEach } from 'vitest';
 import { createServer, request as httpRequest, type IncomingMessage, type Server } from 'node:http';
+import { connect, type Socket } from 'node:net';
 import { WebSocket } from 'ws';
 import { createOutpunchMiddleware } from '../../js/server.js';
 
@@ -623,6 +624,53 @@ test('binary message over the pre-auth cap must close the connection', async () 
   const reply = await firstReplyTo(port, Buffer.alloc(MAX_AUTH_MESSAGE_SIZE + 1));
 
   expect(reply).toBe(null);
+});
+
+/** A raw TCP client past the WebSocket handshake, which never answers a close frame. */
+async function rawWebSocket(port: number): Promise<Socket> {
+  const socket = connect(port, '127.0.0.1');
+  socket.write([
+    'GET /ws HTTP/1.1',
+    'Host: 127.0.0.1',
+    'Upgrade: websocket',
+    'Connection: Upgrade',
+    'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==',
+    'Sec-WebSocket-Version: 13',
+    '', '',
+  ].join('\r\n'));
+  let head = '';
+  await new Promise<void>((resolve) => {
+    const onData = (chunk: Buffer) => {
+      head += chunk.toString('latin1');
+      if (head.includes('\r\n\r\n')) {
+        socket.off('data', onData);
+        resolve();
+      }
+    };
+    socket.on('data', onData);
+  });
+  expect(head.startsWith('HTTP/1.1 101')).toBe(true);
+  return socket;
+}
+
+/** One masked text frame (mask key 0, so the payload goes as is), for payloads of 126 to 65535 bytes. */
+function textFrame(payload: string): Buffer {
+  const data = Buffer.from(payload);
+  const header = Buffer.from([0x81, 0x80 | 126, data.length >> 8, data.length & 0xff, 0, 0, 0, 0]);
+  return Buffer.concat([header, data]);
+}
+
+test('oversized pre-auth message must get the socket destroyed, not a close handshake', async () => {
+  const port = await startServer({ secret: 's', timeoutMs: 5000 });
+  const socket = await rawWebSocket(port);
+  const first = new Promise<string>((resolve) => {
+    socket.once('data', () => resolve('data before the socket closed'));
+    socket.once('close', () => resolve('closed'));
+  });
+
+  socket.write(textFrame(paddedAuth(MAX_AUTH_MESSAGE_SIZE + 1)));
+
+  expect(await first).toBe('closed');
 });
 
 test('auth message of exactly the pre-auth cap must be accepted', async () => {

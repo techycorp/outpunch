@@ -158,8 +158,10 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
       let beforeAuth = true;
       ws.on('message', (data: Buffer) => {
         if (beforeAuth && data.length > MAX_AUTH_MESSAGE_SIZE) {
+          // terminate, not close: after close() ws keeps reading the peer's messages until the
+          // close handshake ends or its 30 s close timeout passes.
           connection.close();
-          ws.close(1009, 'auth message too large');
+          ws.terminate();
           return;
         }
         beforeAuth = false;

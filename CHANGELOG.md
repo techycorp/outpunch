@@ -60,7 +60,7 @@
 
 - **axum and Node: a message over 8 KiB before auth closes the connection.** An unauthenticated
   peer's first message (axum: any message before the first text message) larger than
-  `outpunch::protocol::MAX_AUTH_MESSAGE_SIZE` closes the connection (Node: close code 1009) and
+  `outpunch::protocol::MAX_AUTH_MESSAGE_SIZE` ends the connection at once, with no close handshake (Node terminates the socket), and
   never reaches the core; before, it was taken as the auth message, padding and all. axum logs
   `auth rejected` with `reason=too_large`. Authenticated clients keep the WebSocket library's own
   limits, so large responses still go through. The message is still read in full before the check

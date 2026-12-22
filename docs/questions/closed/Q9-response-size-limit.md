@@ -35,5 +35,6 @@ adapters on each message before the auth message. Neither library can change its
 socket is up (axum's `WebSocket` hides the tungstenite stream, and tokio-tungstenite has no
 `set_config`; `ws` sets `maxPayload` per server, and changing it per socket means writing the private
 `_receiver._maxPayload`), so the check runs once the message has arrived: an oversized message never
-reaches the core and the connection closes at once, but before auth memory is still bounded only by
-the library's own limit. See [architecture.md](../../architecture.md#outpunchservernewconfig).
+reaches the core and the connection ends at once with no close handshake (axum drops the socket;
+Node terminates it, since after `ws.close()` ws would keep reading the peer's messages for up to its
+30 s close timeout), but before auth memory is still bounded only by the library's own limit. See [architecture.md](../../architecture.md#outpunchservernewconfig).

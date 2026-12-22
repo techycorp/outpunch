@@ -95,7 +95,7 @@ Client connects via WebSocket
 Client → Server:  {"type": "auth", "token": "shared-secret", "service": "my-service"}
 Server → Client:  {"type": "auth_ok"}
   or {"type": "auth_error", "message": "..."}, then the server closes the connection
-  (axum and Node: an auth message over 8 KiB closes the connection with no reply)
+  (axum and Node: an auth message over 8 KiB drops the connection with no reply and no close handshake)
 ```
 
 One service per connection is implemented. Multiple services per connection (`"services": [...]`) is the
