@@ -158,10 +158,10 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
     [status, headers, body]
   end
 
-  # The local service's Content-Length, unless it does not fit the body (a hook rewrote the body):
-  # for HEAD the body is empty and the length is the one a GET would get.
+  # Whether there is one Content-Length, which is the body's length (a hook may have rewritten the
+  # body) or, on a HEAD, whose body is empty, any number: the length a GET would get.
   def keep_content_length?(values, body)
-    request.head? || values == [body.bytesize.to_s]
+    values == [body.bytesize.to_s] || (request.head? && values.one? && values.first.match?(/\A\d+\z/))
   end
 
   # Rack 3 takes the values of a repeated header as an array, Rack 2 as one string with a

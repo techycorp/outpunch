@@ -353,6 +353,26 @@ RSpec.describe Outpunch::TunnelController, type: :request do
 
       expect(lengths).to eq(["2", nil])
     end
+
+    # Rails removes a 304's Content-Length whatever the controller sets.
+    {
+      "in the map, with the wrong length"  => ["GET", 200, { "headers" => { "Content-Length" => "99" } }],
+      "sent twice with different values"   => ["GET", 200, { "header_pairs" => [%w[content-length 2], %w[content-length 99]] }],
+      "sent twice on a HEAD response"      => ["HEAD", 200, { "header_pairs" => [%w[content-length 5], %w[content-length 99]] }],
+      "that is no number, on a HEAD"       => ["HEAD", 200, { "header_pairs" => [%w[content-length 5x]] }],
+      "on a 304"                           => ["GET", 304, { "header_pairs" => [%w[content-length 52341]] }]
+    }.each do |name, (method, status, headers)|
+      it "leaves out a Content-Length #{name}" do
+        connect_tunnel do |_kwargs|
+          { "status" => status, "body" => method == "GET" && status == 200 ? "ok" : "", "headers" => {} }.merge(headers)
+        end
+        env = ::Rack::MockRequest.env_for("/outpunch/#{service_name}/x", method: method)
+        got, sent, body = Rails.application.call(env)
+        body.close if body.respond_to?(:close)
+
+        expect([got, sent.find { |key, _| key.casecmp?("content-length") }]).to eq([status, nil])
+      end
+    end
   end
 
   describe "base64 response that is not a download" do
