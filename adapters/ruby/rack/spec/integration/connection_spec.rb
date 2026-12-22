@@ -253,5 +253,37 @@ RSpec.describe Outpunch::Rack::Connection do
                                  "query" => { "page" => "2" }, "headers" => { "X-Id" => "7" })
       expect(thread.value).to include("status" => 201, "body" => "done")
     end
+
+    it "relays the raw path and query string unchanged" do
+      client = authed_client(port, service: "svc", token: secret)
+      thread = request_thread(server, "svc", path: "files/a/b", query: { "q" => "a&b" },
+                                             raw_path: "files/a%2Fb", raw_query: "q=a%26b&a[]=1&a[]=2&flag")
+      request = client.next_message
+      client.respond(request, status: 200, body: "ok")
+      thread.value
+
+      expect(request).to include("raw_path" => "files/a%2Fb", "raw_query" => "q=a%26b&a[]=1&a[]=2&flag",
+                                 "path" => "files/a/b", "query" => { "q" => "a&b" })
+    end
+
+    it "sends no raw fields when none are given" do
+      client = authed_client(port, service: "svc", token: secret)
+      thread = request_thread(server, "svc")
+      request = client.next_message
+      client.respond(request, status: 200, body: "ok")
+      thread.value
+
+      expect(request.keys & %w[raw_path raw_query]).to eq([])
+    end
+
+    it "sends no raw query when it is empty" do
+      client = authed_client(port, service: "svc", token: secret)
+      thread = request_thread(server, "svc", raw_path: "x", raw_query: "")
+      request = client.next_message
+      client.respond(request, status: 200, body: "ok")
+      thread.value
+
+      expect([request["raw_path"], request.key?("raw_query")]).to eq(["x", false])
+    end
   end
 end

@@ -4,10 +4,9 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
-use axum::extract::RawQuery;
 use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, Method, StatusCode};
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use futures_util::{SinkExt, StreamExt};
@@ -31,31 +30,28 @@ async fn tunnel_handler(
     State(server): State<Arc<OutpunchServer>>,
     Path((service, path)): Path<(String, String)>,
     method: Method,
-    RawQuery(raw_query): RawQuery,
+    uri: Uri,
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    handle_tunnel(server, service, path, method, raw_query, headers, body).await
+    handle_tunnel(server, service, path, method, uri, headers, body).await
 }
 
 async fn tunnel_handler_no_path(
     State(server): State<Arc<OutpunchServer>>,
     Path(service): Path<String>,
     method: Method,
-    RawQuery(raw_query): RawQuery,
+    uri: Uri,
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    handle_tunnel(
-        server,
-        service,
-        String::new(),
-        method,
-        raw_query,
-        headers,
-        body,
-    )
-    .await
+    handle_tunnel(server, service, String::new(), method, uri, headers, body).await
+}
+
+/// `uri`'s path after `/tunnel/<service>/`, percent-encoding intact. Inside a nested router,
+/// axum strips the nest prefix from `uri`, so it still starts with `/tunnel`.
+fn raw_path(uri: &Uri) -> String {
+    uri.path().splitn(4, '/').nth(3).unwrap_or("").to_string()
 }
 
 async fn handle_tunnel(
@@ -63,10 +59,11 @@ async fn handle_tunnel(
     service: String,
     path: String,
     method: Method,
-    raw_query: Option<String>,
+    uri: Uri,
     headers: HeaderMap,
     body: Body,
 ) -> Response {
+    let raw_query = uri.query().filter(|q| !q.is_empty()).map(str::to_string);
     let limit = server.max_body_size();
     let mut body_bytes = Vec::new();
     let mut chunks = body.into_data_stream();
@@ -93,6 +90,8 @@ async fn handle_tunnel(
         headers: extract_headers(&headers),
         body,
         body_encoding,
+        raw_path: Some(raw_path(&uri)),
+        raw_query,
     };
 
     let resp = server.handle_request(incoming).await;

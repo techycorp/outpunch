@@ -50,6 +50,7 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
 
     const query: Record<string, string> = {};
     url.searchParams.forEach((v, k) => { query[k] = v; });
+    const raw = rawTarget(req.url!, tunnelPrefix, service);
 
     const headers: Record<string, string> = {};
     // content-length: the tunnel client sets it from the body it forwards.
@@ -85,6 +86,7 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
         path,
         query,
         headers,
+        ...raw,
         ...wireBody(Buffer.concat(chunks)),
       });
 
@@ -176,6 +178,26 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
   }
 
   return { handleRequest, handleUpgrade, server };
+}
+
+/**
+ * The path after `<tunnelPrefix>/<service>/` and the query string, exactly as in the request
+ * target (`req.url`, which Node does not decode). No raw path when the target does not start
+ * with the prefix and the service as routed (dot segments or encoding the URL parser resolved);
+ * the decoded path is used then.
+ */
+function rawTarget(
+  target: string,
+  tunnelPrefix: string,
+  service: string,
+): { rawPath?: string; rawQuery?: string } {
+  const queryStart = target.indexOf('?');
+  const path = queryStart === -1 ? target : target.slice(0, queryStart);
+  const query = queryStart === -1 ? '' : target.slice(queryStart + 1);
+  const servicePrefix = `${tunnelPrefix}/${service}`;
+  const rest = path.startsWith(servicePrefix) ? path.slice(servicePrefix.length) : undefined;
+  if (rest === undefined || (rest !== '' && !rest.startsWith('/'))) return {};
+  return { rawPath: rest.slice(1), ...(query === '' ? {} : { rawQuery: query }) };
 }
 
 /** A request body as it goes on the wire: text when UTF-8, otherwise base64. */

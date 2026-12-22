@@ -12,6 +12,8 @@ fn serialize_and_parse_tunnel_request() {
         headers: HashMap::from([("Content-Type".to_string(), "application/json".to_string())]),
         body: Some("{\"data\":1}".to_string()),
         body_encoding: None,
+        raw_path: Some("api/a%2Fb".to_string()),
+        raw_query: Some("q=a%26b&x=1&x=2&flag".to_string()),
     };
 
     let json = serialize_request(&req);
@@ -130,6 +132,8 @@ fn build_tunnel_request_generates_unique_ids() {
         headers: HashMap::new(),
         body: None,
         body_encoding: None,
+        raw_path: None,
+        raw_query: None,
     };
 
     let req1 = build_tunnel_request(&incoming);
@@ -180,6 +184,8 @@ fn request_id_of_reads_only_request_messages() {
         headers: HashMap::new(),
         body: Some("body".to_string()),
         body_encoding: None,
+        raw_path: None,
+        raw_query: None,
     });
     assert_eq!(
         request_id_of(&serialize_request(&req)),
@@ -268,7 +274,63 @@ fn incoming_with_body(body: Option<&str>, encoding: Option<&str>) -> IncomingReq
         headers: HashMap::new(),
         body: body.map(str::to_string),
         body_encoding: encoding.map(str::to_string),
+        raw_path: None,
+        raw_query: None,
     }
+}
+
+// --- raw request target ---
+
+#[test]
+fn build_tunnel_request_carries_the_raw_path_and_query() {
+    let req = build_tunnel_request(&IncomingRequest {
+        raw_path: Some("files/a%2Fb".to_string()),
+        raw_query: Some("q=a%26b&flag".to_string()),
+        ..incoming_with_body(None, None)
+    });
+
+    assert_eq!(
+        (req.raw_path.as_deref(), req.raw_query.as_deref()),
+        (Some("files/a%2Fb"), Some("q=a%26b&flag"))
+    );
+}
+
+#[test]
+fn request_without_raw_fields_parses_as_none() {
+    let raw = r#"{"type":"request","request_id":"r1","service":"s","method":"GET","path":"p","query":{"a":"1"}}"#;
+    let Message::Request(req) = parse_message(raw).unwrap() else {
+        panic!("expected Request");
+    };
+
+    assert_eq!((req.raw_path, req.raw_query), (None, None));
+}
+
+#[test]
+fn raw_fields_are_left_out_of_the_json_when_none() {
+    let req = build_tunnel_request(&incoming_with_body(None, None));
+
+    let json = serialize_request(&req);
+
+    assert!(!json.contains("raw_path"), "{json}");
+    assert!(!json.contains("raw_query"), "{json}");
+}
+
+#[test]
+fn raw_fields_and_the_decoded_fallback_travel_together() {
+    let req = build_tunnel_request(&IncomingRequest {
+        path: "files/a/b".to_string(),
+        query: HashMap::from([("q".to_string(), "a&b".to_string())]),
+        raw_path: Some("files/a%2Fb".to_string()),
+        raw_query: Some("q=a%26b".to_string()),
+        ..incoming_with_body(None, None)
+    });
+
+    let value: serde_json::Value = serde_json::from_str(&serialize_request(&req)).unwrap();
+
+    assert_eq!(value["raw_path"], "files/a%2Fb");
+    assert_eq!(value["raw_query"], "q=a%26b");
+    assert_eq!(value["path"], "files/a/b");
+    assert_eq!(value["query"]["q"], "a&b");
 }
 
 #[test]

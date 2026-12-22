@@ -622,6 +622,8 @@ fn plain_request(service: &str) -> IncomingRequest {
         headers: HashMap::new(),
         body: None,
         body_encoding: None,
+        raw_path: None,
+        raw_query: None,
     }
 }
 

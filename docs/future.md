@@ -76,6 +76,14 @@ and have the client drop requests that arrive after it. Needs a protocol change 
 
 The client forwards every tunneled request to the local service at once, with no cap. Add an optional `max_concurrent` setting so a burst can't overload a small local service.
 
+## Trim `forward_to` When the Config Is Read
+
+A `forward_to` with spaces at either end (`"http://h/base "`) is trimmed by the URL parser when it is
+parsed alone but not when a path is joined to it, so the final-URL check in the client refuses every
+request with a 400 (before the check the requests went to `/base%20/...`, already the wrong path). Trim
+the value, or reject it, when `ClientConfig` is built. Also pin with a small table test that a
+`forward_to` ending in `/`, an empty `raw_path` and a unicode path are forwarded.
+
 ## CLI Request Timeout Flag
 
 The `outpunch-client` binary has no `--request-timeout` (nor `OUTPUNCH_REQUEST_TIMEOUT`), so its

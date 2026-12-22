@@ -65,6 +65,8 @@ impl OutpunchServer {
             headers: request.headers.unwrap_or_default(),
             body: request.body,
             body_encoding: request.body_encoding,
+            raw_path: request.raw_path,
+            raw_query: request.raw_query,
         };
         let resp = self.inner.handle_request(incoming).await;
         Ok(TunnelResponse {
@@ -87,6 +89,10 @@ pub struct IncomingRequest {
     pub body: Option<String>,
     /// `"base64"` when `body` is base64 of bytes that are not UTF-8.
     pub body_encoding: Option<String>,
+    /// The path after the service as the caller sent it, percent-encoding intact, no leading slash.
+    pub raw_path: Option<String>,
+    /// The query string after `?` as the caller sent it; absent when there is none or it is empty.
+    pub raw_query: Option<String>,
 }
 
 #[napi(object)]

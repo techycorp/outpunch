@@ -311,7 +311,7 @@ async fn request_body_read_error_is_a_bad_request_not_too_large() {
         "my-service".to_string(),
         "upload".to_string(),
         Method::POST,
-        None,
+        Uri::from_static("/tunnel/my-service/upload"),
         HeaderMap::new(),
         Body::from_stream(failing),
     )
@@ -340,7 +340,7 @@ async fn status_for_body_chunks(sizes: &[usize]) -> StatusCode {
         "my-service".to_string(),
         "upload".to_string(),
         Method::POST,
-        None,
+        Uri::from_static("/tunnel/my-service/upload"),
         HeaderMap::new(),
         Body::from_stream(futures_util::stream::iter(chunks)),
     )
@@ -819,6 +819,98 @@ async fn tunneled_request(body: Vec<u8>) -> protocol::TunnelRequest {
         protocol::Message::Request(req) => req,
         other => panic!("expected a request, got {other:?}"),
     }
+}
+
+/// Sends `GET <target>` over a plain TCP socket, so no HTTP client rewrites the target, and
+/// returns the request the client receives.
+async fn tunneled_target(target: &str) -> protocol::TunnelRequest {
+    tunneled_target_nested("", target).await
+}
+
+/// [`tunneled_target`] with the router nested under `nest` ("" for not nested).
+async fn tunneled_target_nested(nest: &str, target: &str) -> protocol::TunnelRequest {
+    use tokio::io::AsyncWriteExt;
+    use tokio_tungstenite::tungstenite::Message as ClientMessage;
+
+    let server = OutpunchServer::new(config(Duration::from_secs(10)));
+    let app = if nest.is_empty() {
+        router(server)
+    } else {
+        Router::new().nest(nest, router(server))
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}{nest}/ws"))
+        .await
+        .unwrap();
+    ws.send(ClientMessage::text(
+        r#"{"type":"auth","token":"test-secret","service":"my-service"}"#,
+    ))
+    .await
+    .unwrap();
+    let _auth_ok = ws.next().await.unwrap().unwrap();
+    let mut caller = tokio::net::TcpStream::connect(addr).await.unwrap();
+    caller
+        .write_all(format!("GET {nest}{target} HTTP/1.1\r\nHost: localhost\r\n\r\n").as_bytes())
+        .await
+        .unwrap();
+    let Some(Ok(ClientMessage::Text(text))) = ws.next().await else {
+        panic!("no request reached the client");
+    };
+    match protocol::parse_message(&text).unwrap() {
+        protocol::Message::Request(req) => req,
+        other => panic!("expected a request, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn the_raw_path_and_query_are_sent_as_the_caller_wrote_them() {
+    let req = tunneled_target("/tunnel/my-service/files/a%2Fb?q=a%26b&x=1&x=2&flag").await;
+    assert_eq!(
+        (req.raw_path.as_deref(), req.raw_query.as_deref()),
+        (Some("files/a%2Fb"), Some("q=a%26b&x=1&x=2&flag"))
+    );
+}
+
+#[tokio::test]
+async fn the_raw_path_is_right_when_the_router_is_nested() {
+    let req = tunneled_target_nested("/outer", "/tunnel/my-service/files/a%2Fb?q=1").await;
+    assert_eq!(
+        (req.raw_path.as_deref(), req.raw_query.as_deref()),
+        (Some("files/a%2Fb"), Some("q=1"))
+    );
+}
+
+#[tokio::test]
+async fn an_encoded_dot_dot_slash_stays_encoded_in_the_raw_path() {
+    let req = tunneled_target("/tunnel/my-service/..%2F..%2Fsecret").await;
+    assert_eq!(req.raw_path.as_deref(), Some("..%2F..%2Fsecret"));
+}
+
+#[tokio::test]
+async fn a_request_without_a_path_has_an_empty_raw_path() {
+    let req = tunneled_target("/tunnel/my-service?a=1").await;
+    assert_eq!(
+        (req.raw_path.as_deref(), req.raw_query.as_deref()),
+        (Some(""), Some("a=1"))
+    );
+}
+
+#[tokio::test]
+async fn an_empty_query_is_sent_as_no_raw_query() {
+    let req = tunneled_target("/tunnel/my-service/x?").await;
+    assert_eq!(
+        (req.raw_path.as_deref(), req.raw_query.as_deref()),
+        (Some("x"), None)
+    );
+}
+
+#[tokio::test]
+async fn the_decoded_path_and_query_are_still_sent_for_old_clients() {
+    let req = tunneled_target("/tunnel/my-service/files/a%20b?q=1").await;
+    assert_eq!(req.path, "files/a b");
+    assert_eq!(req.query.get("q").map(String::as_str), Some("1"));
 }
 
 #[tokio::test]
