@@ -49,6 +49,27 @@ RSpec.describe Outpunch::Server do
     runner&.join
   end
 
+  it "relays header pairs both ways, with repeats, case and raw bytes kept" do
+    conn, runner = authed_connection("svc")
+    client = Thread.new do
+      req = JSON.parse(conn.next_outgoing)
+      conn.push_message(JSON.generate(type: "response", request_id: req["request_id"], status: 200,
+                                      header_pairs: [%w[set-cookie a=1], %w[set-cookie b=2],
+                                                     ["x-bytes", "Sm9z6Q==", "base64"]]))
+      req
+    end
+
+    result = server.handle_request("svc", "GET", "x", {}, {}, nil, nil, nil,
+                                   [%w[Cookie a=1], %w[cookie b=2], ["X-Bytes", "Jos\xE9".b]])
+    sent = client.value
+
+    expect(sent["header_pairs"]).to eq([%w[Cookie a=1], %w[cookie b=2], ["X-Bytes", "Sm9z6Q==", "base64"]])
+    expect(result["header_pairs"]).to eq([%w[set-cookie a=1], %w[set-cookie b=2], ["x-bytes", "Jos\xE9".b]])
+  ensure
+    conn&.close
+    runner&.join
+  end
+
   def sent_body(body)
     conn, runner = authed_connection("svc")
     client = Thread.new do

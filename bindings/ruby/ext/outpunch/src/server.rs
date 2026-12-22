@@ -4,8 +4,10 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use magnus::scan_args::scan_args;
-use magnus::{Error, ExceptionClass, RHash, RModule, RString, Ruby, Value, prelude::*, wrap};
-use outpunch_core::protocol::{IncomingRequest, TunnelResponse, encode_body};
+use magnus::{
+    Error, ExceptionClass, RArray, RHash, RModule, RString, Ruby, Value, prelude::*, wrap,
+};
+use outpunch_core::protocol::{HeaderPair, IncomingRequest, TunnelResponse, encode_body};
 use outpunch_core::server::{
     Connection as CoreConnection, OutpunchServer, ServerConfig, TunnelError,
 };
@@ -148,8 +150,9 @@ impl Server {
     }
 
     /// `handle_request(service, method, path, query, headers, body, raw_path = nil,
-    /// raw_query = nil)`: raw_path and raw_query are the path after the service and the query
-    /// string as the caller sent them.
+    /// raw_query = nil, header_pairs = nil)`: raw_path and raw_query are the path after the
+    /// service and the query string as the caller sent them; header_pairs is every request
+    /// header as `[name, value]` arrays, in order, the value's bytes taken as they are.
     fn handle_request(ruby: &Ruby, rb_self: &Self, args: &[Value]) -> Result<RHash, Error> {
         type Required = (
             String,
@@ -159,14 +162,23 @@ impl Server {
             HashMap<String, String>,
             Option<RString>,
         );
-        type Optional = (Option<Option<String>>, Option<Option<String>>);
+        type Optional = (
+            Option<Option<String>>,
+            Option<Option<String>>,
+            Option<Option<RArray>>,
+        );
         let args = scan_args::<Required, Optional, (), (), (), ()>(args)?;
         let (service, method, path, query, headers, body) = args.required;
-        let (raw_path, raw_query) = args.optional;
+        let (raw_path, raw_query, header_pairs) = args.optional;
         let (raw_path, raw_query) = (raw_path.flatten(), raw_query.flatten());
-        // SAFETY: the slice is copied before the GVL is released.
+        // SAFETY: the slices are copied before the GVL is released.
         let (body, body_encoding) = body
             .map(|b| encode_body(unsafe { b.as_slice() }))
+            .unwrap_or_default();
+        let header_pairs = header_pairs
+            .flatten()
+            .map(pairs_from_ruby)
+            .transpose()?
             .unwrap_or_default();
         let incoming = IncomingRequest {
             service: service.clone(),
@@ -178,7 +190,7 @@ impl Server {
             body_encoding,
             raw_path,
             raw_query,
-            header_pairs: Vec::new(),
+            header_pairs,
         };
 
         let server = rb_self.inner.clone();
@@ -203,11 +215,31 @@ impl Server {
     }
 }
 
+/// `[[name, value], ...]` as header pairs; each value's bytes are taken as they are, whatever
+/// the string's encoding.
+fn pairs_from_ruby(pairs: RArray) -> Result<Vec<HeaderPair>, Error> {
+    (0..pairs.len())
+        .map(|i| {
+            let pair: RArray = pairs.entry(i as isize)?;
+            let name: String = pair.entry(0)?;
+            let value: RString = pair.entry(1)?;
+            // SAFETY: the slice is copied at once, with the GVL held.
+            Ok(HeaderPair::new(name, unsafe { value.as_slice() }))
+        })
+        .collect()
+}
+
 fn response_hash(ruby: &Ruby, response: TunnelResponse) -> Result<RHash, Error> {
     let hash = ruby.hash_new();
     hash.aset("request_id", response.request_id)?;
     hash.aset("status", response.status)?;
     hash.aset("headers", response.headers)?;
+    // Names as UTF-8 strings, values as binary strings of the bytes the local service sent.
+    let pairs = ruby.ary_new_capa(response.header_pairs.len());
+    for pair in response.header_pairs {
+        pairs.push((pair.name, ruby.str_from_slice(&pair.value)))?;
+    }
+    hash.aset("header_pairs", pairs)?;
     hash.aset("body", response.body)?;
     hash.aset("body_encoding", response.body_encoding)?;
     Ok(hash)
