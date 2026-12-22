@@ -221,6 +221,8 @@ Close": adapters cannot pass the core a reason when they close a connection.
 
 - A 1xx status sent by the client is written by the Node adapter as the final response.
 - Rails under Puma sends `Content-Length: 0` on a `HEAD` and a 304 when the local service sent none.
+- A 204 whose response message has a body goes out with a `Content-Length` and no body on axum and
+  Node, and over HTTP/2 axum adds `content-length: 0` to an empty 204. Compliant callers ignore both.
 - The Python binding's local venv has a stale `pytest` script (it points at the repo's old path), so
   `uv run pytest` fails locally; `uv run python -m pytest` works. CI builds a fresh venv.
 - GitHub Actions warns that `actions/checkout@v4`, `setup-node@v4`, `setup-python@v5`,
