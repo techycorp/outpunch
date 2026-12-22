@@ -1,6 +1,28 @@
 # Changelog
 
-## Unreleased
+## v0.7.0
+
+**Upgrade servers first, then clients.** A 0.7.0 server works with a 0.6.0 client and the other way
+round. The Rails hook fix below needs only the server; exact URLs, repeated headers and binary uploads
+need both sides.
+
+### Breaking changes
+
+- **Rust: new public fields.** `IncomingRequest` and `TunnelRequest` gain `body_encoding`, `raw_path`,
+  `raw_query` and `header_pairs`, and `TunnelResponse` gains `header_pairs`; code that builds them with
+  every field listed must add these.
+- **Request bodies over 10 MB get a 413 on Rails and Node**, which used to accept any size. Raise
+  `max_body_size` (Rack and Rails configuration) or `maxBodySize` (Node) if you need more. axum answers
+  413 instead of 400.
+- **Rails refuses paths with a `.` or `..` segment** (400), and a one-segment URL with an extension
+  (`/outpunch/svc.json`) no longer matches the route.
+- **Rails: tunnelled responses are no longer forced to download.** They carry the local service's own
+  headers, so a service that relied on the forced `Content-Disposition: attachment` must send it.
+- **The client no longer follows the local service's redirects**; the caller gets them.
+- **Python and Ruby: `run_connection` raises `RuntimeError`** when the server connection breaks, where it
+  used to return. `run` still reconnects.
+- **Narrower version ranges:** `railties < 9`, Node `^18.17.0 || >=20.3.0`, and vite `>=5.0.0 <9` when
+  installed beside the Node package.
 
 ### Changed
 
