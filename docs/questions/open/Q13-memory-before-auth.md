@@ -23,4 +23,4 @@ relies on a private field.
 
 ## Recommendation
 
-c. The peer has to reach a public WebSocket endpoint, and a reverse proxy in front can cap it.
+c. The same peer can already make the server buffer a request body of up to `max_body_size` (10 MB by default) per connection without authenticating, so a cap here lowers the worst case by about 6 to 10 times but closes nothing.

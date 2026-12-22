@@ -10,23 +10,29 @@
   takes them as optional 7th and 8th arguments, `Outpunch::Rack::Server#handle_request` as `raw_path:`
   and `raw_query:` keywords, and the Rails hook payload holds them. The decoded `path` and `query`
   are still sent.
-- **Rails: a `before_proxy` hook that rewrites `payload[:path]` or `payload[:query]` no longer
-  changes what a new client forwards.** The client forwards `payload[:raw_path]` and
-  `payload[:raw_query]` when there is a raw path; rewrite those instead (or set both to `nil` to
-  have the decoded fields used).
+- **Rails: a `before_proxy` hook that rewrites the URL is forwarded as it left it.** A new client
+  forwards `payload[:raw_path]` and `payload[:raw_query]` when there is a raw path. A hook that
+  changes only `payload[:path]` or `payload[:query]` and leaves the raw fields alone still has its
+  way: the controller then sends no raw fields, so the client uses the decoded ones. A hook that
+  changes the raw fields gets those forwarded.
 - **`request` and `response` messages carry `header_pairs`**, every header in order with repeats
   kept ([ADR 0006](docs/decisions/0006-headers-as-ordered-pairs.md) (header pairs)). Rust:
-  `IncomingRequest`, `TunnelRequest` and `TunnelResponse` gain `header_pairs: Vec<HeaderPair>`, so
-  struct literals must set it; `protocol::without_hop_by_hop` is new. Node: `handleRequest` accepts
-  `headerPairs` and its result has `headerPairs` (`{name, value: Buffer}`). Ruby:
-  `Outpunch::Server#handle_request` takes them as an optional 9th argument and returns
-  `"header_pairs"`; `Outpunch::Rack::Server#handle_request` takes `header_pairs:`,
-  `extract_proxy_header_pairs` is new, `success_response` returns `:header_pairs`; the Rails hook
-  payload holds `:header_pairs`. The `headers` map is still sent both ways.
-- **Rails: a `before_proxy` hook that edits `payload[:headers]` no longer changes what a new client
-  forwards.** The client forwards `payload[:header_pairs]` when it is not empty; edit those
-  instead. Likewise an `after_proxy` hook that edits `result[:headers]` must edit
-  `result[:header_pairs]`.
+  `IncomingRequest`, `TunnelRequest` and `TunnelResponse` gain
+  `header_pairs: Option<Vec<HeaderPair>>`, so struct literals must set it (`None` sends none; an
+  empty list is sent and means no headers); `protocol::without_hop_by_hop` is new. Node:
+  `handleRequest` accepts `headerPairs` and its result may have `headerPairs`
+  (`{name, value: Buffer}`). Ruby: `Outpunch::Server#handle_request` takes them as an optional 9th
+  argument and returns `"header_pairs"` (`nil` when the client sent none);
+  `Outpunch::Rack::Server#handle_request` takes `header_pairs:`, `extract_proxy_header_pairs` is
+  new, `success_response` returns `:header_pairs`; the Rails hook payload holds `:header_pairs`.
+  The `headers` map is still sent both ways.
+- **Rails: hooks that edit headers are forwarded as they left them.** A new client forwards
+  `payload[:header_pairs]` instead of `payload[:headers]`. A `before_proxy` hook that changes only
+  `payload[:headers]` still has its way: the controller then sends no pairs, so the client uses the
+  map. Likewise in `after_proxy`: the controller writes `result[:header_pairs]`, unless the hook
+  changed only `result[:headers]`, which is then written. The caller's `Connection` header and the
+  headers it names are left out of `payload[:header_pairs]` before the hook runs, so a caller can no
+  longer have a header the hook added (`X-User-Id`, say) dropped as hop-by-hop.
 - **The copyright holder is TechyCorp.** The MIT license's notice now reads "Copyright (c) 2026
   TechyCorp"; the license itself is unchanged.
 - **Logging follows `docs/logging.md`.** The Rust crates log through `tracing`; the client CLI and the
@@ -85,7 +91,8 @@
 - **Rails: the local service's `Cache-Control` and `Content-Length` reach the caller as sent.** Rails
   rewrote `Cache-Control` (`max-age=60` became `max-age=60, private`, `s-maxage=300` became `private,
   s-maxage=300`, `no-cache, no-store` became `no-store`), and the controller dropped
-  `Content-Length`, so a `HEAD` got the wrong length. With any client version.
+  `Content-Length`, so a `HEAD` got the wrong length. Two `Cache-Control` lines both reach the
+  caller (on Rails 8 they no longer give a 500). With any client version.
 - **The client no longer reaches the local service through a proxy.** With `HTTP_PROXY` or
   `ALL_PROXY` set (or a system proxy), requests for `forward_to` went through it, which failed or
   altered them.

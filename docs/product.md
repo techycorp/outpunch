@@ -158,23 +158,32 @@ header in order, repeated names kept, each as `[name, value]`, or `[name, base64
 "base64"]` when the value's bytes are not UTF-8. Adapters fill the request's pairs as their framework
 gives them, the client forwards them unchanged and returns every header of the local service's
 response the same way, and adapters write those back, repeats kept. `headers` (one value per name)
-still travels both ways for peers that predate the pairs, and is used when a peer sends none; a
-pair list is left out of the JSON when empty.
+still travels both ways for peers that predate the pairs, and is used when a peer sends none. A pair
+list is left out of the JSON only when there are none to send; an empty list is sent and means no
+headers. A Rails hook that edits only `headers` (or only the decoded `path` and `query`) gets those
+used: the controller then sends no pairs (or no raw URL fields), and likewise writes `headers` when
+an `after_proxy` hook edits only them.
 
 The tunnel never rewrites a header, except these, dropped on purpose:
 
 - **Hop-by-hop headers**, which describe one connection, not the message: `Connection` and every
-  header it names, `Keep-Alive`, `Proxy-Authenticate`, `Proxy-Authorization`, `TE`, `Trailer`,
-  `Transfer-Encoding` and `Upgrade` (compared without case). The core drops them from the request's
-  pairs for every adapter, and the client from the response's; with a `Transfer-Encoding`,
-  `Content-Length` goes too. Bodies are buffered whole, so `Transfer-Encoding: chunked` could not be
-  honoured anyway, and an `Upgrade` cannot pass through.
+  header it names, `Keep-Alive`, `Proxy-Connection`, `Proxy-Authenticate`, `Proxy-Authorization`,
+  `TE`, `Trailer`, `Transfer-Encoding` and `Upgrade` (compared without case). The core drops them
+  from the request's pairs for every adapter, and the client from the response's; with a
+  `Transfer-Encoding`, `Content-Length` goes too. The Rack and Rails adapters drop the caller's
+  `Connection` and the headers it names before the `before_proxy` hook runs, so a caller cannot have
+  a header the hook adds removed. Bodies are buffered whole, so `Transfer-Encoding: chunked` could
+  not be honoured anyway, and an `Upgrade` cannot pass through.
 - **`Host`.** The core drops the caller's `Host` and the client's HTTP library sends `forward_to`'s
   (`localhost:8080`); no `X-Forwarded-Host` or `Forwarded` is added. Whether to send the caller's
-  `Host` instead is an open product choice.
-- **`Content-Length` that does not match the body** the client forwards (a Rails hook rewrote the
-  body): the client leaves it out and its HTTP library sets the right one. The caller's own
-  `Content-Length` goes through, `0` on an empty POST included.
+  `Host` instead is open: [Q10 (host header)](questions/open/Q10-host-header.md).
+- **`Content-Length` that does not match the body.** On a request (a Rails `before_proxy` hook
+  rewrote the body), the client leaves it out and its HTTP library sets the right one; the caller's
+  own `Content-Length` goes through, `0` on an empty POST included. On a response (a Rails
+  `after_proxy` hook rewrote the body), the Rails controller leaves it out and Rails sets the right
+  one; a `HEAD` keeps the local service's.
+- **`Content-Type` and `Content-Length` on a 204 or 304.** The frameworks (hyper, Node, Rack) leave
+  them out of such a response, as HTTP says a 204 carries none and a 304's describe another body.
 
 What each side can keep is what its framework or HTTP library gives:
 
@@ -189,10 +198,13 @@ Rails would rewrite some of a response: the controller puts the local service's 
 back as sent after Rails normalises it, and keeps its `Content-Length` (so a `HEAD` gets the length a
 `GET` would). What the host app adds stays: its default headers (`X-Frame-Options` and others), a
 `Content-Type` when the local service sent none, middleware such as `Rack::ETag` and
-`Rack::ConditionalGet` (which can turn a 200 into a 304), session cookies. The servers on both ends
-add headers of their own hop, such as `Date`, and Node `Connection` and `Keep-Alive`. The client's
-HTTP library adds `Accept: */*` when the caller sent no `Accept` (it cannot be turned off), and the
-client never uses a proxy from the environment or the system to reach the local service. The status
+`Rack::ConditionalGet` (which can turn a 200 into a 304), session cookies; whether the tunnel should
+bypass them is open: [Q12 (rails added headers)](questions/open/Q12-rails-added-headers.md). The
+servers on both ends add headers of their own hop, such as `Date`, and Node `Connection` and
+`Keep-Alive`. The client's HTTP library adds `Accept: */*` when the caller sent no `Accept` (it cannot
+be turned off; by HTTP a missing `Accept` means the same, so it stays:
+[Q11 (default accept header)](questions/closed/Q11-default-accept-header.md)), and the client never
+uses a proxy from the environment or the system to reach the local service. The status
 code travels, not the reason phrase or HTTP version; 1xx responses and trailers do not travel.
 
 Bodies are JSON strings. A request body that is valid UTF-8 is sent as text with no `body_encoding`;

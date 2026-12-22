@@ -7,6 +7,10 @@ headers lost values (two `Set-Cookie` lines reached the caller as one), each ada
 repeated request headers its own way, and values that are not ASCII were dropped or garbled
 ([Q8 (repeated headers)](../questions/closed/Q8-repeated-headers.md) gives the details; the
 transparency audit of 2026-12-21, items S1, R4, R5 and S2, found them). How should headers travel?
+This ADR also corrects how Rails hooks meet the raw URL fields of
+[ADR 0005 (raw request target)](0005-raw-request-target-on-the-wire.md), whose consequences say a
+hook that rewrites `payload[:path]` or `payload[:query]` no longer changes what a new client
+forwards: that is no longer so (below).
 
 ## Considered Options
 
@@ -23,15 +27,25 @@ normalises or rewrites HTTP beyond the hop-by-hop headers a proxy must drop.
 
 * `request` and `response` messages carry `header_pairs`, a list of
   [header pairs](../glossary.md#header-pair): `[name, value]`, or `[name, base64 of the value,
-  "base64"]` when the value's bytes are not UTF-8. Left out of the JSON when empty.
+  "base64"]` when the value's bytes are not UTF-8. Left out of the JSON only when there are none to
+  send (an older peer, an error response, a Rails hook that edited only the map); an empty list is
+  sent and means no headers.
 * Each adapter fills the request's pairs exactly as its framework gives them: repeats, order and name
   case. The core drops the hop-by-hop headers (`Connection` and the headers it names, `Keep-Alive`,
-  `Proxy-Authenticate`, `Proxy-Authorization`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade`),
-  `Content-Length` beside a `Transfer-Encoding`, and `Host` (pending the choice about `Host`).
+  `Proxy-Connection`, `Proxy-Authenticate`, `Proxy-Authorization`, `TE`, `Trailer`,
+  `Transfer-Encoding`, `Upgrade`), `Content-Length` beside a `Transfer-Encoding`, and `Host` (pending
+  [Q10 (host header)](../questions/open/Q10-host-header.md)). The Rack and Rails adapters drop the
+  caller's `Connection` and the headers it names themselves, before the `before_proxy` hook runs, so
+  the core's pass cannot remove a header the hook added.
 * The client forwards the pairs, each value's bytes as they are, and fills the response's pairs with
   every header the local service sent, less the hop-by-hop ones. Adapters write the response pairs
   back, repeats kept.
 * `headers` keeps being sent both ways and is read when a peer sends no pairs.
+* Rails hooks: a field a hook edits is never silently ignored. When `before_proxy` changes only
+  `payload[:headers]`, the controller sends no pairs; when it changes only `payload[:path]` or
+  `payload[:query]`, no raw fields; so the client uses the edited ones. When `after_proxy` changes
+  only `result[:headers]`, the controller writes the map instead of the pairs. A hook that edits the
+  newer fields gets those used.
 
 ### Consequences
 
@@ -41,8 +55,11 @@ normalises or rewrites HTTP beyond the hop-by-hop headers a proxy must drop.
   before, and a newer one falls back to it.
 * Bad, because an older peer still gets one value per name until it is upgraded.
 * Bad, because every message carries its headers twice.
-* Bad, because a Rails `before_proxy` hook that edits `payload[:headers]` no longer changes what a
-  new client forwards; it must edit `payload[:header_pairs]`.
+* Good, because Rails hooks written for the map or the decoded URL (`before_proxy` editing
+  `payload[:headers]`, `payload[:path]` or `payload[:query]`, `after_proxy` editing
+  `result[:headers]`) keep working, a header they strip or override included.
+* Bad, because such a hook gives up the newer fields for that request: the caller's headers then
+  travel one value per name, and the URL decoded, as with an older peer.
 * Bad, because order and case are only what each framework and HTTP library keep: hyper (axum, the
   client) lowercases names and groups repeats by name, Rack joins repeated request headers into one
   value and names them `X-FOO`, and Rails on Rack 3 lowercases response names.
