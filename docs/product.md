@@ -168,9 +168,9 @@ The tunnel never rewrites a header, except these, dropped on purpose:
 
 - **Hop-by-hop headers**, which describe one connection, not the message: `Connection` and every
   header it names, `Keep-Alive`, `Proxy-Connection`, `Proxy-Authenticate`, `Proxy-Authorization`,
-  `TE`, `Trailer`, `Transfer-Encoding` and `Upgrade` (compared without case). The core drops them
-  from the request's pairs for every adapter, and the client from the response's; with a
-  `Transfer-Encoding`, `Content-Length` goes too. The Rack and Rails adapters drop the caller's
+  `TE`, `Trailer`, `Transfer-Encoding` and `Upgrade` (compared without case). The core drops them,
+  for every adapter, from the request's pairs and from the response's pairs and map (the client has
+  already left them out of the pairs); with a `Transfer-Encoding`, `Content-Length` goes too. The Rack and Rails adapters drop the caller's
   `Connection` and the headers it names before the `before_proxy` hook runs, so a caller cannot have
   a header the hook adds removed. Bodies are buffered whole, so `Transfer-Encoding: chunked` could
   not be honoured anyway, and an `Upgrade` cannot pass through.
@@ -179,12 +179,18 @@ The tunnel never rewrites a header, except these, dropped on purpose:
   `Host` instead is open: [Q10 (host header)](questions/open/Q10-host-header.md).
 - **`Content-Length` that does not match the body.** On a request (a Rails `before_proxy` hook
   rewrote the body), the client leaves it out and its HTTP library sets the right one; the caller's
-  own `Content-Length` goes through, `0` on an empty POST included. On a response (a Rails
-  `after_proxy` hook rewrote the body), the Rails controller leaves it out and Rails sets the right
-  one; a `HEAD` keeps the local service's.
+  own `Content-Length` goes through, `0` on an empty POST included. On a response, every adapter
+  leaves out a wrong or repeated one, whatever the client sent (or a Rails `after_proxy` hook left),
+  and the framework frames the body itself: axum with the right `Content-Length`, Node with
+  `Transfer-Encoding: chunked`, on Rails the app server. A `HEAD`, and a 304 on axum and Node, has no
+  body to match, so the local service's is kept if it is a single number (though hyper still leaves it out
+  of a GET's 304, below). Without one, axum and Node send none; on Rails, Puma writes `Content-Length: 0` on a `HEAD` and on a 304 (it measures
+  the empty body `Rack::Head` or Rails hands it), which the controller cannot prevent on a `HEAD`.
 - **`Content-Type` and `Content-Length` on a 204 or 304, on Rails.** Rails removes both, and
-  `Rack::ConditionalGet` does so on the 304s it makes. On axum, hyper leaves out a `Content-Length`
-  other than `0` when the body is empty, except for a `HEAD`. Node keeps both.
+  `Rack::ConditionalGet` does so on the 304s it makes. On axum over HTTP/1, hyper leaves their
+  `Content-Length` out when the body is empty, except for a `HEAD`. Node keeps both.
+- **Every header of a response that is not valid HTTP** (a status or header the framework rejects).
+  On axum and Node the caller gets a 502 with none of them; headers the host app set before stay.
 
 What each side can keep is what its framework or HTTP library gives:
 

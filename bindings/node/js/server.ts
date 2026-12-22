@@ -51,7 +51,7 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
 
     if (!service) {
       res.writeHead(400);
-      res.end('missing service name');
+      endWith(req, res, 'missing service name');
       return true;
     }
 
@@ -80,7 +80,7 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
         tooLarge = true;
         chunks.length = 0;
         res.writeHead(413, { connection: 'close' });
-        res.end('request body too large');
+        endWith(req, res, 'request body too large');
         return;
       }
       chunks.push(chunk);
@@ -98,24 +98,25 @@ export function createOutpunchMiddleware(options: OutpunchAdapterOptions) {
         ...wireBody(Buffer.concat(chunks)),
       });
 
+      const body = Buffer.from(
+        response.body ?? '',
+        response.bodyEncoding === 'base64' ? 'base64' : 'utf8',
+      );
       // Node throws on a status or header it rejects (from the tunnel client); outside this
       // handler that would be an unhandled rejection, which exits the host.
       try {
-        res.writeHead(response.status, responseHeaders(response));
+        const noBody = req.method === 'HEAD' || response.status === 304;
+        const headers = responseHeaders(response, body.length, noBody);
+        // On a throwaway response first: a throw leaves the headers before the bad one on the
+        // response it is called on, and the 502 would carry them.
+        new ServerResponse(req).writeHead(response.status, headers);
+        res.writeHead(response.status, headers);
       } catch {
         res.writeHead(502);
-        res.end('invalid response from client');
+        endWith(req, res, 'invalid response from client');
         return;
       }
-      if (response.body != null) {
-        if (response.bodyEncoding === 'base64') {
-          res.end(Buffer.from(response.body, 'base64'));
-        } else {
-          res.end(response.body);
-        }
-      } else {
-        res.end();
-      }
+      endWith(req, res, body);
     });
 
     return true;
@@ -237,10 +238,35 @@ function headerPairs(rawHeaders: readonly string[]): HeaderPair[] {
  * clients that send no pairs. When the host app has already called `res.setHeader`, Node removes
  * the host's headers of those names and appends each pair, so repeats survive (tested on the Node
  * the tests run on, in "repeated response headers must survive headers the host app set").
+ *
+ * `Content-Length` is left out, and Node frames the body itself, unless there is one, which is
+ * the body's length or, on an answer that has no body (`noBody`: to a HEAD, or a 304), any number.
  */
-function responseHeaders(response: TunnelResponse): string[] | Record<string, string> {
-  if (response.headerPairs == null) return response.headers;
-  return response.headerPairs.flatMap(({ name, value }) => [name, value.toString('latin1')]);
+function responseHeaders(
+  response: TunnelResponse,
+  bodyLength: number,
+  noBody: boolean,
+): string[] | Record<string, string> {
+  const isLength = ([name]: [string, string]) => name.toLowerCase() === 'content-length';
+  const lines = response.headerPairs?.map(
+    ({ name, value }): [string, string] => [name, value.toString('latin1')],
+  );
+  const all = lines ?? Object.entries(response.headers);
+  const lengths = all.filter(isLength).map(([, value]) => value);
+  const fits =
+    lengths.length === 1 &&
+    (lengths[0] === String(bodyLength) || (noBody && /^\d+$/.test(lengths[0])));
+  const kept = fits ? all : all.filter((line) => !isLength(line));
+  return lines === undefined ? Object.fromEntries(kept) : kept.flat();
+}
+
+/**
+ * Ends `res`, whose head is written, with `body`, or with none where HTTP allows none (to a HEAD, a
+ * 1xx, 204 or 304): a host server created with `rejectNonStandardBodyWrites` throws on one there.
+ */
+function endWith(req: IncomingMessage, res: ServerResponse, body: string | Buffer): void {
+  const noBody = req.method === 'HEAD' || res.statusCode < 200 || [204, 304].includes(res.statusCode);
+  res.end(noBody ? undefined : body);
 }
 
 /** A request body as it goes on the wire: text when UTF-8, otherwise base64. */

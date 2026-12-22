@@ -57,8 +57,8 @@ fmt-check:
 	cargo fmt --check
 
 clippy:
-	cargo clippy -- -D warnings
-	cargo clippy -p outpunch --features host-logging -- -D warnings
+	cargo clippy --all-targets -- -D warnings
+	cargo clippy -p outpunch --features host-logging --all-targets -- -D warnings
 
 lint: fmt-check clippy
 

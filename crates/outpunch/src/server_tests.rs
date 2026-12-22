@@ -1,5 +1,5 @@
 use super::*;
-use crate::protocol::AuthMessage;
+use crate::protocol::{AuthMessage, HeaderPair};
 
 use crate::test_capture as capture;
 
@@ -912,6 +912,51 @@ fn ok_response(request_id: &str) -> String {
         body_encoding: None,
         header_pairs: None,
     })
+}
+
+#[tokio::test]
+async fn a_responses_hop_by_hop_headers_are_dropped_from_the_pairs_and_the_map() {
+    let server = OutpunchServer::new(test_config());
+    let (outgoing_tx, mut outgoing_rx) = mpsc::channel(16);
+    server
+        .state
+        .lock()
+        .unwrap()
+        .services
+        .insert("my-service".to_string(), fake_handle(outgoing_tx));
+    let caller = tokio::spawn({
+        let server = server.clone();
+        async move { server.handle_request(plain_request("my-service")).await }
+    });
+    let request_id = next_request_id(&mut outgoing_rx).await;
+
+    let sent = [
+        ("Connection", "X-Hop"),
+        ("X-Hop", "1"),
+        ("Transfer-Encoding", "chunked"),
+        ("Content-Length", "2"),
+        ("X-Kept", "1"),
+    ];
+    let pending = server.state.lock().unwrap().pending.remove(&request_id);
+    let response = TunnelResponse {
+        msg_type: "response".to_string(),
+        request_id,
+        status: 200,
+        headers: sent.map(|(n, v)| (n.to_string(), v.to_string())).into(),
+        body: None,
+        body_encoding: None,
+        header_pairs: Some(sent.map(|(n, v)| HeaderPair::new(n, v)).into()),
+    };
+    pending.unwrap().tx.send(response).unwrap();
+
+    let got = caller.await.unwrap();
+    assert_eq!(
+        (got.header_pairs, got.headers),
+        (
+            Some(vec![HeaderPair::new("X-Kept", "1")]),
+            HashMap::from([("X-Kept".to_string(), "1".to_string())])
+        )
+    );
 }
 
 #[tokio::test(start_paused = true)]

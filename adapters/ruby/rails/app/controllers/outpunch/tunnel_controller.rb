@@ -126,8 +126,8 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
     now.slice(*old) != before.slice(*old) && now.slice(*new) == before.slice(*new)
   end
 
-  # Headers that describe the hop to the local service, not the response Rails sends (a new
-  # client already leaves them out of the pairs).
+  # Headers that describe one hop, not the response Rails sends. The core has already dropped the
+  # client's hop-by-hop headers; these are never written, even when a hook adds one.
   SKIPPED_RESPONSE_HEADERS = %w[connection keep-alive transfer-encoding].freeze
 
   # Writes the local service's headers: the pairs, every value of a repeated name kept, or the
@@ -137,11 +137,14 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
     body = result[:body].to_s
     pairs.group_by { |key, _| key.downcase }.each do |name, named|
       next if SKIPPED_RESPONSE_HEADERS.include?(name)
-      next if name == "content-length" && !keep_content_length?(named.map(&:last), body)
-      next @tunnel_cache_control = header_value(named.map(&:last)) if name == "cache-control"
+      values = named.map(&:last)
+      # A hook may have set an Integer.
+      values = values.map(&:to_s) if name == "content-length"
+      next if name == "content-length" && !keep_content_length?(values, body)
+      next @tunnel_cache_control = header_value(values) if name == "cache-control"
 
       # Rails' cookie handling looks up "Set-Cookie" by its canonical spelling.
-      response.headers[name.split("-").map(&:capitalize).join("-")] = header_value(named.map(&:last))
+      response.headers[name.split("-").map(&:capitalize).join("-")] = header_value(values)
     end
     render body: result[:body], status: result[:status]
   end
@@ -158,10 +161,10 @@ class Outpunch::TunnelController < OutpunchRails.configuration.base_controller.c
     [status, headers, body]
   end
 
-  # The local service's Content-Length, unless it does not fit the body (a hook rewrote the body):
-  # for HEAD the body is empty and the length is the one a GET would get.
+  # Whether there is one Content-Length, which is the body's length (a hook may have rewritten the
+  # body) or, on a HEAD, whose body is empty, any number: the length a GET would get.
   def keep_content_length?(values, body)
-    request.head? || values == [body.bytesize.to_s]
+    values == [body.bytesize.to_s] || (request.head? && values.one? && values.first.match?(/\A\d+\z/))
   end
 
   # Rack 3 takes the values of a repeated header as an array, Rack 2 as one string with a

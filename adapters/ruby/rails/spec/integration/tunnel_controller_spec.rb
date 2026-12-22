@@ -353,6 +353,26 @@ RSpec.describe Outpunch::TunnelController, type: :request do
 
       expect(lengths).to eq(["2", nil])
     end
+
+    # Rails removes a 304's Content-Length whatever the controller sets.
+    {
+      "in the map, with the wrong length"  => ["GET", 200, { "headers" => { "Content-Length" => "99" } }],
+      "sent twice with different values"   => ["GET", 200, { "header_pairs" => [%w[content-length 2], %w[content-length 99]] }],
+      "sent twice on a HEAD response"      => ["HEAD", 200, { "header_pairs" => [%w[content-length 5], %w[content-length 99]] }],
+      "that is no number, on a HEAD"       => ["HEAD", 200, { "header_pairs" => [%w[content-length 5x]] }],
+      "on a 304"                           => ["GET", 304, { "header_pairs" => [%w[content-length 52341]] }]
+    }.each do |name, (method, status, headers)|
+      it "leaves out a Content-Length #{name}" do
+        connect_tunnel do |_kwargs|
+          { "status" => status, "body" => method == "GET" && status == 200 ? "ok" : "", "headers" => {} }.merge(headers)
+        end
+        env = ::Rack::MockRequest.env_for("/outpunch/#{service_name}/x", method: method)
+        got, sent, body = Rails.application.call(env)
+        body.close if body.respond_to?(:close)
+
+        expect([got, sent.find { |key, _| key.casecmp?("content-length") }]).to eq([status, nil])
+      end
+    end
   end
 
   describe "base64 response that is not a download" do
@@ -463,16 +483,16 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     after { OutpunchRails.configuration.hooks = Outpunch::Rack::Hooks }
 
     # Installs hooks whose before_proxy and after_proxy run the given blocks, and returns the
-    # kwargs handle_request receives for a GET of `target` with `headers`.
+    # kwargs handle_request receives for a `method` request of `target` with `headers`.
     def forwarded_with(before: ->(_payload) {}, after: ->(_result) {}, target: "/outpunch/#{service_name}/a%2Fb?q=1",
-                       headers: {}, response: { "status" => 200, "body" => "ok", "headers" => {} })
+                       headers: {}, response: { "status" => 200, "body" => "ok", "headers" => {} }, method: :get)
       forwarded = nil
       connect_tunnel { |kwargs| forwarded = kwargs; response }
       hooks = Module.new
       hooks.define_singleton_method(:before_proxy) { |payload:, **| before.call(payload) }
       hooks.define_singleton_method(:after_proxy) { |result:, **| after.call(result) }
       OutpunchRails.configuration.hooks = hooks
-      get target, headers: headers
+      public_send(method, target, headers: headers)
       forwarded
     end
 
@@ -524,6 +544,16 @@ RSpec.describe Outpunch::TunnelController, type: :request do
       forwarded = forwarded_with(before: ->(p) { p[:body] = "x" })
 
       expect([forwarded[:raw_path], forwarded[:raw_query]]).to eq(["a%2Fb", "q=1"])
+    end
+
+    it "writes a Content-Length an after_proxy hook set as an Integer on a HEAD response" do
+      forwarded_with(
+        method: :head,
+        response: { "status" => 200, "body" => "", "headers" => {}, "header_pairs" => [] },
+        after: ->(result) { result[:header_pairs] << ["content-length", 52_341] }
+      )
+
+      expect([response.status, response.headers["Content-Length"]]).to eq([200, "52341"])
     end
 
     it "writes the header map when an after_proxy hook changed only the map" do
