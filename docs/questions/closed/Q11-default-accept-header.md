@@ -1,6 +1,6 @@
 # Q11 (default accept header): the client adds `Accept: */*`
 
-Status: open, for the user. Raised by the transparency audit of 2026-12-21, item R6.
+Status: answered by main-director, 2026-12-21. Raised by the transparency audit of 2026-12-21, item R6.
 
 ## Problem
 
@@ -18,3 +18,8 @@ library.
 ## Recommendation
 
 a.
+
+## Outcome
+
+Decided by main-director (not the user), 2026-12-21: a, "keep it and document it, since a missing
+Accept and */* mean the same by the HTTP standard".
