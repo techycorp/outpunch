@@ -48,6 +48,13 @@
 
 ### Fixed
 
+- **axum and Node: a message over 8 KiB before auth closes the connection.** An unauthenticated
+  peer's first message (axum: any message before the first text message) larger than
+  `outpunch::protocol::MAX_AUTH_MESSAGE_SIZE` closes the connection (Node: close code 1009) and
+  never reaches the core; before, it was taken as the auth message, padding and all. axum logs
+  `auth rejected` with `reason=too_large`. Authenticated clients keep the WebSocket library's own
+  limits, so large responses still go through. The message is still read in full before the check
+  (up to 64 MiB in axum, 100 MiB in Node). Rack and Rails are unchanged.
 - **Rust: `ServerConfig`, `ClientConfig` and `AuthMessage` no longer print the secret.** Their `Debug`
   output shows `secret: "<redacted>"` (`token` for `AuthMessage`, also inside `Message::Auth`) and
   every other field; `ClientConfig` shows `server_url` without its query string.
