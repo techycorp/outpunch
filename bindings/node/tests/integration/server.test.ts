@@ -260,6 +260,53 @@ test('forwards query parameters', async () => {
   ws.close();
 });
 
+/** The request message the client gets for `GET <target>`, sent with node:http so the target
+ * goes out exactly as written. */
+async function tunneledTarget(target: string): Promise<Record<string, unknown>> {
+  const port = await startServer({ secret: 's', timeoutMs: 5000 });
+  const ws = await connectAndAuth(port, 's', 'svc');
+  const received = waitForMessage(ws);
+  const req = httpRequest({ port, host: '127.0.0.1', method: 'GET', path: target });
+  req.on('error', () => {});
+  req.end();
+  const msg = JSON.parse(await received);
+  req.destroy();
+  ws.close();
+  return msg;
+}
+
+test('the raw path and query must be sent as the caller wrote them', async () => {
+  const msg = await tunneledTarget('/tunnel/svc/files/a%2Fb?q=a%26b&x=1&x=2&flag&e=%3D%23%25');
+  expect([msg.raw_path, msg.raw_query]).toStrictEqual(
+    ['files/a%2Fb', 'q=a%26b&x=1&x=2&flag&e=%3D%23%25'],
+  );
+});
+
+test('an encoded ..%2F must stay encoded in the raw path', async () => {
+  const msg = await tunneledTarget('/tunnel/svc/..%2F..%2Fsecret');
+  expect(msg.raw_path).toBe('..%2F..%2Fsecret');
+});
+
+test('a request without a path must have an empty raw path', async () => {
+  const msg = await tunneledTarget('/tunnel/svc?a=1');
+  expect([msg.raw_path, msg.raw_query]).toStrictEqual(['', 'a=1']);
+});
+
+test('an empty query must be sent as no raw query', async () => {
+  const msg = await tunneledTarget('/tunnel/svc/x?');
+  expect([msg.raw_path, 'raw_query' in msg]).toStrictEqual(['x', false]);
+});
+
+test('a target whose dot segments change the service must send no raw path', async () => {
+  const msg = await tunneledTarget('/tunnel/other/../svc/x?a=1');
+  expect([msg.path, 'raw_path' in msg, 'raw_query' in msg]).toStrictEqual(['x', false, false]);
+});
+
+test('the decoded query must still be sent for old clients', async () => {
+  const msg = await tunneledTarget('/tunnel/svc/x?q=a%26b');
+  expect([msg.path, msg.query]).toStrictEqual(['x', { q: 'a&b' }]);
+});
+
 test('handles request with no query parameters', async () => {
   const port = await startServer({ secret: 's', timeoutMs: 5000 });
   const ws = await connectAndAuth(port, 's', 'svc');

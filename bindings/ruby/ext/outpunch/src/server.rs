@@ -147,17 +147,23 @@ impl Server {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn handle_request(
-        ruby: &Ruby,
-        rb_self: &Self,
-        service: String,
-        method: String,
-        path: String,
-        query: HashMap<String, String>,
-        headers: HashMap<String, String>,
-        body: Option<RString>,
-    ) -> Result<RHash, Error> {
+    /// `handle_request(service, method, path, query, headers, body, raw_path = nil,
+    /// raw_query = nil)`: raw_path and raw_query are the path after the service and the query
+    /// string as the caller sent them.
+    fn handle_request(ruby: &Ruby, rb_self: &Self, args: &[Value]) -> Result<RHash, Error> {
+        type Required = (
+            String,
+            String,
+            String,
+            HashMap<String, String>,
+            HashMap<String, String>,
+            Option<RString>,
+        );
+        type Optional = (Option<Option<String>>, Option<Option<String>>);
+        let args = scan_args::<Required, Optional, (), (), (), ()>(args)?;
+        let (service, method, path, query, headers, body) = args.required;
+        let (raw_path, raw_query) = args.optional;
+        let (raw_path, raw_query) = (raw_path.flatten(), raw_query.flatten());
         // SAFETY: the slice is copied before the GVL is released.
         let (body, body_encoding) = body
             .map(|b| encode_body(unsafe { b.as_slice() }))
@@ -170,6 +176,8 @@ impl Server {
             headers,
             body,
             body_encoding,
+            raw_path,
+            raw_query,
         };
 
         let server = rb_self.inner.clone();
@@ -358,7 +366,10 @@ pub fn init(ruby: &Ruby, module: &RModule) -> Result<(), Error> {
         magnus::method!(Server::create_connection, 0),
     )?;
     server.define_method("connected?", magnus::method!(Server::is_connected, 1))?;
-    server.define_method("handle_request", magnus::method!(Server::handle_request, 6))?;
+    server.define_method(
+        "handle_request",
+        magnus::method!(Server::handle_request, -1),
+    )?;
 
     let connection = module.define_class("Connection", ruby.class_object())?;
     connection.define_method("push_message", magnus::method!(Connection::push_message, 1))?;

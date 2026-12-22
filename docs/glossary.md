@@ -62,7 +62,7 @@ An entry in [spec/FINDINGS.md](../spec/FINDINGS.md), each with a reproducing tes
 
 Short: what an adapter hands the core.
 
-What the adapter passes to the core: service, method, path, query, headers, body, body encoding (`base64` for a body that is not UTF-8). No `request_id` — the core generates that. This is the boundary type between the adapter and the core.
+What the adapter passes to the core: service, method, path, query, headers, body, body encoding (`base64` for a body that is not UTF-8), and the raw path and raw query (the path after the service and the query string exactly as the caller sent them). No `request_id` — the core generates that. This is the boundary type between the adapter and the core.
 
 ### nmax
 
@@ -134,7 +134,7 @@ The outpunch client: the `outpunch-client` binary, or the same Rust library run 
 
 Short: a request on the wire, server to client.
 
-The wire protocol type sent over the WebSocket from server to client. Contains: `request_id`, `service`, `method`, `path`, `query`, `headers`, `body`, and `body_encoding` when the body is base64. Built by the core from an `IncomingRequest` plus a generated `request_id`. Adapters never see this type.
+The wire protocol type sent over the WebSocket from server to client. Contains: `request_id`, `service`, `method`, `path`, `query`, `headers`, `body`, `body_encoding` when the body is base64, and `raw_path` and `raw_query`, the URL exactly as the caller sent it, which clients forward instead of the decoded `path` and `query` ([ADR 0005](decisions/0005-raw-request-target-on-the-wire.md) (raw request target)). Built by the core from an `IncomingRequest` plus a generated `request_id`. Adapters never see this type.
 
 ### Tunnel Response
 
