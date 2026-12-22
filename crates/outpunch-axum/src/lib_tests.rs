@@ -926,7 +926,7 @@ async fn the_decoded_path_and_query_are_still_sent_for_old_clients() {
     assert_eq!(req.query.get("q").map(String::as_str), Some("1"));
 }
 
-// --- headers verbatim ---
+// --- header pairs ---
 
 fn pair(name: &str, value: &[u8]) -> protocol::HeaderPair {
     protocol::HeaderPair::new(name, value)

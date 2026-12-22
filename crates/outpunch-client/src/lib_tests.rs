@@ -321,6 +321,22 @@ async fn forward_request_uses_the_decoded_path_and_query_from_an_old_server() {
     assert_eq!(*targets.lock().unwrap(), ["/api/test?foo=bar"]);
 }
 
+/// The Rails adapter percent-encodes the decoded path so the service gets the path its hooks saw.
+#[tokio::test]
+async fn forward_request_keeps_the_percent_encoding_of_a_decoded_path() {
+    let (base_url, targets) = start_target_recording_server().await;
+    let config = ClientConfig {
+        forward_to: base_url,
+        ..ClientConfig::default()
+    };
+    let req = make_request("api/generate-report%3Fx", HashMap::new());
+
+    let resp = forward_request(&http_client(), &config, &req).await;
+
+    assert_eq!(resp.status, 200);
+    assert_eq!(*targets.lock().unwrap(), ["/api/generate-report%3Fx"]);
+}
+
 async fn start_local_server(handler: Router) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -592,7 +608,7 @@ async fn forward_request_forwards_headers() {
     assert_eq!(String::from_utf8(decoded).unwrap(), "my-value");
 }
 
-// --- headers verbatim ---
+// --- header pairs ---
 
 /// A local service that answers `response` to every request and records each request head
 /// (request line and header lines, as bytes) exactly as it arrived.

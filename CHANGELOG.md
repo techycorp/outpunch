@@ -41,9 +41,8 @@
   instead of two, and `connection closed` says why and how long it lasted. The server now logs auth,
   registration and replacement, idle eviction, write stalls and every connection's close (reason,
   failed requests); these are visible where a subscriber is installed (the CLI, the example server)
-  and in the Ruby packages, not yet through the Python or Node packages. Secrets, bodies, headers and query strings are
-  never logged.
-
+  and in the Ruby packages, not yet through the Python or Node packages. Secrets, bodies, headers and
+  query strings are never logged.
 - **Ruby: outpunch's events go to the host's logger.** Under Rails they go to `Rails.logger`
   (`config.logger = false` keeps stderr); elsewhere set `Outpunch.logger`, or the Rack adapter's
   `configuration.logger`. Server events (auth, registration, eviction, close) are now visible in Ruby
@@ -61,7 +60,6 @@
 - **Rust:** `outpunch::logging::init_stderr` (feature `stderr-logging`) and
   `outpunch_client::init_stderr_logging`; `Connection::id()` and `Connection::service()`;
   `outpunch_client::ConnectionError`; `protocol::short_id`.
-
 - **Node: `engines` declares the Node versions the package runs on**, `^18.17.0 || >=20.3.0`: the
   addon needs Node-API 9. npm warns when installing on an older Node.
 - **Node: vite is an optional peer dependency (`>=5.0.0 <9`).** `outpunch/vite`'s types import
@@ -77,12 +75,23 @@
 
 ### Fixed
 
+- **Security, Rails: a caller could skip a `before_proxy` hook.** Hooks are chosen by the decoded path,
+  but the client could then request another one: with a hook on `^api/generate-report$`,
+  `api/generate-report%3Fx`, `api/generate%252Dreport` or `api/x/../generate-report` reached
+  `/api/generate-report` without running it. Affects 0.6.0 and older; upgrading the server fixes it with
+  any client version. Paths with a `.` or `..` segment, or a literal `\`, now get a 400; the decoded path
+  sent to the client is percent-encoded where a URL needs it (so a hook that rewrites `payload[:path]`
+  must write it decoded); patterns also match when the path's slashes are written `%2F`, at its ends or
+  repeated, and handlers get that squeezed path in `path:`; and on a URL with no path, a `service_path`
+  query or body parameter no longer sets the path, for hooks or for the host app's
+  `params[:service_path]`. See [product.md](docs/product.md#requestresponse).
 - **Repeated headers and header values that are not ASCII cross the tunnel.** A response with two
   `Set-Cookie` lines reached the caller with only the last (likewise `Link`, `Vary`,
   `WWW-Authenticate`); repeated request headers kept one value (axum, Node) or Node dropped all but
   the first; values with bytes above 127 were dropped (axum, the client) or garbled (Node), and failed
-  the request on Rails. Headers now travel as they arrived, less the hop-by-hop ones a proxy must
-  drop; [product.md](docs/product.md#requestresponse) lists what each framework keeps (order, case).
+  the request on Rails. No header value is lost or corrupted any more; hop-by-hop headers are still
+  dropped, and the local service still gets `forward_to`'s `Host`, as reverse proxies commonly do.
+  [product.md](docs/product.md#requestresponse) lists what each framework keeps (order, case).
   Mixed versions: both sides must be from this release; an older peer on either side still sends and
   reads one value per name, as before.
 - **An empty POST keeps its `Content-Length: 0`.** The caller's `Content-Length` was dropped and the
@@ -93,6 +102,9 @@
   s-maxage=300`, `no-cache, no-store` became `no-store`), and the controller dropped
   `Content-Length`, so a `HEAD` got the wrong length. Two `Cache-Control` lines both reach the
   caller (on Rails 8 they no longer give a 500). With any client version.
+- **Rails: a response without a `Content-Type` stays without one.** When the local service sent none,
+  Rails labelled the body `text/plain` or `text/html`, whatever it was. A type set by the service or by an
+  `after_proxy` hook goes through, as before.
 - **A response whose `Content-Length` does not match its body is framed right.** The axum and Node
   adapters wrote whatever length the client sent, so the caller's connection went out of step (or, in
   a debug build of an axum host, the connection's task panicked). A wrong or repeated
@@ -122,10 +134,10 @@
 - **axum and Node: a message over 8 KiB before auth closes the connection.** An unauthenticated
   peer's first message (axum: any message before the first text message) larger than
   `outpunch::protocol::MAX_AUTH_MESSAGE_SIZE` ends the connection at once, with no close handshake
-  (Node terminates the socket), and never reaches the core; before, it was taken as the auth message, padding and all. axum logs
-  `auth rejected` with `reason=too_large`. Authenticated clients keep the WebSocket library's own
-  limits, so large responses still go through. The message is still read in full before the check
-  (up to 64 MiB in axum, 100 MiB in Node). Rack and Rails are unchanged.
+  (Node terminates the socket), and never reaches the core; before, it was taken as the auth message,
+  padding and all. axum logs `auth rejected` with `reason=too_large`. Authenticated clients keep the
+  WebSocket library's own limits, so large responses still go through. The message is still read in
+  full before the check (up to 64 MiB in axum, 100 MiB in Node). Rack and Rails are unchanged.
 - **Local services receive the URL exactly as the caller sent it.** Node and Rails decoded the query
   and the client joined it back unencoded, so `?q=a%26b` arrived as `q=a&b` and a value with `#`,
   `=` or `%` was corrupted; axum and Rails decoded `%2F` in the path; axum dropped `?flag` and
@@ -134,9 +146,12 @@
   ([ADR 0005](docs/decisions/0005-raw-request-target-on-the-wire.md) (raw request target)).
 - **A path can no longer climb out of `forward_to`'s path.** `..%2F`, `%2e%2e/`, `..%5c` and plain
   `../` that would reach above a `forward_to` such as `http://host/base` get a 400 from the client and
-  are not forwarded; `a/../b` still is. Mixed versions: a new client behind an old server applies the
-  check to the decoded path and forwards the decoded query as before; an old client behind a new
-  server ignores the raw fields and keeps the old behaviour, so upgrade clients to get both fixes.
+  are not forwarded; `a/../b` still is, except on Rails, whose server refuses every dot segment (above).
+  Mixed versions: a new client behind an old server applies the check to the decoded path and forwards
+  the decoded query as before. An old client behind a new server ignores the raw fields and has no
+  check of its own, so upgrade clients to get both fixes. Behind a new Rails server, the service gets
+  the path the hooks matched whatever the client; only a new client keeps `%2F`, doubled and trailing
+  slashes, and the raw query.
 - **Rust: `ServerConfig`, `ClientConfig` and `AuthMessage` no longer print the secret.** Their `Debug`
   output shows `secret: "<redacted>"` (`token` for `AuthMessage`, also inside `Message::Auth`) and
   every other field; `ClientConfig` shows `server_url` without its query string.
@@ -147,6 +162,7 @@
   base64 (still sent as is) and an invalid response header or status (answered 502) each log a
   warning with the request id.
 - **Rails keeps a file extension in the forwarded path.** `/outpunch/svc/files/report.pdf` reached the
+  local service as `files/report`: the routes moved the extension to Rails' format parameter. They now
   forward `files/report.pdf`. A single-segment URL with an extension (`/outpunch/svc.json`) no longer
   matches the route; it used to reach service `svc` with the extension dropped.
 - **Python and Ruby: a duration no tunnel can use raises an error instead of crashing.** A
@@ -162,10 +178,10 @@
   rewinds the stream first. The adapter specs also run on Rails 8.1 / Rack 3.2, mordor's versions.
 - **Every server adapter enforces the maximum body size, and answers 413 past it.** Node's
   `maxBodySize` option did nothing (the adapter buffered any body); it now stops reading, answers
-  `413 request body too large` and closes the connection. Rails read any body in full; its controller now reads
-  at most the limit from the request stream, set by the new Rack configuration's `max_body_size` (default 10 MB), and
-  answers `413` with a JSON error. axum answered 400 instead of 413. An oversized body is never
-  forwarded to the tunnel client.
+  `413 request body too large` and closes the connection. Rails read any body in full; its controller
+  now reads at most the limit from the request stream, set by the new Rack configuration's
+  `max_body_size` (default 10 MB), and answers `413` with a JSON error. axum answered 400 instead of 413.
+  An oversized body is never forwarded to the tunnel client.
 - **Binary request bodies reach the local service intact.** The axum adapter, the Ruby server and the
   Node server turned a request body that is not UTF-8 (an image, a zip) into text, replacing invalid
   bytes with U+FFFD, so uploads arrived corrupted and with the wrong length. Such a body now travels

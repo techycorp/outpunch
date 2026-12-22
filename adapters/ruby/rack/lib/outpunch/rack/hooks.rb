@@ -10,6 +10,11 @@ module Outpunch
         HOOKS[service_name] << { pattern: path_pattern, handler_class: handler_class }
       end
 
+      # path_pattern is matched against the path after the service, percent-decoded once, repeated
+      # slashes squeezed and none at either end, encoded ones included. payload[:path] is decoded
+      # too: a handler that rewrites it writes a decoded path, and the Rails controller encodes
+      # what a URL needs encoded. The controller has already refused paths with dot segments.
+      #
       # A handler may change payload before it is forwarded. Clients newer than 0.6.0 forward
       # payload[:raw_path] and payload[:raw_query] (the URL as the caller sent it) instead of
       # payload[:path] and payload[:query] when raw_path is set, and payload[:header_pairs]

@@ -14,6 +14,11 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     allow(OutpunchRails).to receive(:handle_request) { |**kwargs| responder.call(kwargs) }
   end
 
+  # Runs the example with the controller extended by `body`, as a host's base controller could.
+  def host_controller(&body)
+    stub_const("Outpunch::TunnelController", Class.new(described_class, &body))
+  end
+
   before do
     Outpunch::Rack::Hooks.clear!
     OutpunchRails.configuration.authorize_service = nil
@@ -131,10 +136,10 @@ RSpec.describe Outpunch::TunnelController, type: :request do
       expect([encoded[:raw_query], literal[:raw_query]]).to eq(["a%5B%5D=1&a%5B%5D=2", "a[]=1&a[]=2&flag"])
     end
 
-    it "keeps an encoded ..%2F, doubled slashes and a trailing slash in the raw path" do
-      forwarded = forwarded_for("/outpunch/#{service_name}/..%2Fsecret//x/")
+    it "keeps an encoded slash, doubled slashes and a trailing slash in the raw path" do
+      forwarded = forwarded_for("/outpunch/#{service_name}/a%2Fsecret//x/")
 
-      expect(forwarded[:raw_path]).to eq("..%2Fsecret//x/")
+      expect(forwarded[:raw_path]).to eq("a%2Fsecret//x/")
     end
 
     it "passes an empty raw path when there is no path" do
@@ -156,9 +161,116 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     end
 
     it "still passes the decoded path and query for old clients" do
-      forwarded = forwarded_for("/outpunch/#{service_name}/a%20b?q=a%26b")
+      forwarded = forwarded_for("/outpunch/#{service_name}/a%2Fb?q=a%26b")
 
-      expect(forwarded.slice(:path, :query)).to eq(path: "a b", query: { "q" => "a&b" })
+      expect(forwarded.slice(:path, :query)).to eq(path: "a/b", query: { "q" => "a&b" })
+    end
+  end
+
+  describe "the path hooks match and the path the service gets" do
+    let(:hook_calls) { [] }
+
+    # The status of a GET of `target`, a request target exactly as written, with a hook registered
+    # for `^api/generate-report$`; what the core is asked to send is in @forwarded.
+    def status_of(target)
+      @forwarded = nil
+      connect_tunnel { |kwargs| @forwarded = kwargs; { "status" => 200, "body" => "ok", "headers" => {} } }
+      path, query = target.split("?", 2)
+      env = ::Rack::MockRequest.env_for("/").merge("PATH_INFO" => path, "QUERY_STRING" => query.to_s)
+      status, _headers, body = Rails.application.call(env)
+      body.close if body.respond_to?(:close)
+      status
+    end
+
+    before do
+      calls = hook_calls
+      handler = Class.new do
+        define_method(:before_proxy) { |path:, payload:, request:| calls << payload[:path] }
+        define_method(:after_proxy) { |**| }
+      end
+      Outpunch::Rack::Hooks.register(service_name, /^api\/generate-report$/, handler)
+    end
+
+    %w[
+      api/x/../generate-report api/./generate-report api/x/%2e%2e/generate-report api/x/.%2E/generate-report
+      api/%2e/generate-report api/x%2F..%2Fgenerate-report api/x/%252e%252e/generate-report
+      api/x/..%5Cgenerate-report api/x%5C..%5Cgenerate-report api/x/.%09./generate-report
+      api/x/.%0D%0A./generate-report api/x/..;a=1/generate-report api/generate-report/.
+      api\generate-report api/x\..\generate-report api/generate-report#x
+    ].each do |path|
+      it "answers 400 to #{path} and forwards nothing" do
+        expect([status_of("/outpunch/#{service_name}/#{path}"), @forwarded]).to eq([400, nil])
+      end
+    end
+
+    it "answers 400 to dot segments when the service name is encoded" do
+      expect([status_of("/outpunch/test%73ervice/api/x/../generate-report"), @forwarded]).to eq([400, nil])
+    end
+
+    # `path` is what a client without the raw path pastes into its URL, `raw_path` what a newer one does.
+    {
+      "api/generate-report%3Fx" => "api/generate-report%3Fx",
+      "api/generate-report%23x" => "api/generate-report%23x",
+      "api/generate-report%20"  => "api/generate-report%20",
+      "api/generate%252Dreport" => "api/generate%252Dreport",
+      "api/generate-report%09"  => "api/generate-report%09",
+      "api%5Cgenerate-report"   => "api%5Cgenerate-report",
+      "100%25"                  => "100%25",
+      "a%20b"                   => "a%20b",
+      "a%2Fb"                   => "a/b",
+      "u/https%3A%2F%2Fx.test"  => "u/https://x.test",
+      "caf%C3%A9"               => "café",
+      ".well-known/a..b/..."    => ".well-known/a..b/..."
+    }.each do |sent, path|
+      it "forwards #{sent} so that its URL decodes to the path the hooks saw" do
+        plain = [status_of("/outpunch/#{service_name}/#{sent}"), @forwarded.slice(:path, :raw_path)]
+        encoded_service = [status_of("/outpunch/test%73ervice/#{sent}"), @forwarded.slice(:path, :raw_path)]
+
+        expect([plain, encoded_service, hook_calls])
+          .to eq([[200, { path: path, raw_path: sent }], [200, { path: path, raw_path: nil }], []])
+      end
+    end
+
+    it "encodes the decoded path a hook writes" do
+      hooks = Module.new do
+        def self.before_proxy(payload:, **) = payload[:path] = "a?b%2Fc"
+        def self.after_proxy(**); end
+      end
+      OutpunchRails.configuration.hooks = hooks
+      status_of("/outpunch/#{service_name}/x")
+
+      expect(@forwarded.slice(:path, :raw_path)).to eq(path: "a%3Fb%252Fc", raw_path: nil)
+    ensure
+      OutpunchRails.configuration.hooks = Outpunch::Rack::Hooks
+    end
+
+    %w[
+      api/generate-report api//generate-report api/generate-report/ api%2Fgenerate-report
+      api%2F/generate-report %2Fapi/generate-report api/generate-report%2F
+    ].each do |path|
+      it "runs the hook for #{path}, however its slashes are written" do
+        expect([status_of("/outpunch/#{service_name}/#{path}"), hook_calls.size]).to eq([200, 1])
+      end
+    end
+
+    it "takes the path from the URL, not from a service_path parameter" do
+      status = status_of("/outpunch/#{service_name}?service_path=api/generate-report")
+
+      expect([status, @forwarded.slice(:path, :raw_path), hook_calls]).to eq([200, { path: "", raw_path: "" }, []])
+    end
+
+    # A host app may decide on params in a before_action (whether a path needs a login, say).
+    it "gives the host app's before_action the service and path of the URL, whatever the other parameters say" do
+      seen = []
+      host_controller { before_action { seen << params.values_at(:service_name, :service_path) } }
+      connect_tunnel
+      forged = { service_name: "other", service_path: "api/geocode" }
+      ["", "/api/test"].each do |path|
+        get "/outpunch/#{service_name}#{path}?#{forged.to_query}"
+        post "/outpunch/#{service_name}#{path}", params: forged.to_json, headers: { "CONTENT_TYPE" => "application/json" }
+      end
+
+      expect(seen).to eq([[service_name, ""]] * 2 + [[service_name, "api/test"]] * 2)
     end
   end
 
@@ -275,7 +387,7 @@ RSpec.describe Outpunch::TunnelController, type: :request do
     end
   end
 
-  describe "headers verbatim" do
+  describe "header pairs" do
     # Every value of a response header, whichever form the Rack version uses for repeats.
     def header_values(name)
       Array(response.headers[name]).flat_map { |v| v.split("\n") }
@@ -372,6 +484,86 @@ RSpec.describe Outpunch::TunnelController, type: :request do
 
         expect([got, sent.find { |key, _| key.casecmp?("content-length") }]).to eq([status, nil])
       end
+    end
+  end
+
+  # Calls the app directly: the request-spec response gives itself a Content-Type.
+  describe "the response's Content-Type" do
+    after { OutpunchRails.configuration.hooks = Outpunch::Rack::Hooks }
+
+    # The status and every Content-Type of a response the local service sent with `headers`, after
+    # an after_proxy hook running the given block.
+    def status_and_type(headers, before: -> {}, &after)
+      connect_tunnel { |_kwargs| { "status" => 200, "body" => "ok", "headers" => {} }.merge(headers) }
+      hooks = Module.new
+      hooks.define_singleton_method(:before_proxy) { |**| before.call }
+      hooks.define_singleton_method(:after_proxy) { |result:, **| after&.call(result) }
+      OutpunchRails.configuration.hooks = hooks
+      status, sent, body = Rails.application.call(::Rack::MockRequest.env_for("/outpunch/#{service_name}/x"))
+      body.close if body.respond_to?(:close)
+      [status, sent.select { |key, _| key.casecmp?("content-type") }.values]
+    end
+
+    {
+      "header pairs"              => { "header_pairs" => [%w[x-a 1]] },
+      "an empty list of pairs"    => { "header_pairs" => [] },
+      "the map of an old client"  => { "headers" => { "x-a" => "1" } }
+    }.each do |name, headers|
+      it "is absent when the local service sent none in #{name}" do
+        expect(status_and_type(headers)).to eq([200, []])
+      end
+    end
+
+    # ActionController::API gives a body text/plain when it renders; with ActionView's nil format, as
+    # in ActionController::Base, the response gets text/html when it is committed.
+    it "is absent when the local service sent none and the base controller renders views" do
+      allow_any_instance_of(described_class).to receive(:rendered_format).and_return(nil)
+
+      expect(status_and_type({})).to eq([200, []])
+    end
+
+    it "is the local service's, as sent" do
+      types = [{ "header_pairs" => [%w[content-type application/pdf]] }, { "headers" => { "Content-Type" => "text/csv" } }]
+
+      expect(types.map { |headers| status_and_type(headers) }).to eq([[200, ["application/pdf"]], [200, ["text/csv"]]])
+    end
+
+    it "is the one an after_proxy hook set" do
+      pairs = status_and_type({ "header_pairs" => [] }) { |result| result[:header_pairs] << %w[content-type text/csv] }
+      map = status_and_type({}) { |result| result[:headers]["content-type"] = "text/csv" }
+
+      expect([pairs, map]).to eq([[200, ["text/csv"]], [200, ["text/csv"]]])
+    end
+
+    it "is JSON on the controller's own answers" do
+      halted = status_and_type({}, before: -> { raise Outpunch::HookHalt.new(402, { error: "no" }) })
+      failed = status_and_type({}) { |_result| raise "boom" }
+
+      expect([halted, failed]).to eq([[402, ["application/json; charset=utf-8"]], [502, ["application/json; charset=utf-8"]]])
+    end
+
+    it "is the one a host after_action set" do
+      host_controller { after_action { response.headers["Content-Type"] = "text/csv" } }
+
+      expect(status_and_type({})).to eq([200, ["text/csv"]])
+    end
+
+    # Assigned, since Rails refuses a second render.
+    it "is the one of a host's error answer when an after_action raised" do
+      host_controller do
+        after_action { raise "boom" }
+        rescue_from(RuntimeError) do
+          self.status = 500
+          self.content_type = "application/json"
+          self.response_body = '{"error":"host"}'
+        end
+      end
+
+      expect(status_and_type({})).to eq([500, ["application/json; charset=utf-8"]])
+    end
+
+    it "is JSON on the error when the local service's response cannot be rendered" do
+      expect(status_and_type({ "status" => Object.new })).to eq([502, ["application/json; charset=utf-8"]])
     end
   end
 
