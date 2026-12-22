@@ -1258,7 +1258,7 @@ checksum = "7c87def4c32ab89d880effc9e097653c8da5d6ef28e6b539d313baaacfbafcbe"
 
 [[package]]
 name = "outpunch"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "base64 0.22.1",
  "serde",
@@ -1271,7 +1271,7 @@ dependencies = [
 
 [[package]]
 name = "outpunch-axum"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1286,7 +1286,7 @@ dependencies = [
 
 [[package]]
 name = "outpunch-client"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1307,7 +1307,7 @@ dependencies = [
 
 [[package]]
 name = "outpunch-node"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "napi",
  "napi-build",
@@ -1317,7 +1317,7 @@ dependencies = [
 
 [[package]]
 name = "outpunch-python"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "outpunch-client",
  "pyo3",
@@ -1327,7 +1327,7 @@ dependencies = [
 
 [[package]]
 name = "outpunch-sim"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "clap",
