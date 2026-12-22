@@ -175,10 +175,7 @@ impl Server {
         let (body, body_encoding) = body
             .map(|b| encode_body(unsafe { b.as_slice() }))
             .unwrap_or_default();
-        let header_pairs = header_pairs
-            .flatten()
-            .map(pairs_from_ruby)
-            .transpose()?;
+        let header_pairs = header_pairs.flatten().map(pairs_from_ruby).transpose()?;
         let incoming = IncomingRequest {
             service: service.clone(),
             method,
