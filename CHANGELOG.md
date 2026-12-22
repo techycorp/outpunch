@@ -41,9 +41,8 @@
   instead of two, and `connection closed` says why and how long it lasted. The server now logs auth,
   registration and replacement, idle eviction, write stalls and every connection's close (reason,
   failed requests); these are visible where a subscriber is installed (the CLI, the example server)
-  and in the Ruby packages, not yet through the Python or Node packages. Secrets, bodies, headers and query strings are
-  never logged.
-
+  and in the Ruby packages, not yet through the Python or Node packages. Secrets, bodies, headers and
+  query strings are never logged.
 - **Ruby: outpunch's events go to the host's logger.** Under Rails they go to `Rails.logger`
   (`config.logger = false` keeps stderr); elsewhere set `Outpunch.logger`, or the Rack adapter's
   `configuration.logger`. Server events (auth, registration, eviction, close) are now visible in Ruby
@@ -61,7 +60,6 @@
 - **Rust:** `outpunch::logging::init_stderr` (feature `stderr-logging`) and
   `outpunch_client::init_stderr_logging`; `Connection::id()` and `Connection::service()`;
   `outpunch_client::ConnectionError`; `protocol::short_id`.
-
 - **Node: `engines` declares the Node versions the package runs on**, `^18.17.0 || >=20.3.0`: the
   addon needs Node-API 9. npm warns when installing on an older Node.
 - **Node: vite is an optional peer dependency (`>=5.0.0 <9`).** `outpunch/vite`'s types import
@@ -90,8 +88,9 @@
   `Set-Cookie` lines reached the caller with only the last (likewise `Link`, `Vary`,
   `WWW-Authenticate`); repeated request headers kept one value (axum, Node) or Node dropped all but
   the first; values with bytes above 127 were dropped (axum, the client) or garbled (Node), and failed
-  the request on Rails. Headers now travel as they arrived, less the hop-by-hop ones a proxy must
-  drop; [product.md](docs/product.md#requestresponse) lists what each framework keeps (order, case).
+  the request on Rails. No header value is lost or corrupted any more; hop-by-hop headers are still
+  dropped, and the local service still gets `forward_to`'s `Host`, as reverse proxies commonly do.
+  [product.md](docs/product.md#requestresponse) lists what each framework keeps (order, case).
   Mixed versions: both sides must be from this release; an older peer on either side still sends and
   reads one value per name, as before.
 - **An empty POST keeps its `Content-Length: 0`.** The caller's `Content-Length` was dropped and the
@@ -134,10 +133,10 @@
 - **axum and Node: a message over 8 KiB before auth closes the connection.** An unauthenticated
   peer's first message (axum: any message before the first text message) larger than
   `outpunch::protocol::MAX_AUTH_MESSAGE_SIZE` ends the connection at once, with no close handshake
-  (Node terminates the socket), and never reaches the core; before, it was taken as the auth message, padding and all. axum logs
-  `auth rejected` with `reason=too_large`. Authenticated clients keep the WebSocket library's own
-  limits, so large responses still go through. The message is still read in full before the check
-  (up to 64 MiB in axum, 100 MiB in Node). Rack and Rails are unchanged.
+  (Node terminates the socket), and never reaches the core; before, it was taken as the auth message,
+  padding and all. axum logs `auth rejected` with `reason=too_large`. Authenticated clients keep the
+  WebSocket library's own limits, so large responses still go through. The message is still read in
+  full before the check (up to 64 MiB in axum, 100 MiB in Node). Rack and Rails are unchanged.
 - **Local services receive the URL exactly as the caller sent it.** Node and Rails decoded the query
   and the client joined it back unencoded, so `?q=a%26b` arrived as `q=a&b` and a value with `#`,
   `=` or `%` was corrupted; axum and Rails decoded `%2F` in the path; axum dropped `?flag` and
@@ -159,6 +158,7 @@
   base64 (still sent as is) and an invalid response header or status (answered 502) each log a
   warning with the request id.
 - **Rails keeps a file extension in the forwarded path.** `/outpunch/svc/files/report.pdf` reached the
+  local service as `files/report`: the routes moved the extension to Rails' format parameter. They now
   forward `files/report.pdf`. A single-segment URL with an extension (`/outpunch/svc.json`) no longer
   matches the route; it used to reach service `svc` with the extension dropped.
 - **Python and Ruby: a duration no tunnel can use raises an error instead of crashing.** A
@@ -174,10 +174,10 @@
   rewinds the stream first. The adapter specs also run on Rails 8.1 / Rack 3.2, mordor's versions.
 - **Every server adapter enforces the maximum body size, and answers 413 past it.** Node's
   `maxBodySize` option did nothing (the adapter buffered any body); it now stops reading, answers
-  `413 request body too large` and closes the connection. Rails read any body in full; its controller now reads
-  at most the limit from the request stream, set by the new Rack configuration's `max_body_size` (default 10 MB), and
-  answers `413` with a JSON error. axum answered 400 instead of 413. An oversized body is never
-  forwarded to the tunnel client.
+  `413 request body too large` and closes the connection. Rails read any body in full; its controller
+  now reads at most the limit from the request stream, set by the new Rack configuration's
+  `max_body_size` (default 10 MB), and answers `413` with a JSON error. axum answered 400 instead of 413.
+  An oversized body is never forwarded to the tunnel client.
 - **Binary request bodies reach the local service intact.** The axum adapter, the Ruby server and the
   Node server turned a request body that is not UTF-8 (an image, a zip) into text, replacing invalid
   bytes with U+FFFD, so uploads arrived corrupted and with the wrong length. Such a body now travels
