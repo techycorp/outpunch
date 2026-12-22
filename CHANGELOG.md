@@ -93,6 +93,15 @@
   s-maxage=300`, `no-cache, no-store` became `no-store`), and the controller dropped
   `Content-Length`, so a `HEAD` got the wrong length. Two `Cache-Control` lines both reach the
   caller (on Rails 8 they no longer give a 500). With any client version.
+- **A response whose `Content-Length` does not match its body is framed right.** The axum and Node
+  adapters wrote whatever length the client sent, so the caller's connection went out of step (or, in
+  a debug build of an axum host, the connection's task panicked). A wrong or repeated
+  `Content-Length` is now left out and the framework frames the body. A `HEAD` or a 304 keeps the
+  local service's, if it is a single number; Rails now leaves out a repeated or invalid one on a
+  `HEAD` too.
+- **Node: the 502 for an invalid response carries none of its headers.** When host middleware had set
+  a header, the 502 kept those before the invalid one, `Set-Cookie` and a wrong `Content-Length`
+  included. The host's own headers stay.
 - **The client no longer reaches the local service through a proxy.** With `HTTP_PROXY` or
   `ALL_PROXY` set (or a system proxy), requests for `forward_to` went through it, which failed or
   altered them.
