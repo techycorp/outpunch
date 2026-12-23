@@ -203,7 +203,8 @@ docstring lists the groups and their jobs.
   a `Cargo.toml` or `pyproject.toml` names exists as UTF-8 text. That is what such a change can
   break.
 - A binding's or adapter's other files, its manifest and include list among them, turn on its
-  language and `release-guard` (versions agree, the release path suppresses no errors,
+  language and `release-guard` (versions agree, no import climbs more than one level
+  (`scripts/deep_imports.py`), the release path suppresses no errors,
   shellcheck, no OpenSSL), plus Rust for the Python and Node bindings' Rust files.
   `license-shipped` (builds or packs every package and checks each ships the root `LICENSE`) runs
   only in the weekly workflow.
@@ -211,7 +212,8 @@ docstring lists the groups and their jobs.
   toolchain pins, and any path the mapping doesn't name turn on everything.
 
 [`ci-ok`](glossary.md#ci-ok) sums up the run. The mapping's own tests are
-`scripts/ci_paths_tests.py`, the package files check's `scripts/package_files_tests.py`, the version
+`scripts/ci_paths_tests.py`, the package files check's `scripts/package_files_tests.py`, the
+import check's `scripts/deep_imports_tests.py`, the version
 script's `scripts/version_tests.py`, and `scripts/tla/mutants_tests.py`, which tests the mutation
 check's logic against a fake TLC (all in `just test-scripts`, part of `just check`, and CI's
 `scripts-test`); a new path that needs its own suite gets a rule and a test there.

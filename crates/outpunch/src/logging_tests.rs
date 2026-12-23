@@ -51,8 +51,8 @@ mod host {
 
     use tracing::{Dispatch, debug, dispatcher, info, warn};
 
-    use super::super::host::{Shared, build};
-    use super::super::*;
+    use crate::logging::host::{Shared, build};
+    use crate::logging::*;
 
     type Records = Arc<Mutex<Vec<Record>>>;
 

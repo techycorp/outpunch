@@ -11,7 +11,7 @@ mod service;
 mod summary;
 mod traffic;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -26,6 +26,13 @@ use crate::traffic::{Action, Event, Request, Step};
 const SECRET: &str = "sim-secret";
 const SERVICE: &str = "sim";
 
+/// A debug binary of this workspace, whose root is the directory that holds Cargo.lock
+fn built(binary: &str) -> PathBuf {
+    let sim = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = sim.ancestors().find(|dir| dir.join("Cargo.lock").is_file());
+    root.unwrap_or(sim).join("target/debug").join(binary)
+}
+
 #[derive(Parser)]
 #[command(
     about = "Replay a traffic file through a local outpunch server and client, keeping every log"
@@ -37,10 +44,10 @@ struct Args {
     #[arg(long, default_value = "target/sim")]
     out: PathBuf,
     /// Server binary (the axum example); `just sim` builds it
-    #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/debug/examples/server"))]
+    #[arg(long, default_value_os_t = built("examples/server"))]
     server_bin: PathBuf,
     /// Client binary (the outpunch-client CLI); `just sim` builds it
-    #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/debug/outpunch-client"))]
+    #[arg(long, default_value_os_t = built("outpunch-client"))]
     client_bin: PathBuf,
     /// Server: request timeout, seconds
     #[arg(long, default_value_t = 25)]

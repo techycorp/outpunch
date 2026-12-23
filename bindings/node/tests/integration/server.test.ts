@@ -9,7 +9,7 @@ import {
 } from 'node:http';
 import { connect, type Socket } from 'node:net';
 import { WebSocket } from 'ws';
-import { createOutpunchMiddleware } from '../../js/server.js';
+import { createOutpunchMiddleware } from '#js/server.ts';
 
 let httpServer: Server | null = null;
 
