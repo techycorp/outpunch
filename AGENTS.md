@@ -47,7 +47,7 @@ Every published package ships the root `LICENSE` through a copy in its own direc
 
 ### Imports
 
-An import climbs at most one level; past that, use a fully qualified name. `scripts/deep_imports.py` (part of `just lint` and CI's `release-guard`) fails otherwise. Its docstring says what each language allows; its `ALLOWED` lists the exceptions and why. Node tests reach the source through package.json's `#js/*` and `#index.js`; the code we ship must not, as those names resolve only in this repo.
+An import climbs at most one level; past that, use a fully qualified name. `scripts/deep_imports.py` (part of `just lint` and CI's `release-guard`) fails otherwise. Its docstring says what each language allows; its `ALLOWED` lists the exceptions and why. Node tests reach the source through package.json's `#js/*` and `#index.js`. The code we ship must use neither: the npm package leaves out `js/`, so `#js/*` resolves only in this repo.
 
 ### Dependencies
 

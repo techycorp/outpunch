@@ -96,7 +96,7 @@ class Errors(unittest.TestCase):
 
     def test_a_deep_import_in_a_new_file_fails(self) -> None:
         self.write("a/b/x.ts", "\nimport c from '../../c.js';\n")
-        self.assertEqual(errors(self.root, {}), ["a/b/x.ts:2: ../../c.js climbs too far; use a fully qualified name"])
+        self.assertEqual(errors(self.root, {}), ["a/b/x.ts:2: ../../c.js is not allowed here; the docstring of scripts/deep_imports.py says what is"])
 
     def test_an_ignored_file_is_not_read(self) -> None:
         self.write(".gitignore", "dist/\n")
@@ -108,7 +108,7 @@ class Errors(unittest.TestCase):
         self.write("a/b/Gemfile", 'gem "c", path: "../../c"\n')
         self.write("a/d/Gemfile", 'gem "c", path: "../../c"\n')
         found = errors(self.root, {("a/b/Gemfile", "../../c"): "no other form"})
-        self.assertEqual(found, ["a/d/Gemfile:1: ../../c climbs too far; use a fully qualified name"])
+        self.assertEqual(found, ["a/d/Gemfile:1: ../../c is not allowed here; the docstring of scripts/deep_imports.py says what is"])
 
     def test_an_allowed_target_no_longer_used_fails(self) -> None:
         self.write("a/b/Gemfile", 'gem "c"\n')

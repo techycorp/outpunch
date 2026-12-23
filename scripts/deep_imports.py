@@ -9,7 +9,7 @@ Reads every file git tracks, or would (new, not ignored). What a language allows
     Rust                      one `super::`, one `../` in include_str! and the like or after
                               CARGO_MANIFEST_DIR; no `#[path]` out of its folder
     Cargo.toml, Gemfile       one `../` in a path
-    Ruby                      no `../` in require or require_relative
+    Ruby                      no `../` in require, require_relative or load
     Python                    no relative import
     Shell                     one `../` in source
 Comment lines are skipped. ALLOWED lists the exceptions; one that is no longer used fails too.
@@ -167,7 +167,7 @@ def errors(root: Path, allowed: Mapping[tuple[str, str], str]) -> list[str]:
     used = {(path, hit.target) for path, hit in found}
     return [
         *(
-            f"{path}:{hit.line}: {hit.target} climbs too far; use a fully qualified name"
+            f"{path}:{hit.line}: {hit.target} is not allowed here; the docstring of scripts/deep_imports.py says what is"
             for path, hit in found
             if (path, hit.target) not in allowed
         ),
