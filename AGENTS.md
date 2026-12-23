@@ -6,7 +6,7 @@ The project ships a standalone client binary and thin server framework adapters 
 
 ## Commands
 
-- `just check`: the gate, fast tier only: `just test-scripts` (the tests of `scripts/ci_paths.py`, `scripts/package_files.py`, `scripts/version.py` and `scripts/tla/mutants`, the last with a fake TLC), `just lint` (fmt, clippy with warnings as errors, also on the core with its `host-logging` feature) and `just test` (`cargo test`, plus the core's `host-logging` tests, which no other root build turns on). Anything a merge, deploy or install requires is this tier. Per-change CI adds each binding's fast suite, on Linux.
+- `just check`: the gate, fast tier only: `just test-scripts` (the tests of `scripts/ci_paths.py`, `scripts/package_files.py`, `scripts/deep_imports.py`, `scripts/version.py` and `scripts/tla/mutants`, the last with a fake TLC), `just lint` (fmt, clippy with warnings as errors, also on the core with its `host-logging` feature, and the [import check](#imports)) and `just test` (`cargo test`, plus the core's `host-logging` tests, which no other root build turns on). Anything a merge, deploy or install requires is this tier. Per-change CI adds each binding's fast suite, on Linux.
 - Slow tiers are separate `just slow-*` recipes, run on request ([docs/testing.md](docs/testing.md), "Tiers"): `slow-system-node`, `slow-license`, `slow-ruby-gems`, `slow-tla` (mutants and traces), `slow-tla-all` (every model, about 5 hours), `slow-ignored`, and `slow-all`. [`.github/workflows/slow.yml`](.github/workflows/slow.yml) runs them weekly (cron, plus `workflow_dispatch`), never on push or pull request, along with the fast suites on macOS and Windows (its steps mirror the recipes and can differ in detail); `slow-tla-all` and `slow-ignored` stay local. The repo is public, so runner minutes are free; estimates if it goes private: [docs/testing.md](docs/testing.md), "Tiers".
 - CI runs only the suites a change affects: `scripts/ci_paths.py` maps the changed paths to [suite groups](docs/glossary.md#suite-group) (its docstring lists them; docs, `spec/` and agent instructions run none; a `LICENSE` or a published package's README runs only the seconds-long `package-files`; `crates/`, shared inputs and unmapped paths run all). [`ci-ok`](docs/glossary.md#ci-ok) sums up the run; it is not a required check (`master` has no branch protection). A new path that needs its own suite gets a rule there, with a test in `scripts/ci_paths_tests.py`.
 - `just test` (Rust); `just test-all` (Rust, Python, Node).
@@ -44,6 +44,10 @@ Every package in every language shares one version. Never edit a version by hand
 ### License
 
 Every published package ships the root `LICENSE` through a copy in its own directory. Edit only the root `LICENSE`, then run `just license-sync`; the weekly workflow's `license-shipped` job builds or packs each package and fails if one ships no `LICENSE` or a different one.
+
+### Imports
+
+An import climbs at most one level; past that, use a fully qualified name. `scripts/deep_imports.py` (part of `just lint` and CI's `release-guard`) fails otherwise. Its docstring says what each language allows; its `ALLOWED` lists the exceptions and why. Node tests reach the source through package.json's `#js/*` and `#index.js`; the code we ship must not, as those names resolve only in this repo.
 
 ### Dependencies
 

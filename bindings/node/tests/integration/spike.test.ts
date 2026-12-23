@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { OutpunchServer } from '../../index.js';
+import { OutpunchServer } from '#index.js';
 
 function waitForMessages(messages: string[], count: number, timeoutMs = 2000): Promise<void> {
   return new Promise((resolve, reject) => {

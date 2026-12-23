@@ -27,10 +27,11 @@ test-client:
 # Slow tiers are the slow-* recipes; the weekly workflow (.github/workflows/slow.yml) runs them.
 check: test-scripts lint test
 
-# Tests of the repo's own scripts (the CI path mapping, the package files check, the TLA+ mutation check with a fake TLC)
+# Tests of the repo's own scripts (the CI path mapping, the package files check, the import check, the TLA+ mutation check with a fake TLC)
 test-scripts:
 	python scripts/ci_paths_tests.py
 	python scripts/package_files_tests.py
+	python scripts/deep_imports_tests.py
 	python scripts/version_tests.py
 	python scripts/tla/mutants_tests.py
 
@@ -60,7 +61,11 @@ clippy:
 	cargo clippy --all-targets -- -D warnings
 	cargo clippy -p outpunch --features host-logging --all-targets -- -D warnings
 
-lint: fmt-check clippy
+lint: fmt-check clippy check-imports
+
+# No import climbs more than one level (scripts/deep_imports.py)
+check-imports:
+	python scripts/deep_imports.py
 
 # Fast tier of every language (unit and integration)
 test-all: test test-python test-node

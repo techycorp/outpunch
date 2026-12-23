@@ -70,6 +70,8 @@ jobs:
         run: python scripts/ci_paths_tests.py
       - name: Package files check
         run: python scripts/package_files_tests.py
+      - name: Import check
+        run: python scripts/deep_imports_tests.py
       - name: Version script
         run: python scripts/version_tests.py
       - name: TLA+ mutation check (fake TLC)
@@ -121,6 +123,8 @@ jobs:
           python-version: "3.12"
       - name: Every package has the same version
         run: python scripts/version.py check
+      - name: No import climbs more than one level
+        run: python scripts/deep_imports.py
       - name: Release workflow and scripts never suppress errors
         run: |
           pattern='continue-on-error|\|\|[[:space:]]*(true|:|echo|exit 0)|set \+e'

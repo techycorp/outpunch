@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 
-const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+const manifest = createRequire(import.meta.url)('outpunch/package.json');
 
 describe('package.json', () => {
   // The addon is built with napi's `napi9` feature: Node-API 9 is in Node 18.17+, 20.3+ and 21+

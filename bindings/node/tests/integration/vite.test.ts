@@ -1,7 +1,7 @@
 import { test, expect, afterEach } from 'vitest';
 import { createServer, type ViteDevServer } from 'vite';
 import { WebSocket } from 'ws';
-import { outpunch } from '../../js/vite.js';
+import { outpunch } from '#js/vite.ts';
 
 let viteServer: ViteDevServer | null = null;
 

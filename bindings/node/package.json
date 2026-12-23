@@ -15,6 +15,10 @@
     },
     "./package.json": "./package.json"
   },
+  "imports": {
+    "#js/*": "./js/*",
+    "#index.js": "./index.js"
+  },
   "license": "MIT",
   "repository": "https://github.com/techycorp/outpunch",
   "files": [
