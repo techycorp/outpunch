@@ -15,7 +15,7 @@ this branch.
 
 `crates/outpunch-client/src/main.rs`
 
-No test covers it: it is just clap arg parsing → `ClientConfig` → `outpunch_client::run()`. The logic is tested through the library.
+Only its argument defaults are tested (`main_tests.rs`). The rest is clap arg parsing → `ClientConfig` → `outpunch_client::run()`, and the logic is tested through the library.
 
 ## Log Capture Install Window (unverified)
 
