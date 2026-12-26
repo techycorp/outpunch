@@ -81,9 +81,9 @@ Requires: Rust, Python 3.10+ (with uv), Node.js 22.12+ (with npm), and for the R
 [mise](https://mise.jdx.dev) (it provides the Ruby pinned in `mise.toml`).
 
 ```sh
-just test-all     # run all test suites (Rust + Python + Node.js)
-just coverage     # Rust test coverage
-just lint         # rustfmt + clippy
+just --list       # every recipe
+just check        # the gate: lint, the Rust tests and the scripts' tests
+just test-all     # the Rust, Python and Node.js tests
 ```
 
 Releasing: see [docs/releasing.md](docs/releasing.md).

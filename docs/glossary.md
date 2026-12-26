@@ -6,7 +6,7 @@ Short: a belief about an outside system that nothing checks.
 
 A fact our code relies on that no test or quoted source backs, written down so it stays visible and counted.
 
-A fact [spec/FINDINGS.md](../spec/FINDINGS.md) records as assumed; today Heroku's router facts, C36 and C37, under F8, and tokio's `Mutex` after a cancelled `lock()`, C21, under F2.
+A fact [spec/FINDINGS.md](../spec/FINDINGS.md) records as assumed, under the [finding](#finding) that relies on it.
 
 ### Caller
 
@@ -98,15 +98,9 @@ An entry in [spec/REQUIREMENTS.md](../spec/REQUIREMENTS.md); [spec/README.md](..
 
 Short: glue between a web framework and the core.
 
-A thin translation layer between a web framework and the core. The adapter handles three things:
+A thin translation layer between a web framework and the core, specific to one framework: it turns the framework's HTTP requests and responses into the core's types and passes WebSocket messages between the framework's socket and the core's `Connection`.
 
-1. **Tunnel endpoint** (`/tunnel/*path`) — translates the framework's HTTP request type into an `IncomingRequest`, calls the core, translates the `TunnelResponse` back into the framework's HTTP response type.
-2. **WebSocket upgrade** (`/ws`) — uses the framework's HTTP upgrade mechanism to establish a WebSocket connection.
-3. **WebSocket bridge** — a small loop that pipes WebSocket messages into the core's `push_message` and sends what the core hands its `on_message` callback back out.
-
-The core never touches a WebSocket type. The adapter bridges the WebSocket I/O to the core's `Connection`, which owns its channels. This is what makes outpunch multi-language — any language's WebSocket library can feed messages into the same channel interface.
-
-Each adapter is small and specific to one framework. Shipped: `outpunch-axum` (Rust/axum), the http.Server adapter and Vite plugin in the `outpunch` npm package (Node.js), `outpunch-ruby-rack` and `outpunch-ruby-rails` (Ruby). Planned: `outpunch-asgi` (Python), `outpunch-express` (Node.js) and others ([future.md](future.md#language-bindings)).
+Its three duties are in [architecture.md](architecture.md#server-framework-adapter). Planned ones are in [future.md](future.md#language-bindings).
 
 ### Stand-in
 
@@ -130,7 +124,7 @@ Short: a set of CI jobs a change can turn on.
 
 A label such as "python" or "ruby" that decides which test jobs CI runs for a change.
 
-One of `rust`, `python`, `node`, `ruby`, `release`, `packaging` and `scripts`, picked from the changed paths by `scripts/ci_paths.py`; docs, `spec/`, agent instructions and an unpublished package's README pick none, and a `LICENSE` or a published package's README picks only `packaging`.
+Picked from the changed paths by `scripts/ci_paths.py`, whose docstring lists the groups and the jobs each turns on.
 
 ### Tunnel Client
 

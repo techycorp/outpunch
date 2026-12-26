@@ -1,8 +1,8 @@
 # Logging
 
-Conventions for what outpunch logs and how. Status: **implemented for the Rust crates and the Ruby
-packages** (gem, Rack, Rails). The Python binding prints the client's events to stderr; the Node
-binding prints none (both in `docs/future.md`). `just sim` shows the output (see
+Conventions for what outpunch logs and how. The Python binding does not follow them yet (it prints the
+client's events to stderr), nor does the Node binding (it prints none): see
+[future.md](future.md#logging-in-the-other-languages). `just sim` shows the output (see
 [crates/outpunch-sim/README.md](../crates/outpunch-sim/README.md)).
 
 ## Mechanism
@@ -132,6 +132,15 @@ The catalog. An event not listed here is added here first.
 | warn | `path climbs above the forward_to path; not forwarded` | `req`, `status` (400); never the path |
 | warn | `invalid method; not forwarded` | `req`, `status` (400); never the method |
 
+### Ruby (`outpunch_ruby`, `outpunch_rack`, `outpunch_rails`)
+
+| Level | Message | Fields |
+|---|---|---|
+| warn | `log records dropped` | `count` (the log queue was full) |
+| warn | `client stopped reading; closing connection` | `conn`, `service`, `wait_s` (`outpunch_ruby`: a message waited for `next_outgoing` past the request timeout; `outpunch_rack`: a socket write did) |
+| debug | `websocket error` | `conn`, `error` (Rack: a protocol error from the peer) |
+| error | `request failed` | `service`, `error_class`, `error` (Rails: an unexpected exception; `error` only for outpunch's own errors, since others can quote request data) |
+
 ## Limitations
 
 - **A stalled client can be logged twice under Rack and Rails.** Two checks detect a client that
@@ -142,15 +151,6 @@ The catalog. An event not listed here is added here first.
   and some sockets make Rack's timeout ineffective: Puma terminating TLS itself hands over a
   socket whose `write_nonblock` blocks. Turning either check off would leave such a stalled client
   registered, with requests queuing in memory without bound.
-
-### Ruby (`outpunch_ruby`, `outpunch_rack`, `outpunch_rails`)
-
-| Level | Message | Fields |
-|---|---|---|
-| warn | `log records dropped` | `count` (the log queue was full) |
-| warn | `client stopped reading; closing connection` | `conn`, `service`, `wait_s` (`outpunch_ruby`: a message waited for `next_outgoing` past the request timeout; `outpunch_rack`: a socket write did) |
-| debug | `websocket error` | `conn`, `error` (Rack: a protocol error from the peer) |
-| error | `request failed` | `service`, `error_class`, `error` (Rails: an unexpected exception; `error` only for outpunch's own errors, since others can quote request data) |
 
 ## Testing
 

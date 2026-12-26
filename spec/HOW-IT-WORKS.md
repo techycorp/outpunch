@@ -1,8 +1,7 @@
 # How the Model Checking Works
 
 What actually happens when `just tla-all` runs, what the "millions of states" are, and how each kind of
-check (model checking, witnesses, mutants, trace validation, tests of the models' assumptions) contributes. Numbers are from
-the runs on 2026-11-06, on this repo's models. The findings themselves are in [FINDINGS.md](FINDINGS.md).
+check (model checking, witnesses, mutants, trace validation, tests of the models' assumptions) contributes. The findings themselves are in [FINDINGS.md](FINDINGS.md).
 
 ## The one-sentence version
 
@@ -58,29 +57,7 @@ The output lines mean:
 Generated / distinct (about 4.6 for `Tunnel.cfg`) is how many different ways each state is reached on
 average: two clients doing the same things in a different order often end in the same state.
 
-## The runs, with numbers
-
-| Config | Instance | Distinct states | Generated | Depth | Time | Result |
-|---|---|---|---|---|---|---|
-| `EmptySecret.cfg` | 2 conns, 1 service, 2 requests, secret empty | 15,876 | 70,309 | 15 | 1 s | pass |
-| `Tunnel.cfg` | 2 conns, 1 service, 2 requests | 1,630,132 | 7,441,309 | 31 | 187 s | pass (safety and liveness) |
-| `LargeMsgs.cfg` | as above, 3 messages per connection | 6,687,823 | 33,683,434 | 35 | 59 s | pass (safety, symmetry) |
-| `Large3Conns.cfg` | 3 conns, 2 services, 1 request | 16,029,038 | 94,382,384 | 38 | 204 s | pass (safety, symmetry) |
-| 3 conns, 1 service, 2 requests | (attempted) | over 17,500,000 and growing, 7.1M queued at depth 20 | | | stopped | did not finish |
-| `LargeSim.cfg` | 3 conns, 2 services, 3 requests, 3 messages | not exhaustive: 200,000 random behaviors of up to 80 steps | | | ~70 s | no violation found |
-| `Flapping.cfg` | 2 eager clients, reconnecting | 1,834 | 4,611 | | 1 s | `Settles` violated (expected) |
-| `RunDrop.cfg` | `run()` may be dropped | 4,771,268 | 21,770,605 | | minutes | pass (F3 fixed; before the fix it stopped at 9,912 states, violated) |
-| `RunDropOther.cfg` | `run()` drops and drain deaths, safety and liveness | 21,495,796 | 120,107,301 | 33 | 2 h 53 min | pass |
-| `AxumBridge.cfg` | 1 connection, 2 requests, axum path | 2,166 | 8,570 | 19 | 1 s | pass |
-| `AxumStale.cfg` | same | 199 when it stopped | 456 | 7 | 1 s | violated (F7) |
-| `RubyGvl.cfg` | 2 Ruby threads (push, request) | 31,034 | 101,407 | 22 | 3 s | pass |
-
-The full manifest (`just tla-all`, 55 checks across 4 models) took 48 minutes before the F3/F4 fixes. Since
-then the configs that used to stop at their first violation explore everything: `RunDropOther.cfg` alone
-takes about 3 hours, and the whole manifest about 5. The checks that fail keep TLC's output in
-`target/tlc/logs/`.
-
-### Why the numbers explode
+## Why the numbers explode
 
 Each extra actor multiplies the state space, because its state combines with everyone else's. Going
 from 2 to 3 connections took the safety check from about 1.6M to 16M distinct states **even with
@@ -155,14 +132,11 @@ Several configs in `spec/models.txt` are expected to fail, and `check-all` treat
 
 ## Mutation checks: do the properties catch real bugs?
 
-`just tla-mutants` plants 19 known bugs into a copy of the model, one at a time: 15 in `Tunnel.tla`,
-3 in `AxumBridge.tla` and 1 in `RubyGvl.tla`. Each fix F1-F8 has one that undoes it; the others are
-classic mistakes (accept any token, forget to close a replaced connection, drop the conn_id check in
-cleanup, let the timer beat an arrived response, ...). It checks that the property meant to catch each
+`just tla-mutants` plants known bugs (`spec/mutations.txt`) into a copy of the model, one at a time. Each
+fixed finding has one that undoes its fix; the others are classic mistakes (accept any token, forget to
+close a replaced connection, drop the conn_id check in cleanup, let the timer beat an arrived response). It checks that the property meant to catch each
 one fails, after checking that the unmutated model passes the same config with those properties (one
-exhaustive baseline run per config, 9 in all), so a model already broken cannot make a mutant look
-caught. All 19 are caught. This is how the adversarial review's point "the auth check passes for any token" was
-fixed and stays fixed: that mutant used to survive.
+exhaustive baseline run per config), so a model already broken cannot make a mutant look caught.
 
 ## Trace validation: is the model the code?
 
@@ -171,13 +145,13 @@ Everything above checks the model. Trace validation checks that the model matche
 1. The core, built with the `trace` feature, writes one line per model step as it runs, e.g.
    `{"ev": "start", "req": "...", "svc": "my-service", "conn": 1}` or
    `{"ev": "cleanup", "conn": 1, "unregistered": true, "failed": ["..."]}`.
-2. `spec/trace/check_traces.py` runs 19 of the core's unit tests that way, then turns each trace (1 to 25
-   events) into a TLA+ sequence.
+2. `spec/trace/check_traces.py` runs the core unit tests it lists that way, then turns each trace into a
+   TLA+ sequence.
 3. TLC searches for a behavior of the model that takes exactly those steps, in that order, with the same
    effects. If it finds none, the script bisects to the first event the model cannot take.
 
-All 19 traces are accepted, including a dropped `run()` (F3), a panicking callback (F4) and an idle
-eviction (F8). To show the check has teeth, two wrong models were tried and rejected: one
+The traces include a dropped `run()` (F3), a panicking callback (F4) and an idle eviction (F8). To show the
+check has teeth, two wrong models were tried and rejected: one
 that forbids pushing messages before `run()` starts (which the API allows, and three tests do), and one
 whose replacement step does not close the old connection.
 
@@ -197,23 +171,6 @@ A pass means: within the model's bounds, no ordering of steps, however unlikely,
 That covers interleavings no test would ever hit by chance. It does not mean:
 
 - that larger instances are fine (only sampled, by simulation);
-- that the Rust matches the model beyond the 19 traced executions;
+- that the Rust matches the model beyond the traced executions;
 - that requirements nobody wrote down hold. The model only checks the properties in
   [REQUIREMENTS.md](REQUIREMENTS.md).
-
-## Findings so far
-
-| ID | Finding | Status |
-|---|---|---|
-| F1 | A cancelled request leaked its pending entry | fixed |
-| F2 | Ruby `next_outgoing` ignores exceptions while waiting for the receiver lock | fixed |
-| F3 | A dropped `run()` future skips cleanup; the service stays routed to a dead connection | fixed |
-| F4 | A dead drain task (panicking callback) leaves the service registered | fixed |
-| F5 | Adapters write requests to a slow client after their callers got 504 | fixed |
-| F6 | A peer that never reads keeps axum's write task and socket alive | fixed |
-| F7 | A connected client that stops reading makes server memory grow without limit | fixed (bounded by the request timeout) |
-| F8 | A half-open connection goes unnoticed for about 15 minutes (production, 2026-10-24) | fixed |
-
-Plus three design issues in the not-yet-built multi-client design, in
-[notes/multi-client.md](notes/multi-client.md). Details, evidence and fix options for each are in
-[FINDINGS.md](FINDINGS.md).

@@ -1,27 +1,25 @@
 # Releasing
 
 Every outpunch package, in every language, is published at the same version: the release tag's.
-A release publishes every package, even ones that did not change. Packages first moved onto the
-shared version at 0.5.0, so each skipped the per-language versions between its last release and
-0.5.0.
+A release publishes every package, even ones that did not change. `scripts/version.py` lists where
+each version lives.
 
 ## Cutting a release
 
 1. Bump every package:
 
    ```sh
-   python scripts/version.py bump 0.6.0
+   python scripts/version.py bump <version>
    ```
 
-   This rewrites each version field and refreshes the lockfiles (Cargo, Bundler, npm, uv), then
-   runs the check below. It needs `cargo`, `bundle`, `npm` and `uv` on the PATH.
+   It needs `cargo`, `bundle`, `npm` and `uv` on the PATH.
 
-2. Add a `## v0.6.0` section to `CHANGELOG.md`.
+2. Add a `## v<version>` section to `CHANGELOG.md`.
 
 3. Confirm, then commit and push:
 
    ```sh
-   python scripts/version.py check 0.6.0
+   python scripts/version.py check <version>
    ```
 
 4. Wait for CI to pass on that commit, then run a dry run of the release on it. Every build runs
@@ -34,24 +32,8 @@ shared version at 0.5.0, so each skipped the per-language versions between its l
 5. When the dry run passes, tag and push the tag:
 
    ```sh
-   git tag v0.6.0 && git push origin v0.6.0
+   git tag v<version> && git push origin v<version>
    ```
-
-## Where the version lives
-
-`scripts/version.py` owns the list. Most packages inherit the version rather than repeating it:
-
-| Package | Source of its version |
-|---|---|
-| Rust crates, Python binding, Node native crate | `[workspace.package] version` in the root `Cargo.toml` |
-| Python package (PyPI) | `dynamic = ["version"]`: maturin reads it from Cargo |
-| `outpunch-axum`, `outpunch-client` dependency on `outpunch` | `[workspace.dependencies]` in the root `Cargo.toml` |
-| Native Ruby gem's crate dependencies | `bindings/ruby/ext/outpunch/Cargo.toml` (outside the workspace) |
-| npm main and platform packages | `bindings/node/package.json`, `bindings/node/npm/*/package.json`, `bindings/node/index.js` |
-| npm optional dependencies on platform packages | Added by the release at publish time, not checked in |
-| Ruby gems | `outpunch-ruby.gemspec`, `rack/version.rb`, `rails/version.rb`; Rack and Rails pin their dependency to their own version |
-
-`python scripts/version.py check` (run in CI) fails if any of these disagree or cannot be found.
 
 ## What the release workflow does
 
@@ -63,7 +45,7 @@ On a `v*` tag, `.github/workflows/release.yml`:
    per Ruby it ships for, in a container matching the Heroku stack with no compiler present.
 3. **Publishes** to crates.io, PyPI, npm and RubyGems, all through trusted publishing
    (short-lived OIDC tokens; no stored secrets).
-4. **verify-published:** waits (up to 20 minutes) until every package is served at the new version
+4. **verify-published:** waits until every package is served at the new version
    by its registry. A publish command can succeed before the registry serves it.
 5. **Creates the GitHub release** only if every package is live.
 
@@ -77,9 +59,8 @@ On a `v*` tag, `.github/workflows/release.yml`:
 - RubyGems versions are per platform: `rubygems` checks the source gem and `rubygems:x86_64-linux`
   the precompiled gem, each on its own, so one being live never hides the other being missing.
 - Every release job has a `timeout-minutes`, so a hung build or registry call fails the release
-  within minutes instead of stalling it for GitHub's 6-hour default.
-- CI fails if `release.yml` or `.github/scripts/` contain `continue-on-error`, `|| true`,
-  `|| echo`, `|| :`, `|| exit 0` or `set +e`.
+  instead of stalling it for GitHub's 6-hour default.
+- CI fails if `release.yml` or `.github/scripts/` suppress an error (`|| true` and the like).
 - `.github/workflows/release-failure-check.yml` runs every publish command against the real
   registries with credentials that must be rejected, and fails unless each one fails. It runs
   whenever the release workflow or its scripts change, and on demand.
