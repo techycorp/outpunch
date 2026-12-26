@@ -13,9 +13,9 @@ For Python and Node the FFI crate and package config live at the binding root (f
 
 ## Server Adapters vs Client Bindings
 
-The client bindings (Python, Ruby) wrap the **client**, which is framework-agnostic: one Rust library works for every user, whatever their web framework.
-
-**Server adapters** must integrate with the user's web framework, so each is written natively in its language. The adapter translates the framework's HTTP and WebSocket types into core types; the core logic runs in Rust, called through the language's binding.
+The client bindings (Python, Ruby) wrap the client, which is framework-agnostic: one Rust library works for
+every user. A server adapter must integrate with the user's web framework, so each is written in its
+language and calls the core through that language's binding.
 
 ```
 Server side:  framework-native adapter → language binding (via FFI) → outpunch core (Rust)

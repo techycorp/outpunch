@@ -56,8 +56,7 @@ The core's concurrency, the axum adapter's connection path and the Ruby binding'
 modeled in TLA+ and checked with TLC: [spec/README.md](../spec/README.md).
 
 - A model checks the design, not the Rust. When it finds a violation, a unit test reproduces it in the
-  code; open findings have `#[ignore]`d reproductions that fail until fixed (`just slow-ignored`).
-- Run `just tla-traces` after changing `server.rs` or `Tunnel.tla`.
+  code; an open finding's reproduction is `#[ignore]`d until it is fixed (`just slow-ignored`).
 - When changing modeled code, follow "Keeping models in step with the code" in
   [spec/README.md](../spec/README.md): the models do not update themselves.
 
@@ -74,7 +73,7 @@ recipes, run on request; [`slow.yml`](../.github/workflows/slow.yml) runs them w
 request, with these differences:
 
 - `just slow-tla-all` (every TLA+ model, about 5 hours on all cores) stays local: it is past a runner's limits.
-- `just slow-ignored` (reproductions of open findings) stays local: it fails until they are fixed.
+- `just slow-ignored` (reproductions of open findings) stays local: it fails while there are any.
 - The fast suites on macOS and Windows run only in the workflow: only a runner of the platform can build and
   load its native extension.
 
@@ -126,6 +125,5 @@ Outpunch has no [claims](glossary.md#claim) today and no real tier
 
 CI runs only the suites a change affects. `scripts/ci_paths.py` turns the change's paths into
 [suite groups](glossary.md#suite-group), and each job runs only if its group is on; the script's
-docstring lists the groups and their jobs. A shared input, or a path the mapping doesn't name, turns on
-everything. A new path that needs its own suite gets a rule there and a test in `scripts/ci_paths_tests.py`.
+docstring lists the groups and their jobs. A path the mapping doesn't name turns on everything.
 [`ci-ok`](glossary.md#ci-ok) sums up the run.

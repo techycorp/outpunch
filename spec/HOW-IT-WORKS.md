@@ -1,8 +1,7 @@
 # How the Model Checking Works
 
 What actually happens when `just tla-all` runs, what the "millions of states" are, and how each kind of
-check (model checking, witnesses, mutants, trace validation, tests of the models' assumptions) contributes. State counts are from
-the runs on 2026-11-06. The findings themselves are in [FINDINGS.md](FINDINGS.md).
+check (model checking, witnesses, mutants, trace validation, tests of the models' assumptions) contributes. The findings themselves are in [FINDINGS.md](FINDINGS.md).
 
 ## The one-sentence version
 
