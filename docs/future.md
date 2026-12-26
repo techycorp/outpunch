@@ -248,6 +248,6 @@ Close": adapters cannot pass the core a reason when they close a connection.
   passes on a loaded machine and opens no loopback connections; the kernel-buffer backpressure the
   first exercises needs another home first ([testing holes](testing-holes.md#axum-tests-on-loopback-tcp-and-the-wall-clock)).
 - Open questions also live outside `docs/open-questions.md`: `docs/future.md` (Multiple Clients Per
-  Service), `docs/product.md` and `spec/notes/multi-client.md`.
+  Service) and `spec/notes/multi-client.md`.
 - `wait_s` and `idle_s` log whole seconds, so a sub-second timeout (tests, short `just sim` runs) logs
   `0`.

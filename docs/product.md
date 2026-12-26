@@ -82,8 +82,6 @@ services:
     url: http://localhost:9000
 ```
 
-The server routes each request to the client subscription matching the service name.
-
 ## Protocol
 
 Outpunch uses a simple raw WebSocket protocol. No framework-specific abstractions (no ActionCable, no Socket.IO).
@@ -98,8 +96,7 @@ Server → Client:  {"type": "auth_ok"}
   (axum and Node: an auth message over 8 KiB drops the connection with no reply and no close handshake)
 ```
 
-One service per connection is implemented. Multiple services per connection (`"services": [...]`) is the
-plan; see [future.md](future.md).
+One service per connection today; several (`"services": [...]`) is the plan ([future.md](future.md#multiple-services-per-client)).
 
 ### Request/Response
 
@@ -270,44 +267,6 @@ Layered:
 
 ## Implementation
 
-### Language
+The core logic (protocol, connection management, request/response lifecycle, HTTP forwarding) is implemented once in Rust, with **zero web framework dependencies** and **zero WebSocket library dependencies**. To embed outpunch in a web app, you use a [server framework adapter](glossary.md#server-framework-adapter); the client also runs inside Python and Ruby processes through its bindings. See [architecture.md](architecture.md).
 
-Rust. The core logic (protocol, connection management, request/response lifecycle, HTTP forwarding) is implemented once in Rust.
-
-### Works With Any Web Framework
-
-The core library has **zero web framework dependencies** and **zero WebSocket library dependencies**. It works entirely with its own plain types (strings, maps, integers) and communicates through message channels. This means outpunch is not tied to any specific HTTP server or WebSocket library — in any language.
-
-To embed outpunch in a web app, you use a **server framework adapter** — a thin layer that translates between the framework's types and outpunch's types. The adapter handles:
-
-1. **Tunnel endpoint** — translate the framework's HTTP request/response to/from outpunch types
-2. **WebSocket upgrade** — use the framework's upgrade mechanism to establish a connection
-3. **WebSocket bridge** — pipe messages between the WebSocket stream and the core's `Connection` (`push_message` in, an `on_message` callback out)
-
-The core never touches a WebSocket type directly. The adapter bridges WebSocket I/O into the core's `Connection`, which owns its channels. This is what makes outpunch truly multi-language — any language's WebSocket library can feed messages into the same channel interface.
-
-This applies at every level:
-
-- **Rust**: adapter crates per framework (axum first, then actix-web, etc.)
-- **Ruby**: adapter for Rack (covers Rails, Sinatra, etc.)
-- **Python**: adapter for ASGI (covers Django, FastAPI) or WSGI (covers Flask)
-- **Node.js**: adapter per framework (Express, Hono, Fastify)
-
-Standalone mode (outpunch as its own process, host app reverse-proxies to it) is planned as a framework-agnostic fallback ([future.md](future.md#standalone-server-binary)). See [architecture.md](architecture.md) for implementation details.
-
-### Bindings
-
-Language bindings use per-language FFI tools — each is a thin wrapper around the Rust core, not a reimplementation.
-
-- **Client bindings**: Python (PyO3), Ruby (Magnus) — shipped.
-- **Ruby server adapter**: `outpunch-ruby-rack` / `outpunch-ruby-rails` — shipped. Ruby handles socket I/O and WebSocket framing; auth, routing and request state run in the Rust core via the Magnus binding.
-- **Server adapters**: axum (Rust), Vite/http.Server (Node.js via Napi-RS) — shipped. Express, Fastify, Hono — planned.
-
-## Open Questions
-
-See [future.md](future.md) for deferred work and open tradeoffs, including:
-
-- Binary body encoding (base64 vs binary WebSocket frames)
-- Service authorization (scoped tokens beyond shared secret)
-- Multiple clients per service (load balancing tradeoffs — tunnel vs load balancer responsibilities)
-- TLS/mTLS (mutual TLS as alternative to shared secrets)
+Deferred work and open tradeoffs are in [future.md](future.md).

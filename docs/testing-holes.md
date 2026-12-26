@@ -9,15 +9,13 @@ Known gaps in automated test coverage and why they exist.
 When `ws_sink.send` returns an error, the write task logs `socket write failed` and closes the
 connection. That needs the client's TCP connection to drop at exactly the moment the server is
 writing a message, a network-level race no test triggers deterministically, and no test asserts
-this branch. (The read task's other branches are tested: Ping and Pong frames call `heartbeat`,
-`pinging_client_stays_registered`; the `_ => {}` catch-all ignores binary frames,
-`client_sending_binary_frame_is_ignored` in `tests/integration/router.rs`.)
+this branch.
 
 ## Client Binary (thin CLI wrapper)
 
-`crates/outpunch-client/src/main.rs` — 0% coverage
+`crates/outpunch-client/src/main.rs`
 
-The client was refactored into a library (`lib.rs`, 92% coverage) + thin CLI wrapper (`main.rs`). The wrapper is just clap arg parsing → `ClientConfig` → `outpunch_client::run()`. Tarpaulin can't instrument the binary since it runs as a separate process, but the actual logic is tested through the library.
+No test covers it: it is just clap arg parsing → `ClientConfig` → `outpunch_client::run()`. The logic is tested through the library.
 
 ## Log Capture Install Window (unverified)
 
@@ -42,7 +40,7 @@ unverified rather than tested.
 
 The Rack adapter's write timeout ([F7](../spec/FINDINGS.md#f7-a-client-that-stays-connected-but-stops-reading-makes-server-memory-grow-without-limit))
 writes to the hijacked socket with `write_nonblock` and waits with `wait_writable` until a deadline
-(`write_within`, lines 90-100). When Puma terminates TLS itself (an `ssl://` bind), the hijacked IO
+(`write_within`). When Puma terminates TLS itself (an `ssl://` bind), the hijacked IO
 is a `Puma::MiniSSL::Socket`: `MiniSSL::Server#accept` wraps each accepted socket in one (Puma
 8.0.2, `lib/puma/minissl.rb:424-429`) and `full_hijack` hands over the client's IO
 (`lib/puma/client.rb:142-145`). Its `write_nonblock` just calls `write`
@@ -59,11 +57,10 @@ TLS.
 
 `crates/outpunch-axum/src/lib_tests.rs`
 
-`slow_reading_client_does_not_lose_requests`, `timed_out_requests_are_not_delivered_later` and
-`socket_of_a_finished_connection_closes_even_if_the_client_never_reads` run on in-memory pipes under a
-paused clock ([testing.md](testing.md#failure-and-edge-case-tests)), so none of them exercises the
-kernel's socket buffers (unverified there: backpressure from a real TCP socket, and the kernel
-resetting a socket the server dropped). That backpressure is still exercised, with wall-clock timing
+The tests that run on in-memory pipes under a paused clock
+([testing.md](testing.md#failure-and-edge-case-tests)) don't exercise the kernel's socket buffers
+(unverified there: backpressure from a real TCP socket, and the kernel resetting a socket the server
+dropped). That backpressure is still exercised, with wall-clock timing
 that a loaded machine can upset, by `client_that_stops_reading_is_disconnected` (F7, stopped reader);
 `silent_client_is_evicted` and `pinging_client_stays_registered` also wait on the wall clock. Moving
 them onto the in-memory harness is in [future.md](future.md#loose-ends).

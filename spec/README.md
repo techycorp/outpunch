@@ -1,12 +1,12 @@
 # TLA+ Models of Outpunch
 
 Formal models of outpunch's concurrency, checked with TLC, against [REQUIREMENTS.md](REQUIREMENTS.md).
-Results are in [FINDINGS.md](FINDINGS.md). What the runs actually do, with the state counts, is in
+Results are in [FINDINGS.md](FINDINGS.md). What the runs actually do is in
 [HOW-IT-WORKS.md](HOW-IT-WORKS.md).
 
 | Model | What it models | Status |
 |---|---|---|
-| `Tunnel.tla` | The server core, `crates/outpunch/src/server.rs` | Built code; trace-validated against 19 core unit tests |
+| `Tunnel.tla` | The server core, `crates/outpunch/src/server.rs` | Built code; trace-validated against core unit tests |
 | `AxumBridge.tla` | One connection through the axum adapter and the core's outgoing path | Built code |
 | `RubyGvl.tla` | The Ruby binding's GVL and interrupt call protocol (`bindings/ruby/ext`) | Built code |
 | `MultiClient.tla` | Several clients per service with instance IDs and eviction ([notes/multi-client.md](notes/multi-client.md)) | Design only, not built |
@@ -15,8 +15,8 @@ Results are in [FINDINGS.md](FINDINGS.md). What the runs actually do, with the s
 
 ```sh
 just tla-all       # every model in spec/models.txt, checked against its expected outcome (~5 h, all cores)
-just tla-mutants   # known bugs in spec/mutations.txt, each must be caught, after the unmutated model passes (~27 min on a GitHub runner)
-just tla-traces    # trace validation: 19 core unit-test executions must be behaviors of Tunnel.tla (~15 s)
+just tla-mutants   # known bugs in spec/mutations.txt, each must be caught, after the unmutated model passes
+just tla-traces    # trace validation: core unit-test executions must be behaviors of Tunnel.tla
 just tla           # spec/Tunnel.cfg only; `just tla <cfg> [TLC args]` for another Tunnel config
 ```
 
@@ -27,7 +27,7 @@ Tooling, all generic (any spec, any repo):
 - `scripts/tla/check-all <manifest>`: runs each model with its expectation: `pass`, `fail:<property>` (a
   documented finding; the named property must be the one violated), or `reach:<invariants>` (non-vacuity
   witnesses, each checked in its own run so one cannot mask another). Extra args go to TLC, e.g.
-  `-simulate` for random simulation.
+  `-simulate` for random simulation. TLC's output for a check that fails is kept in `target/tlc/logs/`.
 - `scripts/tla/mutants <file>`: applies each listed text edit (a known bug) to a spec and checks that the
   named property catches it. First, once per spec and config, the unmutated spec must pass that config
   with every property its mutants name (the baseline); otherwise a broken model would make every mutant
@@ -159,7 +159,7 @@ When a change touches modeled behavior, in the same commit:
 ## Limits
 
 - Bounded: exhaustive checks cover at most 3 connections and 2 requests; larger instances are sampled.
-- Trace validation covers 19 core tests that use only the public API (listed in
+- Trace validation covers core tests that use only the public API (listed in
   `spec/trace/check_traces.py`) on a single-threaded runtime, including a timeout, a cancellation, a
   dropped `run()` (F3), a dead drain task (F4) and an idle eviction (F8). Not traced: send failures,
   tests that edit internal state (fake service handles), and the adapters. A trace shows one execution is

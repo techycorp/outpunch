@@ -58,13 +58,10 @@ Events:
 
 ## Log level
 
-The server and client log at `info`. `RUST_LOG` reaches both, so
-`RUST_LOG=info,outpunch=debug,outpunch_axum=debug,outpunch_client=debug just sim` adds outpunch's
-debug events (plain `RUST_LOG=debug` also adds the libraries' own, which are noisy).
+The server and client log at `info`. `RUST_LOG` reaches both; "Debug output" in
+[docs/logging.md](../../docs/logging.md#format) has the value that adds only outpunch's debug events.
 
 ## Timeouts
 
-The real defaults are slow to watch (request 25 s, client evicted after 90 s silent, client pings
-every 30 s and reconnects after 75 s). `just sim` passes short ones instead:
-`--request-timeout 3 --client-idle-timeout 4 --ping-interval 1 --idle-timeout 3`. Passing any
-options replaces all four, so pass the full set you want.
+The real defaults are slow to watch, so `just sim` passes short ones. Passing any options replaces all of
+them, so pass the full set you want.
