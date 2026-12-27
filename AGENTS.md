@@ -62,6 +62,10 @@ All Rust code uses rustls. `native-tls` and OpenSSL stay out of the Linux depend
 
 Outpunch has no claims and no nmax ([ADR 0004](docs/decisions/0004-no-claims-today.md) (no claims today)). An integration with a remote system our tests can't run reopens the question. How facts about outside systems are tested or recorded instead: [docs/testing.md](docs/testing.md), "Outside Systems"; assumptions are in [spec/FINDINGS.md](spec/FINDINGS.md).
 
+## Stackrat
+
+Outpunch's tasks, questions and decisions are run on Stackrat. Its file, `.stackrat`, is git-ignored because Stackrat has no public side yet, so a new clone or worktree doesn't have it. Rethink this when Stackrat has a public side.
+
 ## Documentation
 
 - `docs/`: start with [product.md](docs/product.md) (what outpunch does, the wire protocol) and [architecture.md](docs/architecture.md). Terms are in [glossary.md](docs/glossary.md); the backlog is [future.md](docs/future.md).
