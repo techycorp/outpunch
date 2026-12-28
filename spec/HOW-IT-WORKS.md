@@ -59,6 +59,9 @@ average: two clients doing the same things in a different order often end in the
 
 ## Why the numbers explode
 
+What each config's run counted and how long it took:
+[the runs of 2026-11-06](../docs/research/2026-11-06-model-check-runs.md).
+
 Each extra actor multiplies the state space, because its state combines with everyone else's. Going
 from 2 to 3 connections took the safety check from about 1.6M to 16M distinct states **even with
 symmetry reduction**, and 3 connections with 2 requests never finished. This is the "state explosion"

@@ -78,7 +78,8 @@ request, with these differences:
   load its native extension.
 
 The repo is public, so GitHub-hosted runner minutes are free. If it goes private, macOS minutes count 10x and
-Windows 2x, and the macOS jobs would have to drop to monthly or a smaller matrix.
+Windows 2x, and the macOS jobs would have to drop to monthly or a smaller matrix
+([the estimate of 2026-12-20](research/2026-12-20-ci-minutes.md)).
 
 ## Layout
 
