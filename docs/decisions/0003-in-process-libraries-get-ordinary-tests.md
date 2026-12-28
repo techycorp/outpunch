@@ -32,7 +32,7 @@ on the evidence of the reassessment.
 * A good source claim becomes a one-line comment at the code that relies on it, citing the doc URL.
 * The [network group](../glossary.md#network-group) (TLS against badssl, Heroku, ruby-builder,
   rb-sys-dock) stays in the [legacy manifest](../glossary.md#legacy-manifest), pending the open
-  questions Q4 to Q6 in [docs/open-questions.md](../open-questions.md).
+  questions about it, Q4 to Q6.
 * What still holds of ADR 0002: the per-package test layout, "vendor" retired as a name, and nmax for
   whatever stays a claim.
 

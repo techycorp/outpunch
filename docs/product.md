@@ -199,8 +199,7 @@ These are dropped or replaced on purpose:
 - **`Host`**, which is not a hop-by-hop header. The core drops the caller's and the client's HTTP
   library sends `forward_to`'s (`localhost:8080`), as reverse proxies commonly do, so a local service
   that checks or routes by host works as when called directly. There is no setting for it, and no
-  `X-Forwarded-Host` or `Forwarded` is added: the service cannot tell which host the caller used
-  ([Q10 (host header)](questions/closed/Q10-host-header.md)).
+  `X-Forwarded-Host` or `Forwarded` is added: the service cannot tell which host the caller used.
 - **`Content-Length` that does not match the body.** On a request (a Rails `before_proxy` hook
   rewrote the body), the client leaves it out and its HTTP library sets the right one; the caller's
   own `Content-Length` goes through, `0` on an empty POST included. On a response, every adapter
@@ -231,11 +230,10 @@ back as sent after Rails normalises it, and keeps its `Content-Length` (so a `HE
 response goes out without one: Rails would label the body `text/plain` or `text/html`, which may be
 wrong. What the host app adds stays, as on its other responses: its default headers (`X-Frame-Options`
 and others, where the local service did not set them), middleware such as `Rack::ETag` and
-`Rack::ConditionalGet` (which can turn a 200 into a 304), session cookies
-([Q12 (rails added headers)](questions/closed/Q12-rails-added-headers.md)). The servers on both ends add headers of their own hop, such as `Date`, and Node `Connection` and
+`Rack::ConditionalGet` (which can turn a 200 into a 304), session cookies.
+The servers on both ends add headers of their own hop, such as `Date`, and Node `Connection` and
 `Keep-Alive`. The client's HTTP library adds `Accept: */*` when the caller sent no `Accept` (it cannot
-be turned off; by HTTP a missing `Accept` means the same, so it stays:
-[Q11 (default accept header)](questions/closed/Q11-default-accept-header.md)), and the client never
+be turned off; by HTTP a missing `Accept` means the same, so it stays), and the client never
 uses a proxy from the environment or the system to reach the local service. The status
 code travels, not the reason phrase or HTTP version; 1xx responses and trailers do not travel.
 

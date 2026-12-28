@@ -5,7 +5,7 @@
 Request and response headers travelled as a JSON object with one value per name, so repeated
 headers lost values (two `Set-Cookie` lines reached the caller as one), each adapter collapsed
 repeated request headers its own way, and values that are not ASCII were dropped or garbled
-([Q8 (repeated headers)](../questions/closed/Q8-repeated-headers.md) gives the details; the
+(the question was Q8 (repeated headers); the
 transparency audit of 2026-12-21, items S1, R4, R5 and S2, found them). How should headers travel?
 This ADR also corrects how Rails hooks meet the raw URL fields of
 [ADR 0005 (raw request target)](0005-raw-request-target-on-the-wire.md), whose consequences say a
@@ -34,7 +34,7 @@ normalises or rewrites HTTP beyond the hop-by-hop headers a proxy must drop.
   case. The core drops the hop-by-hop headers (`Connection` and the headers it names, `Keep-Alive`,
   `Proxy-Connection`, `Proxy-Authenticate`, `Proxy-Authorization`, `TE`, `Trailer`,
   `Transfer-Encoding`, `Upgrade`), `Content-Length` beside a `Transfer-Encoding`, and `Host` (pending
-  [Q10 (host header)](../questions/open/Q10-host-header.md)). The Rack and Rails adapters drop the
+  the question of which host the local service sees, Q10 (host header)). The Rack and Rails adapters drop the
   caller's `Connection` and the headers it names themselves, before the `before_proxy` hook runs, so
   the core's pass cannot remove a header the hook added.
 * The client forwards the pairs, each value's bytes as they are, and fills the response's pairs with

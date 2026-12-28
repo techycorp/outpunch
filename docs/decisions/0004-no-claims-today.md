@@ -6,7 +6,7 @@
 for the reasons it gives and on the evidence of the
 [2026-12-13 claims reassessment](../research/2026-12-13-claims-reassessment.md). It left the network
 group (TLS against badssl.com, Heroku's router, ruby-builder, rb-sys-dock) as claims in the legacy
-manifest, `vendor-claims.toml`, pending Q4 to Q6 in [docs/open-questions.md](../open-questions.md),
+manifest, `vendor-claims.toml`, pending three questions about it, Q4 to Q6,
 and kept nmax from [ADR 0002](0002-claims-on-nmax-and-the-test-layout.md) for whatever stays a claim.
 Is any of the network group worth keeping as a claim, and what do we do with facts about outside
 systems that we can't or won't test?
@@ -36,7 +36,7 @@ user's decision (2026-12-13).
   when, and the evidence.
 * A library fact worth recording is a comment citing the doc URL at the code that relies on it.
 * So `vendor-claims.toml`, `vending-machine check` and the real tier go. How each network-group fact
-  was settled is in Q4 to Q6 of [docs/open-questions.md](../open-questions.md).
+  was settled is in the last pass of the 2026-12-06 claim audit.
 
 ### Consequences
 
