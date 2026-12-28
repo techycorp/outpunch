@@ -1,7 +1,8 @@
 # The model checking runs, with numbers, 2026-11-06
 
 A dated record of what TLC did on the models in [spec/](../../spec/README.md), as it was written; `RunDrop.cfg` and
-`RunDropOther.cfg` were run again after the fixes of F3 and F4. What the columns mean is in
+`RunDropOther.cfg` were run again after the fixes of F3 and F4. The counts of checks, planted bugs and
+traces are those of 2026-11-08, when F8's were added. What the columns mean is in
 [HOW-IT-WORKS.md](../../spec/HOW-IT-WORKS.md), the findings in [FINDINGS.md](../../spec/FINDINGS.md).
 
 | Config | Instance | Distinct states | Generated | Depth | Time | Result |
@@ -25,4 +26,4 @@ takes about 3 hours, and the whole manifest about 5. The checks that fail keep T
 `target/tlc/logs/`.
 
 `just tla-mutants` planted 19 known bugs, 15 in `Tunnel.tla`, 3 in `AxumBridge.tla` and 1 in `RubyGvl.tla`: all 19 were
-caught. All 19 traces of the core's unit tests, of 1 to 25 events, were accepted by the core model.
+caught. One that accepts any token used to survive, until the check of the auth property was fixed. All 19 traces of the core's unit tests, of 1 to 25 events, were accepted by the core model.
