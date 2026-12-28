@@ -8,6 +8,8 @@ Outpunch is a reverse WebSocket tunnel proxy: it exposes services on a private n
 
 - `just check` is the gate, fast tier only: Rust and the repo's scripts. Per-change CI adds each binding's fast suite, on Linux. Anything a merge, deploy or install requires is this tier.
 - Slow tiers are the `just slow-*` recipes, run on request; [`slow.yml`](.github/workflows/slow.yml) runs weekly the ones GitHub can ([docs/testing.md](docs/testing.md), "Tiers").
+- **Don't wait for macOS on GitHub.** Merge and finish your work. If a macOS job fails, or finds no machine, whoever works
+  here next sees it and deals with it.
 - CI runs only the suites a change affects: `scripts/ci_paths.py` maps the changed paths to [suite groups](docs/glossary.md#suite-group). A new path that needs its own suite gets a rule there, with a test in `scripts/ci_paths_tests.py`.
 - `bindings/node`: a fresh checkout needs `npm ci` first.
 - `bindings/ruby` is a Cargo workspace of its own, which the root's `just check` doesn't cover; `just clippy` there lints it.
