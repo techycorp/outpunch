@@ -1,7 +1,7 @@
 # What the tunnel changes in HTTP, and how much it buffers: the options studied, 2026-12-21
 
-The questions raised by the transparency audit of 2026-12-21, as they were written, with their options and outcomes. The URL's
-encoding, Q7, is in [ADR 0005](../decisions/0005-raw-request-target-on-the-wire.md) (raw request target). What the tunnel does today
+Questions of 2026-12-21, most of them from that day's transparency audit, as they were written, with their options and outcomes. The
+URL's encoding, Q7, is in [ADR 0005](../decisions/0005-raw-request-target-on-the-wire.md) (raw request target). What the tunnel does today
 is in [product.md](../product.md).
 
 ## Q8 (repeated headers): how repeated and non-ASCII headers travel through the tunnel
