@@ -3,7 +3,7 @@
 ## Context and Problem Statement
 
 The protocol did not say in which form a request's path and query travel, and each adapter chose
-its own ([Q7 (url encoding)](../questions/closed/Q7-url-encoding.md) gives the details). The Node and
+its own (the question was Q7 (url encoding)). The Node and
 Rails adapters decoded the query and the client joined it back as `k=v&k=v` unencoded, so
 `?q=a%26b` reached the local service as `q=a&b`, and `#`, `=` or `%` in a value corrupted it. axum
 and Rails decoded `%2F` and `%3F` in the path, so `..%2F` could climb out of a `forward_to` path

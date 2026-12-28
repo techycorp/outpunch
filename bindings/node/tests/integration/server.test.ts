@@ -890,7 +890,7 @@ test('auth rejection over WebSocket', async () => {
   ws.close();
 });
 
-// --- The pre-auth message cap (Q9, docs/questions/closed/Q9-response-size-limit.md) ---
+// --- The pre-auth message cap ---
 
 // The core's protocol::MAX_AUTH_MESSAGE_SIZE.
 const MAX_AUTH_MESSAGE_SIZE = 8 * 1024;

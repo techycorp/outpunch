@@ -70,7 +70,7 @@ sustained large uploads. A bounded queue that fails new requests fast (503) when
 The axum and Node adapters close a connection whose message before auth is over 8 KiB, but only after
 the WebSocket library has read it whole (up to 64 MiB on axum, 100 MiB on Node), so many unauthenticated
 connections at once can make the server buffer that much each. Left so
-([Q13 (memory before auth)](questions/closed/Q13-memory-before-auth.md)): neither library has a supported way to
+(decided 2026-12-21): neither library has a supported way to
 raise its limit once the peer has authenticated. When one does, set a small limit until then.
 
 ## Request Deadline in the Protocol
@@ -247,7 +247,7 @@ Close": adapters cannot pass the core a reason when they close a connection.
   (F7, stopped reader), `silent_client_is_evicted` and `pinging_client_stays_registered`. Each then
   passes on a loaded machine and opens no loopback connections; the kernel-buffer backpressure the
   first exercises needs another home first ([testing holes](testing-holes.md#axum-tests-on-loopback-tcp-and-the-wall-clock)).
-- Open questions also live outside `docs/open-questions.md`: `docs/future.md` (Multiple Clients Per
+- Open questions live in more than one place: `docs/future.md` (Multiple Clients Per
   Service) and `spec/notes/multi-client.md`.
 - `wait_s` and `idle_s` log whole seconds, so a sub-second timeout (tests, short `just sim` runs) logs
   `0`.

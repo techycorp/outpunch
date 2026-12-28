@@ -488,7 +488,7 @@ async fn client_sending_close_frame_disconnects_cleanly() {
     }
 }
 
-// --- the pre-auth message cap (Q9, docs/questions/closed/Q9-response-size-limit.md) ---
+// --- the pre-auth message cap ---
 
 fn server_with_long_auth_timeout() -> OutpunchServer {
     OutpunchServer::new(ServerConfig {

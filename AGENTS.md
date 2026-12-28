@@ -70,5 +70,5 @@ Outpunch's tasks, questions and decisions are run on Stackrat. Its file, `.stack
 
 - `docs/`: start with [product.md](docs/product.md) (what outpunch does, the wire protocol) and [architecture.md](docs/architecture.md). Terms are in [glossary.md](docs/glossary.md); the backlog is [future.md](docs/future.md).
 - [docs/logging.md](docs/logging.md): what may be logged and how, and the event catalog. A new event is added there first.
-- `docs/decisions/`: ADRs. `docs/questions/`: questions for the user, open and closed. `docs/research/`: dated research.
+- `docs/decisions/`: ADRs. `docs/research/`: dated research.
 - `spec/`: TLA+ models of the core, the axum adapter and the Ruby binding. A change to modeled code follows "Keeping models in step with the code" in [spec/README.md](spec/README.md).

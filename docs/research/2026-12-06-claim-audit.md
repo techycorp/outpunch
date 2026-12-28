@@ -341,8 +341,8 @@ deleted in the last pass (below):
   test† and `test_run_must_let_other_python_threads_run_while_it_blocks`.
 
 The library facts that were source claims are one-line comments citing the docs at the code that
-relies on them. The network group stays as above, pending Q4 to Q6 in
-[docs/open-questions.md](../open-questions.md).
+relies on them. The network group stays as above, pending three questions,
+Q4 to Q6, which the last pass settles.
 
 **Last pass:** the user's rule (2026-12-13, relayed by nmax-director) keeps only what proves real
 value to real product code, as an ordinary test that runs in CI, with no claims; it resolves Q4 to
